@@ -3,9 +3,7 @@
 
 mod support;
 
-use qlite::documents::{
-    self, image, image::Orientation, Bitmap, Color, FixedMeasure, Frame, Item, OpenContext, Rect, Size, Viewport,
-};
+use quickloop::documents::{self, image, image::Orientation, Bitmap, Color, FixedMeasure, Frame, Item, OpenContext, Rect, Size, Viewport};
 use std::{cell::RefCell, path::Path, rc::Rc};
 
 #[test]
@@ -390,8 +388,8 @@ fn zooming_a_photo_without_tiles_enlarges_the_fitted_pixels_on_screen_only() {
 /// huge box (a damaged pptx picture size) is shrunk to the budget instead.
 #[test]
 fn drawing_sizes_never_wrap() {
-    use qlite::documents::image::{drawing_bytes, within_drawing_budget, MAX_DRAWING_PIXELS};
-    use qlite::documents::Size;
+    use quickloop::documents::image::{drawing_bytes, within_drawing_budget, MAX_DRAWING_PIXELS};
+    use quickloop::documents::Size;
     assert_eq!(drawing_bytes(100, 50), Some(100 * 50 * 4));
     assert_eq!(drawing_bytes(32769, 32769), None);
     assert_eq!(drawing_bytes(i32::MAX, i32::MAX), None);

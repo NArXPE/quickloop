@@ -2,7 +2,7 @@
 
 mod support;
 
-use qlite::documents::{self, Color, Document, FixedMeasure, Frame, Item, OpenContext, Viewport};
+use quickloop::documents::{self, Color, Document, FixedMeasure, Frame, Item, OpenContext, Viewport};
 use support::{write_zip, TempDir};
 
 const STYLES: &str = r##"<?xml version="1.0"?>
@@ -87,6 +87,9 @@ fn a_file_that_isnt_a_presentation_gets_a_card() {
     std::fs::write(&p, b"nope").unwrap();
     assert_eq!(documents::open(&p, &OpenContext::default()).kind(), "file-card");
     let p = dir.join("empty.odp");
-    write_zip(&p, &[("content.xml", b"<office:document-content xmlns:office=\"o\"><office:body><office:presentation/></office:body></office:document-content>")]);
+    write_zip(
+        &p,
+        &[("content.xml", b"<office:document-content xmlns:office=\"o\"><office:body><office:presentation/></office:body></office:document-content>")],
+    );
     assert_eq!(documents::open(&p, &OpenContext::default()).kind(), "file-card");
 }

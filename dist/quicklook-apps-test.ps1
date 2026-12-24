@@ -1,22 +1,22 @@
 # End-to-end check of [apps] quicklook_apps with the real apps: downloads portable Arke and
 # RustyFiles into a scratch folder, sets their QuickLook option in their own (portable) settings,
-# opens each on a sample folder, presses Space, Down and Space, and reads qlite's debug log to see
+# opens each on a sample folder, presses Space, Down and Space, and reads Quickloop's debug log to see
 # that the preview opened, followed the selection and closed.
 #
 # It puts windows on the screen and presses keys: run it only when the PC is free. Your own
-# qlite is stopped for the run and started again at the end. Nothing is installed; everything
+# Quickloop is stopped for the run and started again at the end. Nothing is installed; everything
 # lives under -Work (delete it afterwards). QuickLook must not be running.
 #
-#   .\quicklook-apps-test.ps1 -Qlite C:\path\to\new\qlite.exe
+#   .\quicklook-apps-test.ps1 -Quickloop C:\path\to\new\quickloop.exe
 param(
-    [Parameter(Mandatory)][string]$Qlite,
-    [string]$Work = (Join-Path $env:TEMP 'qlite-apps-e2e'),
+    [Parameter(Mandatory)][string]$Quickloop,
+    [string]$Work = (Join-Path $env:TEMP 'quickloop-apps-e2e'),
     [ValidateSet('Both', 'Arke', 'RustyFiles')][string]$Apps = 'Both'
 )
 $ErrorActionPreference = 'Stop'
-$Qlite = (Resolve-Path $Qlite).Path
+$Quickloop = (Resolve-Path $Quickloop).Path
 $results = New-Object System.Collections.Generic.List[object]
-$log = Join-Path $env:LOCALAPPDATA 'qlite\qlite-debug.log'
+$log = Join-Path $env:LOCALAPPDATA 'quickloop\quickloop-debug.log'
 
 Add-Type -AssemblyName System.Windows.Forms
 Add-Type @'
@@ -125,10 +125,10 @@ New-Item -ItemType Directory -Force -Path $samples | Out-Null
 'second sample' | Set-Content (Join-Path $samples 'b.txt')
 'third sample' | Set-Content (Join-Path $samples 'c.txt')
 
-# qlite under test: a portable copy, so its settings.toml beside it wins over %APPDATA%.
-$qdir = Join-Path $Work 'qlite'
+# Quickloop under test: a portable copy, so its settings.toml beside it wins over %APPDATA%.
+$qdir = Join-Path $Work 'quickloop'
 New-Item -ItemType Directory -Force -Path $qdir | Out-Null
-Copy-Item $Qlite (Join-Path $qdir 'qlite.exe') -Force
+Copy-Item $Quickloop (Join-Path $qdir 'quickloop.exe') -Force
 @'
 [apps]
 quicklook_apps = true
@@ -136,10 +136,10 @@ quicklook_apps = true
 [debug]
 enabled = true
 '@ | Set-Content (Join-Path $qdir 'settings.toml') -Encoding UTF8
-$testQlite = Join-Path $qdir 'qlite.exe'
+$testQuickloop = Join-Path $qdir 'quickloop.exe'
 
-# The user's own qlite: remembered, stopped, started again at the end.
-$own = @(Get-CimInstance Win32_Process -Filter "Name = 'qlite.exe'" | Select-Object ProcessId, ExecutablePath, CommandLine)
+# The user's own Quickloop: remembered, stopped, started again at the end.
+$own = @(Get-CimInstance Win32_Process -Filter "Name = 'quickloop.exe'" | Select-Object ProcessId, ExecutablePath, CommandLine)
 function ArgsOf($cmd) { ($cmd -replace '^\s*("[^"]*"|\S+)\s*', '').Trim() }
 # Helpers: no arguments, or --helper (a restarted one's --restart <pid> is dropped).
 $ownHelpers = $own | Where-Object { $a = ArgsOf $_.CommandLine; $a -eq '' -or $a -like '--helper*' }
@@ -148,14 +148,14 @@ Start-Sleep -Milliseconds 500
 
 try {
     $at = LogSize
-    Start-Process $testQlite -ArgumentList '--helper' | Out-Null
+    Start-Process $testQuickloop -ArgumentList '--helper' | Out-Null
     $line = WaitLog $at @('pipe_listening') 6000
     $failed = LogFrom $at | Where-Object { $_ -like '*pipe_failed*' } | Select-Object -First 1
-    Note 'qlite listens on the QuickLook pipe' ([bool]$line) $(if ($failed) { $failed } else { '' })
-    if (-not $line) { throw 'qlite is not listening: stopping here.' }
+    Note 'Quickloop listens on the QuickLook pipe' ([bool]$line) $(if ($failed) { $failed } else { '' })
+    if (-not $line) { throw 'Quickloop is not listening: stopping here.' }
 
     $sid = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
-    $toggleLine = 'pipe:\\.\pipe\QuickLook.App.Pipe.{sid} QuickLook.App.PipeMessages.Toggle|{file} || "' + $testQlite + '" --toggle {file}'
+    $toggleLine = 'pipe:\\.\pipe\QuickLook.App.Pipe.{sid} QuickLook.App.PipeMessages.Toggle|{file} || "' + $testQuickloop + '" --toggle {file}'
 
     # ---- Arke (portable: a data\ folder beside arke.exe holds its settings)
     if ($Apps -in 'Both', 'Arke') {
@@ -203,7 +203,7 @@ try {
         New-Item -ItemType Directory -Force -Path $rdir, $rcfg | Out-Null
         $exe = Get-ChildItem $rdir -Recurse -Filter 'rustyfiles.exe' -ErrorAction SilentlyContinue | Select-Object -First 1
         if (-not $exe) {
-            $rel = Invoke-RestMethod 'https://api.github.com/repos/gelenmedya/rustyfiles/releases/latest' -Headers @{ 'User-Agent' = 'qlite-test' }
+            $rel = Invoke-RestMethod 'https://api.github.com/repos/gelenmedya/rustyfiles/releases/latest' -Headers @{ 'User-Agent' = 'quickloop-test' }
             $asset = $rel.assets | Where-Object { $_.name -match 'win.*portable.*\.zip$' -and $_.name -notmatch 'arm64' } | Select-Object -First 1
             if (-not $asset) { throw "No x64 portable zip in RustyFiles $($rel.tag_name): $($rel.assets.name -join ', ')" }
             $zip = Join-Path $Work $asset.name
@@ -238,8 +238,8 @@ directlook_enabled = false
         Remove-Item Env:RUSTYFILES_CONFIG_DIR
     }
 } finally {
-    # Stop the test copy (Helper and any Viewer it started), then bring back the user's qlite.
-    Get-Process qlite -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $testQlite } | Stop-Process -Force -ErrorAction SilentlyContinue
+    # Stop the test copy (Helper and any Viewer it started), then bring back the user's Quickloop.
+    Get-Process Quickloop -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $testQuickloop } | Stop-Process -Force -ErrorAction SilentlyContinue
     Start-Sleep -Milliseconds 500
     foreach ($o in $ownHelpers) {
         if ($o.ExecutablePath) {
@@ -249,8 +249,8 @@ directlook_enabled = false
     }
     $report = Join-Path $Work 'REPORT.md'
     "# quicklook_apps end-to-end, $(Get-Date -Format s)`n" | Set-Content $report
-    $hash = try { (Get-FileHash $Qlite -ErrorAction Stop).Hash } catch { "unreadable: $($_.Exception.Message)" }
-    "qlite under test: $Qlite (sha256 $hash)`n" | Add-Content $report
+    $hash = try { (Get-FileHash $Quickloop -ErrorAction Stop).Hash } catch { "unreadable: $($_.Exception.Message)" }
+    "Quickloop under test: $Quickloop (sha256 $hash)`n" | Add-Content $report
     '| Check | Result | Detail |' | Add-Content $report
     '| --- | --- | --- |' | Add-Content $report
     $results | ForEach-Object { "| $($_.Check) | $($_.Result) | $($_.Detail) |" } | Add-Content $report

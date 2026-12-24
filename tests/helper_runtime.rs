@@ -8,11 +8,9 @@ use std::{
     time::{Duration, Instant},
 };
 
-use qlite::handover::ViewerExit;
-use qlite::helper::runtime::{
-    Apply, Clock, Delivery, Inbox, Log, Logged, Runtime, Shell, Tray, ViewerProcess, Wake, HANDOVER_GIVE_UP,
-};
-use qlite::helper::{Event, Key, PinCheck, Selection, FIRST_SETTLE, SETTLE};
+use quickloop::handover::ViewerExit;
+use quickloop::helper::runtime::{Apply, Clock, Delivery, Inbox, Log, Logged, Runtime, Shell, Tray, ViewerProcess, Wake, HANDOVER_GIVE_UP};
+use quickloop::helper::{Event, Key, PinCheck, Selection, FIRST_SETTLE, SETTLE};
 
 fn file(name: &str) -> PathBuf {
     PathBuf::from(format!("C:\\Users\\u\\Documents\\{name}"))
@@ -28,6 +26,7 @@ enum Viewer {
 }
 
 /// What the script feeds the runtime, in order.
+#[allow(clippy::large_enum_variant)]
 enum Step {
     Wake(Wake),
     Key(Key),
@@ -48,13 +47,13 @@ enum Call {
     RaisePinned(PathBuf),
     Forget,
     Adopt,
-    Save(qlite::settings::Change),
-    Keys(qlite::settings::HookKeys),
-    PreviewKey(qlite::hotkey::Hotkey),
+    Save(quickloop::settings::Change),
+    Keys(quickloop::settings::HookKeys),
+    PreviewKey(quickloop::hotkey::Hotkey),
     Debug(bool),
-    Theme(qlite::documents::theme::Choice),
+    Theme(quickloop::documents::theme::Choice),
     /// A Fill/Fit choice sent to the open Previews.
-    PushView(&'static str, qlite::documents::ViewMode),
+    PushView(&'static str, quickloop::documents::ViewMode),
     PushPageWheel(&'static str, bool),
 }
 
@@ -182,11 +181,11 @@ impl Tray for Fake {
     fn set_paused(&mut self, _: bool) {}
     fn set_startup(&mut self, _: Option<&str>) {}
     fn open_settings(&mut self) {}
-    fn set_theme(&mut self, _choice: qlite::documents::theme::Choice) {}
-    fn save_setting(&mut self, change: &qlite::settings::Change) {
+    fn set_theme(&mut self, _choice: quickloop::documents::theme::Choice) {}
+    fn save_setting(&mut self, change: &quickloop::settings::Change) {
         self.calls.push(Call::Save(change.clone()));
     }
-    fn push_view(&mut self, key: &'static str, mode: qlite::documents::ViewMode) {
+    fn push_view(&mut self, key: &'static str, mode: quickloop::documents::ViewMode) {
         self.calls.push(Call::PushView(key, mode));
     }
     fn push_page_wheel(&mut self, key: &'static str, on: bool) {
@@ -196,16 +195,16 @@ impl Tray for Fake {
 }
 
 impl Apply for Fake {
-    fn apply_keys(&mut self, keys: &qlite::settings::HookKeys) {
+    fn apply_keys(&mut self, keys: &quickloop::settings::HookKeys) {
         self.calls.push(Call::Keys(*keys));
     }
-    fn send_preview_key(&mut self, key: qlite::hotkey::Hotkey) {
+    fn send_preview_key(&mut self, key: quickloop::hotkey::Hotkey) {
         self.calls.push(Call::PreviewKey(key));
     }
     fn set_debug(&mut self, on: bool) {
         self.calls.push(Call::Debug(on));
     }
-    fn show_theme(&mut self, choice: qlite::documents::theme::Choice) {
+    fn show_theme(&mut self, choice: quickloop::documents::theme::Choice) {
         self.calls.push(Call::Theme(choice));
     }
 }
@@ -294,10 +293,7 @@ fn a_viewer_killed_from_outside_is_forgotten_not_reshown() {
     s.extend(space_on("a.pdf"));
     let f = run(Viewer::Open, s);
     // Nothing popped back up; the next Space opens the file afresh.
-    assert_eq!(
-        f.calls,
-        vec![Call::HandOver(file("a.pdf")), Call::HandOver(file("a.pdf")), Call::Start(file("a.pdf"), false)]
-    );
+    assert_eq!(f.calls, vec![Call::HandOver(file("a.pdf")), Call::HandOver(file("a.pdf")), Call::Start(file("a.pdf"), false)]);
 }
 
 #[test]
@@ -417,13 +413,7 @@ fn pinning_stops_watching_and_the_next_space_starts_a_fresh_viewer() {
     rt.run();
     assert_eq!(
         rt.ports().calls,
-        vec![
-            Call::HandOver(file("a.pdf")),
-            Call::Forget,
-            Call::RaisePinned(file("b.pdf")),
-            Call::HandOver(file("b.pdf")),
-            Call::Start(file("b.pdf"), false),
-        ]
+        vec![Call::HandOver(file("a.pdf")), Call::Forget, Call::RaisePinned(file("b.pdf")), Call::HandOver(file("b.pdf")), Call::Start(file("b.pdf"), false),]
     );
 }
 
@@ -441,11 +431,7 @@ fn space_on_a_pinned_file_brings_its_window_forward_instead_of_a_duplicate() {
 
 #[test]
 fn an_unpinned_window_that_becomes_the_preview_is_watched_again() {
-    let s = vec![
-        Step::Wake(Wake::Event(Event::PreviewPinned)),
-        Step::Wake(Wake::Event(Event::PreviewUnpinned(file("a.pdf")))),
-        Step::Key(Key::Escape),
-    ];
+    let s = vec![Step::Wake(Wake::Event(Event::PreviewPinned)), Step::Wake(Wake::Event(Event::PreviewUnpinned(file("a.pdf")))), Step::Key(Key::Escape)];
     let f = run(Viewer::None, s);
     assert_eq!(f.calls, vec![Call::Forget, Call::Adopt, Call::Close]);
 }
@@ -454,7 +440,7 @@ fn an_unpinned_window_that_becomes_the_preview_is_watched_again() {
 fn a_refused_pin_says_so_on_the_tray_every_time() {
     let s = vec![Step::Wake(Wake::Event(Event::PinRefused)), Step::Wake(Wake::Event(Event::PinRefused))];
     let f = run(Viewer::Open, s);
-    let notice = Call::Notice(qlite::helper::PIN_LIMIT_NOTICE.to_string());
+    let notice = Call::Notice(quickloop::helper::PIN_LIMIT_NOTICE.to_string());
     assert_eq!(f.calls, vec![notice.clone(), notice]);
 }
 
@@ -521,8 +507,8 @@ fn a_viewer_the_helper_just_started_is_still_waited_for_after_a_give_up() {
 
 #[test]
 fn a_viewers_settings_changes_reach_the_file_in_order() {
-    use qlite::documents::ViewMode;
-    use qlite::settings::{Change, WindowRect};
+    use quickloop::documents::ViewMode;
+    use quickloop::settings::{Change, WindowRect};
     let view = Change::View("tiff", ViewMode::Fit);
     let place = Change::Window(WindowRect { x: 5, y: 6, width: 700, height: 500 });
     let f = run(Viewer::Open, vec![Step::Wake(Wake::Event(Event::SaveSetting(view.clone()))), Step::Wake(Wake::Event(Event::SaveSetting(place.clone())))]);
@@ -531,8 +517,8 @@ fn a_viewers_settings_changes_reach_the_file_in_order() {
 
 #[test]
 fn a_fill_fit_change_in_the_settings_file_reaches_the_open_previews_once() {
-    use qlite::documents::ViewMode;
-    use qlite::settings::Settings;
+    use quickloop::documents::ViewMode;
+    use quickloop::settings::Settings;
     let loaded = |text: &str| Step::Wake(Wake::Event(Event::SettingsLoaded(Settings::parse(text))));
     let f = run(
         Viewer::Open,
@@ -550,7 +536,7 @@ fn a_fill_fit_change_in_the_settings_file_reaches_the_open_previews_once() {
 
 #[test]
 fn a_page_wheel_switch_in_the_settings_file_reaches_the_open_previews_once() {
-    use qlite::settings::Settings;
+    use quickloop::settings::Settings;
     let loaded = |text: &str| Step::Wake(Wake::Event(Event::SettingsLoaded(Settings::parse(text))));
     let on = "[wheel_turns_pages]\npptx = true\n";
     let f = run(Viewer::Open, vec![loaded(""), loaded(on), loaded(on), loaded("")]);
@@ -559,14 +545,14 @@ fn a_page_wheel_switch_in_the_settings_file_reaches_the_open_previews_once() {
 
 #[test]
 fn a_settings_reload_reaches_only_the_ports_for_what_changed() {
-    use qlite::documents::theme::Choice;
-    use qlite::settings::Settings;
+    use quickloop::documents::theme::Choice;
+    use quickloop::settings::Settings;
     let mut rt = Runtime::new(Fake::new(Viewer::None, vec![]));
     let text = "[keys]\npreview = \"ctrl+space\"\n[view]\ntheme = \"dark\"\n";
     let loaded = Settings::parse(text);
     let keys = loaded.settings.keys();
     rt.handle(Event::SettingsLoaded(loaded.clone()));
     rt.handle(Event::SettingsLoaded(loaded));
-    let key = qlite::hotkey::Hotkey::parse("ctrl+space").unwrap();
+    let key = quickloop::hotkey::Hotkey::parse("ctrl+space").unwrap();
     assert_eq!(rt.ports().calls, vec![Call::Keys(keys), Call::PreviewKey(key), Call::Theme(Choice::Dark)]);
 }

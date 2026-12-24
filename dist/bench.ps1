@@ -2,9 +2,9 @@
 #
 # -Scroll also times the scroll path (--bench-scroll): End from the top until the view settles,
 # then 20 Page Ups, in the document layer only. These numbers have no budget; compare them
-# between builds. They go to qlite-bench-scroll.csv next to qlite-bench.csv.
+# between builds. They go to quickloop-bench-scroll.csv next to quickloop-bench.csv.
 #
-# Checks the budget (the same numbers and rules as qlite::bench in src/bench.rs):
+# Checks the budget (the same numbers and rules as Quickloop::bench in src/bench.rs):
 #   Viewer, per file: median time to first pixel under 150 ms, worst peak working set under 40 MB.
 #   Helper, idle:     private bytes under 5 MB.
 # Exit code 0 when everything passes, 1 otherwise.
@@ -17,12 +17,12 @@ $BudgetPeakWsMB        = 40
 $BudgetHelperPrivateMB = 5
 
 $here  = Split-Path -Parent $MyInvocation.MyCommand.Path
-$exe   = Join-Path $here "qlite.exe"
-# The Viewer writes its bench rows and trace to AppData\LocalLow\qlite (beside %LOCALAPPDATA%).
-$logs  = if ($env:LOCALAPPDATA) { Join-Path (Split-Path -Parent $env:LOCALAPPDATA) "LocalLow\qlite" } else { $here }
-$csv   = Join-Path $logs "qlite-bench.csv"
-$trace = Join-Path $logs "qlite-trace.log"
-$scrollCsv = Join-Path $logs "qlite-bench-scroll.csv"
+$exe   = Join-Path $here "quickloop.exe"
+# The Viewer writes its bench rows and trace to AppData\LocalLow\quickloop (beside %LOCALAPPDATA%).
+$logs  = if ($env:LOCALAPPDATA) { Join-Path (Split-Path -Parent $env:LOCALAPPDATA) "LocalLow\quickloop" } else { $here }
+$csv   = Join-Path $logs "quickloop-bench.csv"
+$trace = Join-Path $logs "quickloop-trace.log"
+$scrollCsv = Join-Path $logs "quickloop-bench-scroll.csv"
 Remove-Item $csv, $trace, $scrollCsv -ErrorAction SilentlyContinue
 $allPass = $true
 
@@ -106,7 +106,7 @@ if (Test-Path $trace) {
 if (-not $SkipHelper) {
   # A Helper already running in this session counts as idle; otherwise start one and stop it after.
   $isHelper = { param($p) $p.CommandLine -notmatch '\.exe"?\s+\S' -or $p.CommandLine -match '\s--helper\b' }
-  $existing = Get-CimInstance Win32_Process -Filter "Name='qlite.exe'" |
+  $existing = Get-CimInstance Win32_Process -Filter "Name='quickloop.exe'" |
     Where-Object { $_.SessionId -eq (Get-Process -Id $PID).SessionId -and (& $isHelper $_) } |
     Select-Object -First 1
   $started = $null

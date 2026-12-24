@@ -1,4 +1,4 @@
-//! Reading the selection through an app's copy-path keys ([`qlite::file_managers::Read::CopyPathKeys`]:
+//! Reading the selection through an app's copy-path keys ([`quickloop::file_managers::Read::CopyPathKeys`]:
 //! File Pilot and One Commander, opt-in under `[apps]`). Neither offers other programs a way to
 //! ask what is selected, so on Space the Helper does what QuickLook does for File Pilot. It
 //! sets the user's clipboard aside, presses the app's copy-path keys (Ctrl+Shift+C in both),
@@ -9,7 +9,7 @@
 
 use std::time::{Duration, Instant};
 
-use qlite::{file_managers::parse_copied, helper::Selection};
+use quickloop::{file_managers::parse_copied, helper::Selection};
 use windows::{
     core::w,
     Win32::{
@@ -124,28 +124,15 @@ unsafe fn text() -> Option<String> {
     Some(s)
 }
 
-/// Presses and lets go of Ctrl+Shift+C in the foreground app, marked as qlite's.
+/// Presses and lets go of Ctrl+Shift+C in the foreground app, marked as quickloop's.
 unsafe fn press_copy_path() {
     let key = |vk: VIRTUAL_KEY, up: bool| INPUT {
         r#type: INPUT_KEYBOARD,
         Anonymous: INPUT_0 {
-            ki: KEYBDINPUT {
-                wVk: vk,
-                wScan: 0,
-                dwFlags: if up { KEYEVENTF_KEYUP } else { KEYBD_EVENT_FLAGS(0) },
-                time: 0,
-                dwExtraInfo: INJECTED,
-            },
+            ki: KEYBDINPUT { wVk: vk, wScan: 0, dwFlags: if up { KEYEVENTF_KEYUP } else { KEYBD_EVENT_FLAGS(0) }, time: 0, dwExtraInfo: INJECTED },
         },
     };
-    let inputs = [
-        key(VK_CONTROL, false),
-        key(VK_SHIFT, false),
-        key(VK_C, false),
-        key(VK_C, true),
-        key(VK_SHIFT, true),
-        key(VK_CONTROL, true),
-    ];
+    let inputs = [key(VK_CONTROL, false), key(VK_SHIFT, false), key(VK_C, false), key(VK_C, true), key(VK_SHIFT, true), key(VK_CONTROL, true)];
     SendInput(&inputs, std::mem::size_of::<INPUT>() as i32);
 }
 

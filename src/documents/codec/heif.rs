@@ -24,11 +24,7 @@ pub trait PictureDecoder {
     /// Decodes coded pictures (Annex-B, each one an intra picture) in order and passes each
     /// one's planes, with its position in `streams`, to `use_planes` as it comes out. Returns
     /// how many came out. A `None` stream (bytes missing) fails.
-    fn decode_all(
-        &mut self,
-        streams: impl Iterator<Item = Option<Vec<u8>>>,
-        use_planes: &mut impl FnMut(usize, Planes),
-    ) -> Result<usize, String>;
+    fn decode_all(&mut self, streams: impl Iterator<Item = Option<Vec<u8>>>, use_planes: &mut impl FnMut(usize, Planes)) -> Result<usize, String>;
 }
 
 /// One coded picture: its HEVC parameter sets and slice data, ready to hand to a decoder.
@@ -198,11 +194,20 @@ impl<'a> Heif<'a> {
         let mut thmb: Vec<(u32, Vec<u32>)> = Vec::new();
         let mut props: Vec<(&[u8; 4], &[u8])> = Vec::new();
         let mut assoc: Vec<(u32, Vec<u16>)> = Vec::new();
+        #[allow(clippy::type_complexity)]
         let mut locs: Vec<(u32, u16, Vec<(u64, u64)>)> = Vec::new();
         for (kind, b) in boxes(meta) {
             let mut r = Rd { b, i: 0 };
             match kind {
-                b"pitm" => primary = Some(if r.u8()? == 0 { r.n(3)?; r.u16()? as u32 } else { r.n(3)?; r.u32()? }),
+                b"pitm" => {
+                    primary = Some(if r.u8()? == 0 {
+                        r.n(3)?;
+                        r.u16()? as u32
+                    } else {
+                        r.n(3)?;
+                        r.u32()?
+                    })
+                }
                 b"idat" => idat = Some(b),
                 b"iinf" => {
                     let start = if b.first()? == &0 { 6 } else { 8 };
@@ -309,12 +314,7 @@ impl<'a> Heif<'a> {
                 let p = it.props.iter().find(|(k, _)| *k == b"ispe")?.1;
                 (&it.kind == b"hvc1").then(|| be(p, 4, 4).zip(be(p, 8, 4)).map(|(w, h)| w * h)).flatten()
             };
-            primary = thmb
-                .iter()
-                .filter(|(_, to)| to.contains(&primary))
-                .filter_map(|(from, _)| Some((size(*from)?, *from)))
-                .max()?
-                .1;
+            primary = thmb.iter().filter(|(_, to)| to.contains(&primary)).filter_map(|(from, _)| Some((size(*from)?, *from))).max()?.1;
         }
         let prim = item(primary)?;
         let prop = |it: &Item<'a>, k: &[u8; 4]| it.props.iter().find(|(pk, _)| *pk == k).map(|(_, b)| *b);
@@ -348,11 +348,7 @@ impl<'a> Heif<'a> {
                 let (out_w, out_h) = if wide { (r.u32()?, r.u32()?) } else { (r.u16()? as u32, r.u16()? as u32) };
                 let tiles = ids.iter().map(|&id| picture(id)).collect::<Option<Vec<_>>>()?;
                 let (tw, th) = (tiles[0].width, tiles[0].height);
-                if tiles.iter().any(|t| (t.width, t.height) != (tw, th))
-                    || tw * cols < out_w
-                    || th * rows < out_h
-                    || (out_w, out_h) != (width, height)
-                {
+                if tiles.iter().any(|t| (t.width, t.height) != (tw, th)) || tw * cols < out_w || th * rows < out_h || (out_w, out_h) != (width, height) {
                     return None;
                 }
                 Layout::Grid { rows, cols, tiles }
@@ -443,8 +439,7 @@ impl<'a> Heif<'a> {
     /// rows are held.
     pub fn decode(&self, max: Size, decoder: &mut impl PictureDecoder) -> Result<Bitmap, String> {
         let target = self.orientation.displayed(fit_within(self.size(), max));
-        let mut shrink =
-            Shrink::new((self.width, self.height), (target.width as u32, target.height as u32), self.bit_depth, self.color);
+        let mut shrink = Shrink::new((self.width, self.height), (target.width as u32, target.height as u32), self.bit_depth, self.color);
         let pictures = self.pictures();
         let cols = self.columns() as usize;
         let single = pictures.len() == 1;
@@ -660,14 +655,7 @@ mod tests {
     #[test]
     fn single_picture_with_rotation_and_colour() {
         let nclx = bx(b"colr", &[b'n', b'c', b'l', b'x', 0, 1, 0, 1, 0, 1, 0x80]);
-        let f = file(
-            1,
-            &[(1, b"hvc1")],
-            &[hvcc(10), ispe(40, 30), nclx, bx(b"irot", &[3])],
-            &[(1, &[1, 2, 3, 4])],
-            None,
-            &[(1, slice(7), false)],
-        );
+        let f = file(1, &[(1, b"hvc1")], &[hvcc(10), ispe(40, 30), nclx, bx(b"irot", &[3])], &[(1, &[1, 2, 3, 4])], None, &[(1, slice(7), false)]);
         let h = Heif::parse(&f).expect("parses");
         assert_eq!((h.width, h.height, h.bit_depth, h.chroma_format), (40, 30, 10, 1));
         assert_eq!(h.size(), Size { width: 30, height: 40 });
@@ -748,11 +736,7 @@ mod tests {
     }
 
     impl PictureDecoder for FakeDecoder {
-        fn decode_all(
-            &mut self,
-            streams: impl Iterator<Item = Option<Vec<u8>>>,
-            use_planes: &mut impl FnMut(usize, Planes),
-        ) -> Result<usize, String> {
+        fn decode_all(&mut self, streams: impl Iterator<Item = Option<Vec<u8>>>, use_planes: &mut impl FnMut(usize, Planes)) -> Result<usize, String> {
             let (w, h) = (self.width, self.height);
             let mut out = 0;
             for stream in streams {
@@ -769,10 +753,7 @@ mod tests {
                     (vec![luma as u8; w * h], vec![128; w * h / 2])
                 };
                 let k = if self.p010 { 2 } else { 1 };
-                use_planes(
-                    out,
-                    Planes { y: &y, y_stride: w * k, uv: &uv, uv_stride: w * k, width: w, height: h, wide: self.p010 },
-                );
+                use_planes(out, Planes { y: &y, y_stride: w * k, uv: &uv, uv_stride: w * k, width: w, height: h, wide: self.p010 });
                 out += 1;
             }
             Ok(out)

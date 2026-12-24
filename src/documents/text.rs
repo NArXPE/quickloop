@@ -12,22 +12,110 @@ use crate::documents::FileBytes;
 use super::{
     row_index::{RowIndex, RowMark, Scan},
     syntax::{self, State, Syntax},
-    theme, wrap::wrap_with, Color, Document, Family, Format, Frame, Measure, OpenContext, Rect, Size, Steps, TextStyle, Viewport, Wrapped};
+    theme,
+    wrap::wrap_with,
+    Color, Document, Family, Format, Frame, Measure, OpenContext, Rect, Size, Steps, TextStyle, Viewport, Wrapped,
+};
 
 /// Plain text, logs, config and source code. The settings defaults offer this list; csv/tsv
 /// belong to the grid format, and Markdown and SVG to their own (which fall back to this view).
 pub const EXTENSIONS: &[&str] = &[
-    "txt", "log", "rst", "ini", "cfg", "conf", "config", "properties", "env", "json", "jsonl",
-    "xml", "xsd", "xsl", "yaml", "yml", "toml", "html", "htm", "css", "scss", "js", "mjs", "ts", "tsx", "jsx",
-    "rs", "c", "h", "cpp", "hpp", "cc", "cs", "java", "kt", "go", "py", "rb", "php", "pl", "lua", "sql", "sh",
-    "bash", "ps1", "psm1", "psd1", "bat", "cmd", "vbs", "reg", "inf", "gitignore", "editorconfig", "diff",
-    "patch", "srt", "nfo",
+    "txt",
+    "log",
+    "ini",
+    "cfg",
+    "conf",
+    "config",
+    "properties",
+    "env",
+    "json",
+    "jsonl",
+    "xml",
+    "xsd",
+    "xsl",
+    "yaml",
+    "yml",
+    "toml",
+    "css",
+    "scss",
+    "js",
+    "mjs",
+    "ts",
+    "tsx",
+    "jsx",
+    "rs",
+    "c",
+    "h",
+    "cpp",
+    "hpp",
+    "cc",
+    "cs",
+    "java",
+    "kt",
+    "go",
+    "py",
+    "rb",
+    "php",
+    "pl",
+    "lua",
+    "sql",
+    "sh",
+    "bash",
+    "ps1",
+    "psm1",
+    "psd1",
+    "bat",
+    "cmd",
+    "vbs",
+    "reg",
+    "inf",
+    "gitignore",
+    "editorconfig",
+    "diff",
+    "patch",
+    "srt",
+    "nfo",
     // More source code, coloured by `syntax::code`.
-    "cxx", "hxx", "hh", "ino", "cjs", "cts", "pyw", "pyi", "zsh", "less", "kts", "scala", "groovy", "gradle",
-    "swift", "dart", "pm", "vba", "bas", "xhtml", "vue", "svelte", "gitconfig",
+    "cxx",
+    "hxx",
+    "hh",
+    "ino",
+    "cjs",
+    "cts",
+    "pyw",
+    "pyi",
+    "zsh",
+    "less",
+    "kts",
+    "scala",
+    "groovy",
+    "gradle",
+    "swift",
+    "dart",
+    "pm",
+    "vba",
+    "bas",
+    "xhtml",
+    "vue",
+    "svelte",
+    "gitconfig",
     // JSON and XML kinds beyond the above, coloured by `syntax`.
-    "jsonc", "geojson", "webmanifest", "ndjson", "xslt", "xaml", "csproj", "vbproj", "fsproj", "vcxproj",
-    "props", "targets", "resx", "plist", "nuspec", "manifest",
+    "jsonc",
+    "geojson",
+    "webmanifest",
+    "ndjson",
+    "xslt",
+    "xaml",
+    "csproj",
+    "vbproj",
+    "fsproj",
+    "vcxproj",
+    "props",
+    "targets",
+    "resx",
+    "plist",
+    "nuspec",
+    "manifest",
 ];
 
 pub const FORMAT: Format = Format { name: "text", extensions: EXTENSIONS, folders: false, open };
@@ -50,6 +138,13 @@ pub struct TextDocument {
     index: RowIndex<Lines>,
     /// Text cut short (decompressed out of a .gz up to a cap): what "Show all" would cost.
     offer: Option<super::show_all::AllCost>,
+    /// Wrap long lines (Alt+Z).
+    word_wrap: bool,
+    /// Show line numbers in a gutter (Alt+L).
+    line_numbers: bool,
+    /// Last counted line: (byte offset of its start, 0-based line number), so scrolling
+    /// forward doesn't recount the file from the top.
+    line_cache: Option<(usize, u64)>,
 }
 
 /// Splits text into lines, and lines into rows at one wrap width.
@@ -122,7 +217,10 @@ pub fn open_text(path: &Path, ctx: &OpenContext) -> Result<TextDocument, String>
     // Mapping an empty file fails on some platforms; an empty file has nothing to map.
     let map = if len == 0 { None } else { Some(crate::documents::map_file(file.file(), ctx).map_err(|e| e.to_string())?) };
     let ext = path.extension().map(|e| e.to_string_lossy().to_ascii_lowercase()).unwrap_or_default();
-    Ok(from_bytes(map, &ext))
+    let mut doc = from_bytes(map, &ext);
+    doc.word_wrap = ctx.word_wrap;
+    doc.line_numbers = ctx.line_numbers;
+    Ok(doc)
 }
 
 /// Text already in memory (decompressed out of a .gz), coloured by the extension `ext`.
@@ -137,7 +235,7 @@ pub fn from_bytes(mut map: Option<FileBytes>, ext: &str) -> TextDocument {
     }
     let lines = Lines { encoding, start, wrap: Wrap { width: 0, advance: 1 } };
     let len = map.as_deref().map_or(0, <[u8]>::len);
-    TextDocument { map, syntax, index: RowIndex::new(lines, start, len, MAX_ROWS), offer: None }
+    TextDocument { map, syntax, index: RowIndex::new(lines, start, len, MAX_ROWS), offer: None, word_wrap: true, line_numbers: false, line_cache: None }
 }
 
 impl TextDocument {
@@ -350,6 +448,20 @@ impl TextDocument {
     }
 }
 
+/// Logical lines between `from` and `to` (both line starts), for the line-number gutter.
+fn count_lines(lines: &Lines, bytes: &[u8], mut pos: usize, to: usize) -> u64 {
+    let mut n = 0;
+    while pos < to {
+        let (_, next) = lines.line_at(bytes, pos);
+        if next <= pos {
+            break;
+        }
+        pos = next;
+        n += 1;
+    }
+    n
+}
+
 impl Document for TextDocument {
     fn kind(&self) -> &'static str {
         "text"
@@ -359,13 +471,28 @@ impl Document for TextDocument {
         self.offer
     }
 
+    fn set_word_wrap(&mut self, on: bool) -> bool {
+        self.word_wrap = on;
+        true
+    }
+
+    fn set_line_numbers(&mut self, on: bool) -> bool {
+        self.line_numbers = on;
+        true
+    }
+
     fn view(&mut self, vp: &Viewport, m: &dyn Measure) -> Frame {
         let pal = theme::palette();
         let style = TextStyle { family: Family::Mono, ..TextStyle::sized(vp.px(FONT)).colored(pal.text) };
         let lh = m.line_height(&style).max(1);
         let margin = vp.px(MARGIN);
-        let text_w = (vp.width - 2 * margin).max(1);
-        let wrap = Wrap { width: text_w, advance: m.text_width("M", &style).max(1) };
+        let advance = m.text_width("M", &style).max(1);
+        let numbers = self.line_numbers;
+        let gutter = if numbers { 7 * advance } else { 0 };
+        let text_x = margin + gutter;
+        let text_w = (vp.width - text_x - margin).max(1);
+        let wrap_width = if self.word_wrap { text_w } else { i32::MAX / 4 };
+        let wrap = Wrap { width: wrap_width, advance };
         let lines = self.lines();
         if lines.wrap != wrap {
             self.index = RowIndex::new(Lines { wrap, ..lines }, lines.start, self.bytes().len(), MAX_ROWS);
@@ -381,6 +508,15 @@ impl Document for TextDocument {
             let mut state = if self.syntax.carries_state() { self.state_before(at) } else { State::Text };
             let mut row = top;
             let len = self.bytes().len();
+            let mut line_no = 0u64;
+            if numbers {
+                let (from, base) = match self.line_cache {
+                    Some((cached_at, cached_no)) if cached_at <= at && cached_at >= lines.start => (cached_at, cached_no),
+                    _ => (lines.start, 0),
+                };
+                line_no = base + count_lines(&lines, self.bytes(), from, at);
+                self.line_cache = Some((at, line_no));
+            }
             while row <= last && at < len {
                 let (end, next) = lines.line_at(self.bytes(), at);
                 let line = lines.encoding.decode(&self.bytes()[at..end]);
@@ -391,12 +527,17 @@ impl Document for TextDocument {
                     }
                     let y = margin + (row as i64 * lh as i64 - vp.scroll_y as i64) as i32;
                     let segments = segments(&spans, piece.clone(), style.color);
+                    let label = (numbers && i == 0).then(|| format!("{:>6}", line_no + 1));
                     // Rows after a line's first are the rest of it, wrapped to fit.
-                    items.push((Rect::new(margin, y, text_w, lh), line[piece.clone()].to_string(), segments, piece.start, i > 0));
+                    items.push((Rect::new(text_x, y, text_w, lh), line[piece.clone()].to_string(), segments, piece.start, i > 0, label));
                     row += 1;
                 }
                 skip = 0;
                 at = next;
+                line_no += 1;
+                if numbers && at < len {
+                    self.line_cache = Some((at, line_no));
+                }
             }
         }
 
@@ -406,7 +547,11 @@ impl Document for TextDocument {
         let mut f = Frame::new(pal.paper, Size { width: vp.width, height }, steps);
         // Syntax colours have their own dark set (VS Code's Dark+).
         let dark = pal.dark;
-        for (rect, text, segments, base, wrapped) in items {
+        for (rect, text, segments, base, wrapped, label) in items {
+            if let Some(label) = label {
+                let number_style = TextStyle { color: pal.muted, align: super::Align::Right, ..style };
+                f.text(Rect::new(margin, rect.y, gutter - advance, lh), label, number_style);
+            }
             let style = if wrapped { TextStyle { wrapped: Wrapped::Join, ..style } } else { style };
             if segments.is_empty() {
                 f.text(rect, text, style);

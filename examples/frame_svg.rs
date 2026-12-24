@@ -6,7 +6,7 @@
 
 use std::fmt::Write;
 
-use qlite::documents::{self, Align, Brush, FixedMeasure, Item, OpenContext, Seg, Viewport};
+use quickloop::documents::{self, Align, Brush, FixedMeasure, Item, OpenContext, Seg, Viewport};
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -28,22 +28,12 @@ fn main() {
     let (f, _) = documents::view_with_tabs(doc.as_mut(), &vp, &FixedMeasure);
 
     let hex = |c: documents::Color| format!("#{:02x}{:02x}{:02x}", c.r, c.g, c.b);
-    let mut s = format!(
-        r#"<svg xmlns="http://www.w3.org/2000/svg" width="{w}" height="{h}" font-family="Segoe UI, Arial, sans-serif">"#
-    );
+    let mut s = format!(r#"<svg xmlns="http://www.w3.org/2000/svg" width="{w}" height="{h}" font-family="Segoe UI, Arial, sans-serif">"#);
     let _ = write!(s, r#"<rect width="{w}" height="{h}" fill="{}"/>"#, hex(f.background));
     for (n, item) in f.items.iter().enumerate() {
         match item {
             Item::Fill { rect: r, color } => {
-                let _ = write!(
-                    s,
-                    r#"<rect x="{}" y="{}" width="{}" height="{}" fill="{}"/>"#,
-                    r.x,
-                    r.y,
-                    r.w.max(0),
-                    r.h.max(0),
-                    hex(*color)
-                );
+                let _ = write!(s, r#"<rect x="{}" y="{}" width="{}" height="{}" fill="{}"/>"#, r.x, r.y, r.w.max(0), r.h.max(0), hex(*color));
             }
             Item::Text { rect: r, text, style } => {
                 let (x, anchor) = match style.align {

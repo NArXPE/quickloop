@@ -1,5 +1,5 @@
 //! "Copy to...": files picked in an archive's listing are unpacked by the Preview into a
-//! staging folder of its own (`qlite-archive-<pid>-<n>\out-<n>` in its temporary folder),
+//! staging folder of its own (`quickloop-archive-<pid>-<n>\out-<n>` in its temporary folder),
 //! then copied from there to a folder the user picks. A sandboxed Preview can't write
 //! outside its temporary folder, so the Helper does that copy ([`crate::handover::COPY_OUT`]).
 //!
@@ -380,7 +380,7 @@ pub fn numbered(name: &str, n: usize) -> String {
     }
 }
 
-/// True if `staging` is a Preview's staging folder: `<root>\qlite-archive-<pid>-<n>\out-<n>`
+/// True if `staging` is a Preview's staging folder: `<root>\quickloop-archive-<pid>-<n>\out-<n>`
 /// for one of `roots` (the temporary folders a Preview uses). The Helper copies from nowhere
 /// else. The path is checked as Windows resolves it, so a link can't point it elsewhere.
 pub fn is_staging(staging: &Path, roots: &[PathBuf]) -> bool {
@@ -393,7 +393,7 @@ pub fn staging_pid(staging: &Path, roots: &[PathBuf]) -> Option<u32> {
     let real = fs::canonicalize(staging).ok()?;
     let digits = |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit());
     let out = real.file_name().and_then(|n| n.to_str()).and_then(|n| n.strip_prefix("out-"));
-    let archive = real.parent().and_then(|p| p.file_name()).and_then(|n| n.to_str()).and_then(|n| n.strip_prefix("qlite-archive-"));
+    let archive = real.parent().and_then(|p| p.file_name()).and_then(|n| n.to_str()).and_then(|n| n.strip_prefix("quickloop-archive-"));
     let pid = archive.and_then(|a| a.split_once('-')).filter(|(a, b)| digits(a) && digits(b)).and_then(|(a, _)| a.parse().ok());
     let named = out.is_some_and(digits) && pid.is_some();
     let root = real.parent().and_then(Path::parent);
@@ -403,7 +403,7 @@ pub fn staging_pid(staging: &Path, roots: &[PathBuf]) -> Option<u32> {
 /// Whether `text` could be a Preview's staging folder, judged by its spelling alone (nothing
 /// is opened, so a path on a slow share costs nothing): a drive path `X:\...` with plain
 /// components (no `/`, no `.` or `..`, no empty ones, no further `:`, no `\\?\`, `\\.\` or
-/// share forms) ending in `qlite-archive-<pid>-<n>\out-<n>`.
+/// share forms) ending in `quickloop-archive-<pid>-<n>\out-<n>`.
 pub fn staging_shape(text: &str) -> bool {
     let b = text.as_bytes();
     if b.len() < 4 || !b[0].is_ascii_alphabetic() || b[1] != b':' || b[2] != b'\\' {
@@ -418,10 +418,7 @@ pub fn staging_shape(text: &str) -> bool {
     }
     let digits = |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit());
     let out = parts[parts.len() - 1].strip_prefix("out-").is_some_and(digits);
-    let archive = parts[parts.len() - 2]
-        .strip_prefix("qlite-archive-")
-        .and_then(|a| a.split_once('-'))
-        .is_some_and(|(pid, n)| digits(pid) && digits(n));
+    let archive = parts[parts.len() - 2].strip_prefix("quickloop-archive-").and_then(|a| a.split_once('-')).is_some_and(|(pid, n)| digits(pid) && digits(n));
     out && archive
 }
 
@@ -442,9 +439,9 @@ mod shape_tests {
     #[test]
     fn accepts_staging_folders() {
         for ok in [
-            r"C:\Users\me\AppData\Local\Temp\qlite-archive-1234-1\out-1",
-            r"d:\tmp\qlite-archive-7-12\out-3",
-            r"C:\Users\ME~1\AppData\LocalLow\qlite\tmp\qlite-archive-99-2\out-10",
+            r"C:\Users\me\AppData\Local\Temp\quickloop-archive-1234-1\out-1",
+            r"d:\tmp\quickloop-archive-7-12\out-3",
+            r"C:\Users\ME~1\AppData\LocalLow\quickloop\tmp\quickloop-archive-99-2\out-10",
         ] {
             assert!(staging_shape(ok), "{ok}");
         }
@@ -454,25 +451,25 @@ mod shape_tests {
     fn refuses_other_shapes() {
         for bad in [
             "",
-            r"C:\qlite-archive-1-1",
-            r"\\server\share\qlite-archive-1-1\out-1",
-            r"\\?\C:\t\qlite-archive-1-1\out-1",
-            r"\\.\C:\t\qlite-archive-1-1\out-1",
-            r"C:/t/qlite-archive-1-1/out-1",
-            r"C:\t\qlite-archive-1-1\..\qlite-archive-1-1\out-1",
-            r"C:\t\.\qlite-archive-1-1\out-1",
-            r"C:\t\\qlite-archive-1-1\out-1",
-            r"C:\t\qlite-archive-1-1\out-1\",
-            r"C:\t:x\qlite-archive-1-1\out-1",
-            r"C:\t\qlite-archive-1-1\out-1:stream",
-            r"C:\t\qlite-archive-1-1\out-",
-            r"C:\t\qlite-archive-1-1\out-1x",
-            r"C:\t\qlite-archive-x-1\out-1",
-            r"C:\t\qlite-archive-1\out-1",
+            r"C:\quickloop-archive-1-1",
+            r"\\server\share\quickloop-archive-1-1\out-1",
+            r"\\?\C:\t\quickloop-archive-1-1\out-1",
+            r"\\.\C:\t\quickloop-archive-1-1\out-1",
+            r"C:/t/quickloop-archive-1-1/out-1",
+            r"C:\t\quickloop-archive-1-1\..\quickloop-archive-1-1\out-1",
+            r"C:\t\.\quickloop-archive-1-1\out-1",
+            r"C:\t\\quickloop-archive-1-1\out-1",
+            r"C:\t\quickloop-archive-1-1\out-1\",
+            r"C:\t:x\quickloop-archive-1-1\out-1",
+            r"C:\t\quickloop-archive-1-1\out-1:stream",
+            r"C:\t\quickloop-archive-1-1\out-",
+            r"C:\t\quickloop-archive-1-1\out-1x",
+            r"C:\t\quickloop-archive-x-1\out-1",
+            r"C:\t\quickloop-archive-1\out-1",
             r"C:\t\other\out-1",
-            r"C:\t\qlite-archive-1-1\out-1 ",
-            r"relative\t\qlite-archive-1-1\out-1",
-            "C:\\t\\qlite-archive-1-1\\out-1\0",
+            r"C:\t\quickloop-archive-1-1\out-1 ",
+            r"relative\t\quickloop-archive-1-1\out-1",
+            "C:\\t\\quickloop-archive-1-1\\out-1\0",
         ] {
             assert!(!staging_shape(bad), "{bad:?}");
         }
@@ -481,9 +478,9 @@ mod shape_tests {
     #[test]
     fn root_prefix_is_whole_component_and_case_blind() {
         let roots = vec![r"C:\Users\Me\AppData\Local\Temp".to_string(), r"C:\Low\tmp\".to_string()];
-        assert!(under_a_root(r"c:\users\me\appdata\local\temp\qlite-archive-1-1\out-1", &roots));
-        assert!(under_a_root(r"C:\Low\tmp\qlite-archive-1-1\out-1", &roots));
-        assert!(!under_a_root(r"C:\Users\Me\AppData\Local\Temporary\qlite-archive-1-1\out-1", &roots));
+        assert!(under_a_root(r"c:\users\me\appdata\local\temp\quickloop-archive-1-1\out-1", &roots));
+        assert!(under_a_root(r"C:\Low\tmp\quickloop-archive-1-1\out-1", &roots));
+        assert!(!under_a_root(r"C:\Users\Me\AppData\Local\Temporary\quickloop-archive-1-1\out-1", &roots));
         assert!(!under_a_root(r"C:\Users\Me\AppData\Local\Temp", &roots));
         assert!(!under_a_root(r"D:\x", &roots));
         assert!(!under_a_root(r"C:\x", &[String::new()]));

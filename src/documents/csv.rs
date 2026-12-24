@@ -180,19 +180,15 @@ fn display(field: &[u8]) -> (String, Align) {
     };
     let text = text.replace("\r\n", " ").replace(['\n', '\r'], " ");
     let trimmed = text.trim();
-    let align = if !trimmed.is_empty() && trimmed.parse::<f64>().is_ok_and(f64::is_finite) {
-        Align::Right
-    } else {
-        Align::Left
-    };
+    let align = if !trimmed.is_empty() && trimmed.parse::<f64>().is_ok_and(f64::is_finite) { Align::Right } else { Align::Left };
     (text, align)
 }
 
 /// Windows-1252, the usual codepage for a CSV saved by Excel on a Western system.
 fn cp1252(b: u8) -> char {
     const HIGH: [char; 32] = [
-        '€', '\u{81}', '‚', 'ƒ', '„', '…', '†', '‡', 'ˆ', '‰', 'Š', '‹', 'Œ', '\u{8D}', 'Ž', '\u{8F}', '\u{90}',
-        '‘', '’', '“', '”', '•', '–', '—', '˜', '™', 'š', '›', 'œ', '\u{9D}', 'ž', 'Ÿ',
+        '€', '\u{81}', '‚', 'ƒ', '„', '…', '†', '‡', 'ˆ', '‰', 'Š', '‹', 'Œ', '\u{8D}', 'Ž', '\u{8F}', '\u{90}', '‘', '’', '“', '”', '•', '–', '—', '˜', '™',
+        'š', '›', 'œ', '\u{9D}', 'ž', 'Ÿ',
     ];
     match b {
         0x80..=0x9F => HIGH[(b - 0x80) as usize],

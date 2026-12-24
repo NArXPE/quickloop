@@ -1,4 +1,4 @@
-//! A/B two qlite.exe builds' photo decoder children on the same files: time, the child's own
+//! A/B two quickloop.exe builds' photo decoder children on the same files: time, the child's own
 //! peak commit and working set, and how far apart their pixels are.
 use std::{io::{Read, Write}, os::windows::io::AsRawHandle, process::{Command, Stdio}, time::Instant};
 use windows::Win32::{Foundation::HANDLE, System::ProcessStatus::{K32GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS}};

@@ -214,8 +214,7 @@ impl PageStack {
             let w = (pw as f64 * scale).round() as i32;
             let h = (ph as f64 * scale).round() as i32;
             let x = (width - w) / 2;
-            visible
-                .push(PlacedPage { index: i, rect: Rect::new(x - vp.scroll_x, y.round() as i32 - vp.scroll_y, w, h) });
+            visible.push(PlacedPage { index: i, rect: Rect::new(x - vp.scroll_x, y.round() as i32 - vp.scroll_y, w, h) });
         }
         let middle = (vp.scroll_y + vp.height / 2) as f64;
         let current = self.first_ending_after(middle, scale, margin).min(n.saturating_sub(1));

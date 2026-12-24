@@ -1,7 +1,7 @@
 //! Source code colouring in the text view: keywords, strings, comments and numbers.
 
-use qlite::documents::syntax::{self, code, State, Syntax};
-use qlite::documents::Color;
+use quickloop::documents::syntax::{self, code, State, Syntax};
+use quickloop::documents::Color;
 
 /// The colour of `needle`'s first byte in `line`, lexed as a file with extension `ext`
 /// starting in `state`.
@@ -65,8 +65,8 @@ fn config_files_colour_sections_keys_and_comments() {
     assert_eq!(one("toml", "port = 8080", "port"), Some(syntax::KEY));
     assert_eq!(one("toml", "port = 8080", "8080"), Some(syntax::NUMBER));
     assert_eq!(one("ini", "; note", "; note"), Some(syntax::COMMENT));
-    assert_eq!(one("yaml", "name: qlite # app", "name"), Some(syntax::KEY));
-    assert_eq!(one("yaml", "name: qlite # app", "# app"), Some(syntax::COMMENT));
+    assert_eq!(one("yaml", "name: Quickloop # app", "name"), Some(syntax::KEY));
+    assert_eq!(one("yaml", "name: Quickloop # app", "# app"), Some(syntax::COMMENT));
     assert_eq!(one("diff", "+added", "+added"), Some(code::ADDED));
     assert_eq!(one("diff", "-gone", "-gone"), Some(code::REMOVED));
 }
@@ -76,7 +76,7 @@ fn every_language_extension_is_offered_as_text() {
     for lang in code::LANGS {
         for ext in lang.exts {
             let name = format!("a.{ext}");
-            let t = qlite::documents::type_of(std::path::Path::new(&name));
+            let t = quickloop::documents::type_of(std::path::Path::new(&name));
             // .mts is AVCHD video before it is a TypeScript module.
             assert!(t == "text" || (*ext == "mts" && t == "video"), "{ext} is {t}");
         }

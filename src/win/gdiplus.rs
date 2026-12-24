@@ -4,7 +4,7 @@
 
 use std::{ffi::c_void, sync::OnceLock};
 
-use qlite::documents::{Bitmap, Brush, Color, Dash, Pen, Rect, Seg, Size, Vector};
+use quickloop::documents::{Bitmap, Brush, Color, Dash, Pen, Rect, Seg, Size, Vector};
 use windows::{
     core::{s, w},
     Win32::{
@@ -269,7 +269,7 @@ unsafe fn draw_line(a: &Api, g: G, path: G, p: &Pen) {
 pub fn draw_metafile(bytes: &[u8], full: Size, src: Rect) -> Result<Bitmap, String> {
     let a = api().ok_or("GDI+ is not available")?;
     let (w, h) = (src.w.max(1), src.h.max(1));
-    let len = qlite::documents::image::drawing_bytes(w, h).ok_or("This WMF or EMF picture is too large to draw")?;
+    let len = quickloop::documents::image::drawing_bytes(w, h).ok_or("This WMF or EMF picture is too large to draw")?;
     unsafe {
         let emf = enhanced(bytes).ok_or("This picture is a damaged WMF or EMF")?;
         let mut px = vec![0u8; len];
@@ -301,7 +301,10 @@ pub fn draw_metafile(bytes: &[u8], full: Size, src: Rect) -> Result<Bitmap, Stri
 
 /// An enhanced metafile handle for WMF or EMF `bytes`.
 unsafe fn enhanced(bytes: &[u8]) -> Option<HENHMETAFILE> {
-    use qlite::documents::{emf_profiles, image::{metafile_kind, metafile_size, Metafile}};
+    use quickloop::documents::{
+        emf_profiles,
+        image::{metafile_kind, metafile_size, Metafile},
+    };
     match metafile_kind(bytes)? {
         Metafile::Emf => {
             // Colour-profile records can name a file on another computer; Windows would sign in to open it.

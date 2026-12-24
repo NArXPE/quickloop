@@ -29,11 +29,7 @@ pub struct Locale {
 }
 
 /// The stand-ins: UTC, Windows-1252, no other code pages.
-pub const PORTABLE: Locale = Locale {
-    local_time: |utc| utc,
-    ansi_decode: |bytes| bytes.iter().map(|&b| cp1252(b)).collect(),
-    codepage_decode: |_, _| None,
-};
+pub const PORTABLE: Locale = Locale { local_time: |utc| utc, ansi_decode: |bytes| bytes.iter().map(|&b| cp1252(b)).collect(), codepage_decode: |_, _| None };
 
 static INSTALLED: OnceLock<Locale> = OnceLock::new();
 
@@ -50,9 +46,8 @@ pub(crate) fn get() -> &'static Locale {
 /// Windows-1252: Latin-1 plus printable characters in 0x80-0x9F.
 pub(crate) fn cp1252(b: u8) -> char {
     const HIGH: [u16; 32] = [
-        0x20AC, 0xFFFD, 0x201A, 0x0192, 0x201E, 0x2026, 0x2020, 0x2021, 0x02C6, 0x2030, 0x0160, 0x2039, 0x0152,
-        0xFFFD, 0x017D, 0xFFFD, 0xFFFD, 0x2018, 0x2019, 0x201C, 0x201D, 0x2022, 0x2013, 0x2014, 0x02DC, 0x2122,
-        0x0161, 0x203A, 0x0153, 0xFFFD, 0x017E, 0x0178,
+        0x20AC, 0xFFFD, 0x201A, 0x0192, 0x201E, 0x2026, 0x2020, 0x2021, 0x02C6, 0x2030, 0x0160, 0x2039, 0x0152, 0xFFFD, 0x017D, 0xFFFD, 0xFFFD, 0x2018, 0x2019,
+        0x201C, 0x201D, 0x2022, 0x2013, 0x2014, 0x02DC, 0x2122, 0x0161, 0x203A, 0x0153, 0xFFFD, 0x017E, 0x0178,
     ];
     match b {
         0x80..=0x9F => char::from_u32(HIGH[(b - 0x80) as usize] as u32).unwrap_or(char::REPLACEMENT_CHARACTER),

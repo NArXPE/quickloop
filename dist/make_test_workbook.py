@@ -3,7 +3,7 @@
     python make_test_workbook.py [out.xlsx]      (needs: pip install xlsxwriter)
 
 Every formula is written with its cached result, as Excel saves it, so a previewer that
-shows saved values (qlite does not recalculate) has something to show. Each sheet lists
+shows saved values (Quickloop does not recalculate) has something to show. Each sheet lists
 what it tests in column A or its title row. The output is a sample: don't commit it.
 """
 
@@ -13,7 +13,7 @@ import sys
 
 import xlsxwriter
 
-out = sys.argv[1] if len(sys.argv) > 1 else "qlite-test-workbook.xlsx"
+out = sys.argv[1] if len(sys.argv) > 1 else "quickloop-test-workbook.xlsx"
 wb = xlsxwriter.Workbook(out)
 F = wb.add_format
 
@@ -151,7 +151,7 @@ ws.write(i + 1, 0, "Blank but formatted", label)
 ws.write_blank(i + 1, 3, None, F({"bg_color": "#FFFF00"}))
 ws.write_string(i + 1, 4, "(empty yellow cell)")
 
-# 3. Formulas with cached results. Excel saves the result next to the formula; qlite shows
+# 3. Formulas with cached results. Excel saves the result next to the formula; Quickloop shows
 #    the result, never the formula. One formula is saved with no result on purpose.
 ws = wb.add_worksheet("Formulas")
 ws.set_column("A:A", 30)
@@ -224,7 +224,7 @@ ws.write("F10", "Data starts at F10, everything above and left is empty", F({"bo
 for rr in range(10, 20):
     ws.write_row(rr, 5, [rr - 9, (rr - 9) ** 2, f"item {rr - 9}"])
 
-# 5. Big: 20,000 rows by 80 columns, past qlite's default caps (5,000 rows, 60 columns).
+# 5. Big: 20,000 rows by 80 columns, past Quickloop's default caps (5,000 rows, 60 columns).
 ws = wb.add_worksheet("Big 20k x 80")
 ws.freeze_panes(1, 0)
 ws.write_row(0, 0, [f"H{c + 1}" for c in range(80)], head)

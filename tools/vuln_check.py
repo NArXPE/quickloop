@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""Checks qlite's third-party code for known vulnerabilities. Run it before every release.
+"""Checks Quickloop's third-party code for known vulnerabilities. Run it before every release.
 
     python3 tools/vuln_check.py
 
 Two checks:
 
 1. Rust crates: `cargo audit` reads Cargo.lock against the RustSec advisory database. Every
-   crate compiled into qlite.exe is in Cargo.lock. Needs cargo-audit
+   crate compiled into quickloop.exe is in Cargo.lock. Needs cargo-audit
    (`cargo install cargo-audit --locked`).
 2. pdfium.dll: compares the bblanchon/pdfium-binaries build named in third_party/pdfium/VERSION
    with the newest release, and lists PDFium CVEs (from a sparse clone of

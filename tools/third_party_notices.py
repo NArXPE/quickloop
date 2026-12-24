@@ -4,10 +4,10 @@
     python3 tools/third_party_notices.py
 
 Run it after changing Cargo.toml/Cargo.lock or updating pdfium.dll, commit the result, and copy
-THIRD-PARTY-NOTICES.txt next to qlite.exe whenever you hand the exe to anyone.
+THIRD-PARTY-NOTICES.txt next to quickloop.exe whenever you hand the exe to anyone.
 
 It covers:
-- every crate compiled into qlite.exe for the Windows target (normal dependencies only, so
+- every crate compiled into quickloop.exe for the Windows target (normal dependencies only, so
   build scripts, proc macros and dev-dependencies, which never reach the exe, are left out),
 - the Rust standard library and the MinGW-w64 runtime that the GNU target links in statically,
 - ECMA-376's preset shape definitions, converted into src/documents/drawing/presets.txt,
@@ -51,7 +51,7 @@ GENERIC = ("LICENSE", "LICENSE.MD", "LICENSE.TXT", "COPYING", "COPYING.TXT")
 RULE = "=" * 78
 
 ATTRIBUTION = """\
-qlite (QuickLook-Lite) is licensed under GPL-3.0-or-later; see LICENSE in its source.
+Quickloop is a modified version of qlite (QuickLook-Lite), licensed under GPL-3.0-or-later; see LICENSE and NOTICE.md in its source.
 It includes the third-party software listed below, each under its own license.
 
 Portions of this software are copyright (c) The FreeType Project (www.freetype.org).
@@ -61,7 +61,7 @@ This software is based in part on the work of the Independent JPEG Group.
 
 FreeType is used under the FreeType License (FTL), not its GPLv2 option.
 HEIC, HEIF and WebP images are decoded by Windows codecs that the user installs;
-qlite does not include them.
+Quickloop does not include them.
 """
 
 

@@ -1,7 +1,7 @@
 //! The lazy row index shared by text and CSV, with fake formats: lines of digits where the
 //! digit says how many rows the line takes.
 
-use qlite::documents::row_index::{ByteMark, RowIndex, RowMark, Scan};
+use quickloop::documents::row_index::{ByteMark, RowIndex, RowMark, Scan};
 
 /// One row per line.
 struct OneRow;
@@ -98,7 +98,7 @@ fn the_estimate_extrapolates_and_never_falls_below_what_is_known() {
 
     // Short first lines, then long ones: the estimate keeps at least known + 1.
     let mut skewed = lines(10, |_| 1);
-    skewed.extend(std::iter::repeat_n(b'z', 10).chain([b'\n']));
+    skewed.extend(std::iter::repeat_n(b'z', 10).chain(*b"\n"));
     let mut ix = RowIndex::new(OneRow, 0, skewed.len(), u64::MAX);
     ix.scan_to(&skewed, 9);
     assert!(ix.rows_estimate(skewed.len()) >= 11);

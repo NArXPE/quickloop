@@ -67,12 +67,7 @@ pub fn view_with_tabs(doc: &mut dyn Document, vp: &Viewport, measure: &dyn Measu
         let is_active = i == active;
         frame.fill(r, if is_active { pal.paper } else { pal.panel });
         frame.fill(Rect::new(r.right(), top, 1, strip_h), pal.edge);
-        let text_style = TextStyle {
-            bold: is_active,
-            align: Align::Center,
-            color: if is_active { pal.accent } else { style.color },
-            ..style
-        };
+        let text_style = TextStyle { bold: is_active, align: Align::Center, color: if is_active { pal.accent } else { style.color }, ..style };
         let text_h = measure.line_height(&style);
         frame.text(Rect::new(r.x, top + (strip_h - text_h) / 2, r.w, text_h), name.clone(), text_style);
         tabs.push(r);

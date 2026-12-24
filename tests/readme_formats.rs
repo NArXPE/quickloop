@@ -1,9 +1,9 @@
-//! The README's "What it previews" table names every file type qlite can preview.
+//! The README's "What it previews" table names every file type quickloop can preview.
 //!
 //! Each switch in `settings::SWITCHES` carries a README word; this fails until that word is
 //! in the table, so the public format list keeps up with the code.
 
-use qlite::settings::SWITCHES;
+use quickloop::settings::SWITCHES;
 
 /// Types with no README row of their own.
 const NOT_LISTED: &[&str] = &["other"];

@@ -1,7 +1,7 @@
-//! Who owns what is under `%ProgramData%\qlite`. Any user may create that folder, and files in
+//! Who owns what is under `%ProgramData%\quickloop`. Any user may create that folder, and files in
 //! it, before an administrator does, so the administrator's settings file and the update log are
 //! only used there when the folder and the file are an administrator's (the decision is
-//! `qlite::settings::admin_file_trusted`, with the SIDs in `ADMIN_OWNERS`) and neither is a
+//! `quickloop::settings::admin_file_trusted`, with the SIDs in `ADMIN_OWNERS`) and neither is a
 //! link. [`open_checked`] opens a file first and asks the open file, so nothing can be swapped
 //! in between the check and the use; every file a process at the user's normal level or
 //! above writes (logs) or trusts (the administrator's settings) is opened through it.
@@ -24,27 +24,27 @@ use std::{
     },
 };
 
-use qlite::debug::Event as DebugEvent;
-use qlite::settings::{self, AdminFileState, Ignored, Seen};
-use qlite::update::FolderState;
+use quickloop::debug::Event as DebugEvent;
+use quickloop::settings::{self, AdminFileState, Ignored, Seen};
+use quickloop::update::FolderState;
 use windows::{
     core::{PCWSTR, PWSTR},
     Win32::{
         Foundation::{CloseHandle, LocalFree, BOOL, ERROR_SUCCESS, HANDLE, HLOCAL},
         Security::{
-            AccessCheck, DuplicateToken, GetAce, GetSecurityDescriptorDacl, ACCESS_ALLOWED_ACE, ACE_HEADER, ACL, PROTECTED_DACL_SECURITY_INFORMATION,
+            AccessCheck,
             Authorization::{
                 ConvertSidToStringSidW, ConvertStringSecurityDescriptorToSecurityDescriptorW, GetNamedSecurityInfoW, GetSecurityInfo, SetNamedSecurityInfoW,
                 SDDL_REVISION_1, SE_FILE_OBJECT,
             },
-            GetTokenInformation, SecurityIdentification, TokenElevation, TokenElevationType, TokenElevationTypeLimited, TokenLinkedToken, TokenUser,
-            DACL_SECURITY_INFORMATION, GENERIC_MAPPING, GROUP_SECURITY_INFORMATION, OWNER_SECURITY_INFORMATION, PRIVILEGE_SET, PSECURITY_DESCRIPTOR, PSID,
-            SECURITY_ATTRIBUTES,
-            TOKEN_DUPLICATE, TOKEN_ELEVATION, TOKEN_ELEVATION_TYPE, TOKEN_LINKED_TOKEN, TOKEN_QUERY, TOKEN_USER,
+            DuplicateToken, GetAce, GetSecurityDescriptorDacl, GetTokenInformation, SecurityIdentification, TokenElevation, TokenElevationType,
+            TokenElevationTypeLimited, TokenLinkedToken, TokenUser, ACCESS_ALLOWED_ACE, ACE_HEADER, ACL, DACL_SECURITY_INFORMATION, GENERIC_MAPPING,
+            GROUP_SECURITY_INFORMATION, OWNER_SECURITY_INFORMATION, PRIVILEGE_SET, PROTECTED_DACL_SECURITY_INFORMATION, PSECURITY_DESCRIPTOR, PSID,
+            SECURITY_ATTRIBUTES, TOKEN_DUPLICATE, TOKEN_ELEVATION, TOKEN_ELEVATION_TYPE, TOKEN_LINKED_TOKEN, TOKEN_QUERY, TOKEN_USER,
         },
         Storage::FileSystem::{
-            CreateDirectoryW, GetFileInformationByHandle, BY_HANDLE_FILE_INFORMATION, FILE_ADD_FILE, FILE_ALL_ACCESS, FILE_FLAG_BACKUP_SEMANTICS, FILE_SHARE_DELETE,
-            FILE_FLAG_OPEN_REPARSE_POINT, FILE_GENERIC_EXECUTE, FILE_GENERIC_READ, FILE_GENERIC_WRITE, FILE_SHARE_READ, FILE_SHARE_WRITE,
+            CreateDirectoryW, GetFileInformationByHandle, BY_HANDLE_FILE_INFORMATION, FILE_ADD_FILE, FILE_ALL_ACCESS, FILE_FLAG_BACKUP_SEMANTICS,
+            FILE_FLAG_OPEN_REPARSE_POINT, FILE_GENERIC_EXECUTE, FILE_GENERIC_READ, FILE_GENERIC_WRITE, FILE_SHARE_DELETE, FILE_SHARE_READ, FILE_SHARE_WRITE,
         },
         System::Threading::{GetCurrentProcess, OpenProcessToken},
     },
@@ -77,7 +77,7 @@ pub enum How {
 /// Whose a file must be for [`open_checked`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Whose {
-    /// An administrator's, in an administrator's folder (`%ProgramData%\qlite`).
+    /// An administrator's, in an administrator's folder (`%ProgramData%\quickloop`).
     Admin,
     /// Anyone's: the user's own folders, where only links are a danger.
     Anyone,
@@ -119,7 +119,7 @@ impl Refused {
 }
 
 /// Opens `path` without following a link at its last step, then checks the open file itself
-/// (see `qlite::settings::Seen`): it must not be a link or junction, nor one of several names
+/// (see `quickloop::settings::Seen`): it must not be a link or junction, nor one of several names
 /// (hard links) of a file, and for [`Whose::Admin`] it and its folder must be an
 /// administrator's. The folder is checked first and held open, without letting anyone delete
 /// or rename it, until the file is open, so it can't be swapped for another in between. What
@@ -238,11 +238,16 @@ unsafe fn others_may_change(dacl: *mut ACL) -> bool {
         let Some(sid) = sid_text(PSID(std::ptr::addr_of!(allowed.SidStart).cast_mut().cast())) else { return true };
         texts.push((true, header.AceFlags & INHERIT_ONLY != 0, allowed.Mask, sid));
     }
-    settings::others_may_change(Some(texts.iter().map(|(allow, inherit_only, mask, sid)| settings::Ace { allow: *allow, inherit_only: *inherit_only, mask: *mask, sid })))
+    settings::others_may_change(Some(texts.iter().map(|(allow, inherit_only, mask, sid)| settings::Ace {
+        allow: *allow,
+        inherit_only: *inherit_only,
+        mask: *mask,
+        sid,
+    })))
 }
 
 /// Whether processes in the AppContainer `container` may read and run the file `path`, by its
-/// permission list ([`qlite::launch::packages_may_run`]). True when the list can't be read:
+/// permission list ([`quickloop::launch::packages_may_run`]). True when the list can't be read:
 /// then the container is tried as before, and a Viewer that can't load there is noticed by its
 /// exit code.
 pub fn packages_may_run(path: &Path, container: PSID) -> bool {
@@ -255,7 +260,7 @@ pub fn packages_may_run(path: &Path, container: PSID) -> bool {
 /// [`packages_may_run`] for every AppContainer (an entry for ALL APPLICATION PACKAGES), as an
 /// administrator's process judges a copy's files for all users.
 pub fn packages_may_run_any(path: &Path) -> bool {
-    rights_let_packages_run(path, qlite::launch::ALL_PACKAGES_SID)
+    rights_let_packages_run(path, quickloop::launch::ALL_PACKAGES_SID)
 }
 
 fn rights_let_packages_run(path: &Path, container: &str) -> bool {
@@ -263,13 +268,14 @@ fn rights_let_packages_run(path: &Path, container: &str) -> bool {
     unsafe {
         let mut dacl: *mut ACL = std::ptr::null_mut();
         let mut descriptor = PSECURITY_DESCRIPTOR::default();
-        let status = GetNamedSecurityInfoW(PCWSTR(wide.as_ptr()), SE_FILE_OBJECT, DACL_SECURITY_INFORMATION, None, None, Some(&mut dacl), None, &mut descriptor);
+        let status =
+            GetNamedSecurityInfoW(PCWSTR(wide.as_ptr()), SE_FILE_OBJECT, DACL_SECURITY_INFORMATION, None, None, Some(&mut dacl), None, &mut descriptor);
         if status != ERROR_SUCCESS {
             return true;
         }
         let may = match package_entries(dacl) {
             Some(None) => true,
-            Some(Some(entries)) => qlite::launch::packages_may_run(
+            Some(Some(entries)) => quickloop::launch::packages_may_run(
                 Some(entries.iter().map(|(allow, inherit_only, mask, sid)| settings::Ace { allow: *allow, inherit_only: *inherit_only, mask: *mask, sid })),
                 container,
             ),
@@ -327,8 +333,9 @@ fn beside_exe_seen(file: &File) -> Option<(Option<String>, bool, u32, Option<boo
     Some((owner, info.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT != 0, info.nNumberOfLinks, others))
 }
 
-/// qlite.exe as [`settings::beside_exe_usable`] sees it, read once per process.
+/// quickloop.exe as [`settings::beside_exe_usable`] sees it, read once per process.
 fn exe_seen() -> &'static Option<(Option<String>, bool, u32, Option<bool>)> {
+    #[allow(clippy::type_complexity)]
     static EXE: std::sync::OnceLock<Option<(Option<String>, bool, u32, Option<bool>)>> = std::sync::OnceLock::new();
     EXE.get_or_init(|| {
         let exe = std::env::current_exe().ok()?;
@@ -348,18 +355,13 @@ fn user_sid_once() -> Option<&'static str> {
     USER.get_or_init(user_sid).as_deref()
 }
 
-/// Opens `path`, a file beside qlite.exe, without following a link, and checks the open file
+/// Opens `path`, a file beside quickloop.exe, without following a link, and checks the open file
 /// with [`settings::beside_exe_usable`]. With `hold` it is opened for others to read only:
 /// while the returned file is open nobody can change, rename or delete it, so what was
 /// checked is what a `LoadLibrary` by its path then loads.
 pub fn open_beside_exe(path: &Path, hold: bool) -> Result<File, BesideExeRefused> {
     let share = if hold { FILE_SHARE_READ.0 } else { FILE_SHARE_READ.0 | FILE_SHARE_WRITE.0 | FILE_SHARE_DELETE.0 };
-    let file = OpenOptions::new()
-        .read(true)
-        .share_mode(share)
-        .custom_flags(FILE_FLAG_OPEN_REPARSE_POINT.0)
-        .open(path)
-        .map_err(BesideExeRefused::Io)?;
+    let file = OpenOptions::new().read(true).share_mode(share).custom_flags(FILE_FLAG_OPEN_REPARSE_POINT.0).open(path).map_err(BesideExeRefused::Io)?;
     let (owner, reparse, links, others) = beside_exe_seen(&file).ok_or(BesideExeRefused::NotUsed(settings::NotUsed::Unreadable))?;
     fn seen(owner: &Option<String>, reparse: bool, links: u32, others: Option<bool>) -> settings::BesideExe<'_> {
         settings::BesideExe { seen: Seen { owner: owner.as_deref(), reparse, links }, others_may_change: others }
@@ -376,7 +378,7 @@ pub enum BesideExeRefused {
     NotUsed(settings::NotUsed),
 }
 
-/// For `qlite::settings::default_path`: whether the settings file beside qlite.exe may be used.
+/// For `quickloop::settings::default_path`: whether the settings file beside quickloop.exe may be used.
 pub fn check_beside_exe(path: &Path) -> Result<(), settings::NotUsed> {
     match open_beside_exe(path, false) {
         Ok(_) => Ok(()),
@@ -385,7 +387,7 @@ pub fn check_beside_exe(path: &Path) -> Result<(), settings::NotUsed> {
     }
 }
 
-/// For the document layer (`Platform::hold_beside_exe`): pdfium.dll beside qlite.exe, held
+/// For the document layer (`Platform::hold_beside_exe`): pdfium.dll beside quickloop.exe, held
 /// until it is loaded.
 pub fn hold_beside_exe(path: &Path) -> Result<Box<dyn std::any::Any>, String> {
     match open_beside_exe(path, true) {
@@ -403,13 +405,13 @@ pub fn hold_beside_exe(path: &Path) -> Result<Box<dyn std::any::Any>, String> {
 /// (nothing from ProgramData): full control for SYSTEM and Administrators, read and list for
 /// Users, all inherited by what is made inside.
 const ADMIN_FOLDER: PCWSTR = windows::core::w!("O:BAD:PAI(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;0x1200a9;;;BU)");
-/// The same for a folder holding a copy of qlite (the test copy), with read and run for ALL
+/// The same for a folder holding a copy of quickloop (the test copy), with read and run for ALL
 /// APPLICATION PACKAGES as Program Files gives it: without that, a Viewer in the AppContainer
-/// can't load qlite.exe, so the first preview after every start of the Helper there failed
+/// can't load quickloop.exe, so the first preview after every start of the Helper there failed
 /// ("the Viewer stopped while opening it") and later ones ran outside the container.
 const COPY_FOLDER: PCWSTR = windows::core::w!("O:BAD:PAI(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;0x1200a9;;;BU)(A;OICI;0x1200a9;;;AC)");
 
-/// Makes `%ProgramData%\qlite` for an elevated update, owned by Administrators and closed to
+/// Makes `%ProgramData%\quickloop` for an elevated update, owned by Administrators and closed to
 /// everyone else: Administrators and SYSTEM may do anything in it, Users only read. A folder
 /// made there with nothing said would take ProgramData's rules, under which any user may add
 /// files to it. A folder that is already there (an administrator's own) is left as it is.
@@ -417,7 +419,7 @@ pub fn make_admin_folder(dir: &Path) -> std::io::Result<()> {
     make_folder(dir, ADMIN_FOLDER)
 }
 
-/// Makes `dir` (not there yet) for a copy of qlite: as [`make_admin_folder`], and AppContainers
+/// Makes `dir` (not there yet) for a copy of quickloop: as [`make_admin_folder`], and AppContainers
 /// may read and run what is put inside.
 pub fn make_copy_folder(dir: &Path) -> std::io::Result<()> {
     make_folder(dir, COPY_FOLDER)
@@ -428,11 +430,8 @@ fn make_folder(dir: &Path, sddl: PCWSTR) -> std::io::Result<()> {
     unsafe {
         let mut sd = PSECURITY_DESCRIPTOR::default();
         ConvertStringSecurityDescriptorToSecurityDescriptorW(sddl, SDDL_REVISION_1, &mut sd, None).map_err(std::io::Error::other)?;
-        let attributes = SECURITY_ATTRIBUTES {
-            nLength: std::mem::size_of::<SECURITY_ATTRIBUTES>() as u32,
-            lpSecurityDescriptor: sd.0,
-            bInheritHandle: false.into(),
-        };
+        let attributes =
+            SECURITY_ATTRIBUTES { nLength: std::mem::size_of::<SECURITY_ATTRIBUTES>() as u32, lpSecurityDescriptor: sd.0, bInheritHandle: false.into() };
         let made = CreateDirectoryW(PCWSTR(wide.as_ptr()), Some(&attributes));
         let _ = LocalFree(HLOCAL(sd.0));
         made.map_err(std::io::Error::other)
@@ -451,9 +450,15 @@ pub fn let_packages_run(dir: &Path) -> std::io::Result<()> {
         let mut dacl: *mut ACL = std::ptr::null_mut();
         let read = GetSecurityDescriptorDacl(sd, &mut present, &mut dacl, &mut defaulted);
         let status = match read {
-            Ok(()) if present.as_bool() && !dacl.is_null() => {
-                SetNamedSecurityInfoW(PCWSTR(wide.as_ptr()), SE_FILE_OBJECT, DACL_SECURITY_INFORMATION | PROTECTED_DACL_SECURITY_INFORMATION, PSID::default(), PSID::default(), Some(dacl), None)
-            }
+            Ok(()) if present.as_bool() && !dacl.is_null() => SetNamedSecurityInfoW(
+                PCWSTR(wide.as_ptr()),
+                SE_FILE_OBJECT,
+                DACL_SECURITY_INFORMATION | PROTECTED_DACL_SECURITY_INFORMATION,
+                PSID::default(),
+                PSID::default(),
+                Some(dacl),
+                None,
+            ),
             _ => windows::Win32::Foundation::ERROR_INVALID_SECURITY_DESCR,
         };
         let _ = LocalFree(HLOCAL(sd.0));
@@ -471,7 +476,8 @@ fn owner_sid(path: &Path) -> Option<String> {
     unsafe {
         let mut owner = PSID::default();
         let mut descriptor = PSECURITY_DESCRIPTOR::default();
-        let status = GetNamedSecurityInfoW(PCWSTR(wide.as_ptr()), SE_FILE_OBJECT, OWNER_SECURITY_INFORMATION, Some(&mut owner), None, None, None, &mut descriptor);
+        let status =
+            GetNamedSecurityInfoW(PCWSTR(wide.as_ptr()), SE_FILE_OBJECT, OWNER_SECURITY_INFORMATION, Some(&mut owner), None, None, None, &mut descriptor);
         if status != ERROR_SUCCESS || owner.0.is_null() {
             return None;
         }
@@ -485,7 +491,7 @@ fn owner_sid(path: &Path) -> Option<String> {
 /// Helper's `admin_watch` keeps it current); None in every other process, which reads it.
 static HELD: Mutex<Option<AdminFileState>> = Mutex::new(None);
 
-/// What becomes of `%ProgramData%\qlite\settings.toml` in this process: the Helper's held
+/// What becomes of `%ProgramData%\quickloop\settings.toml` in this process: the Helper's held
 /// result while `admin_watch` follows the file, else the file read now ([`read_admin_file`]).
 /// The Helper so skips one open and owner check per Viewer it starts.
 pub fn admin_file() -> AdminFileState {
@@ -502,7 +508,7 @@ pub fn hold(file: Option<AdminFileState>) {
     }
 }
 
-/// Reads `%ProgramData%\qlite\settings.toml` through [`open_checked`]: Missing when it isn't
+/// Reads `%ProgramData%\quickloop\settings.toml` through [`open_checked`]: Missing when it isn't
 /// there, Honoured when it is an administrator's (see the module notes), else Ignored and why.
 /// The only reader of that file; a process that ignores it says so once in the debug log.
 pub fn read_admin_file() -> AdminFileState {
@@ -533,7 +539,7 @@ pub fn read_admin_file() -> AdminFileState {
     AdminFileState::Ignored(ignored)
 }
 
-/// What `%ProgramData%\qlite` is, for [`qlite::update::log_place`].
+/// What `%ProgramData%\quickloop` is, for [`quickloop::update::log_place`].
 pub fn admin_folder() -> (Option<PathBuf>, FolderState) {
     let Some(dir) = settings::admin_dir() else { return (None, FolderState::Untrusted) };
     let state = match look(&dir) {
@@ -569,7 +575,13 @@ pub fn elevated() -> bool {
         }
         let mut info = TOKEN_ELEVATION::default();
         let mut len = 0u32;
-        let got = GetTokenInformation(token, TokenElevation, Some(std::ptr::from_mut(&mut info).cast::<c_void>()), std::mem::size_of::<TOKEN_ELEVATION>() as u32, &mut len);
+        let got = GetTokenInformation(
+            token,
+            TokenElevation,
+            Some(std::ptr::from_mut(&mut info).cast::<c_void>()),
+            std::mem::size_of::<TOKEN_ELEVATION>() as u32,
+            &mut len,
+        );
         let _ = CloseHandle(token);
         got.is_ok() && info.TokenIsElevated != 0
     }
@@ -586,7 +598,13 @@ pub fn can_elevate() -> bool {
         }
         let mut kind = TOKEN_ELEVATION_TYPE::default();
         let mut len = 0u32;
-        let got = GetTokenInformation(token, TokenElevationType, Some(std::ptr::from_mut(&mut kind).cast::<c_void>()), std::mem::size_of::<TOKEN_ELEVATION_TYPE>() as u32, &mut len);
+        let got = GetTokenInformation(
+            token,
+            TokenElevationType,
+            Some(std::ptr::from_mut(&mut kind).cast::<c_void>()),
+            std::mem::size_of::<TOKEN_ELEVATION_TYPE>() as u32,
+            &mut len,
+        );
         let _ = CloseHandle(token);
         got.is_ok() && kind == TokenElevationTypeLimited
     }
@@ -615,7 +633,7 @@ pub fn shared_folder(dir: &Path) -> Option<bool> {
 /// or junction), an administrator owns it (Administrators, SYSTEM or TrustedInstaller), and its
 /// permissions don't let other users (everyone, signed-in users, Users) add files to it or
 /// change it. Program Files is one. A test copy, and
-/// starting qlite for every user, are only used from such folders, since anyone who can change
+/// starting quickloop for every user, are only used from such folders, since anyone who can change
 /// a folder's files would be running their own program as every user. The folder is opened
 /// once without following a link and the open folder is asked: one open, one security read.
 pub fn admin_only_folder(dir: &Path) -> bool {
@@ -634,7 +652,7 @@ pub fn admin_only_folder(dir: &Path) -> bool {
     }
     let (owner, open) = handle_security(handle, true);
     let seen = Seen { owner: owner.as_deref(), reparse: info.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT != 0, links: 1 };
-    qlite::test_copy::locked_down(&seen, open.map(|open| !open))
+    quickloop::test_copy::locked_down(&seen, open.map(|open| !open))
 }
 
 /// Whether the user's everyday token (see [`everyday_token`]) is granted any of `rights` by a
@@ -683,7 +701,13 @@ unsafe fn everyday_token() -> Option<HANDLE> {
     let out = if elevated() {
         let mut linked = TOKEN_LINKED_TOKEN::default();
         let mut len = 0u32;
-        let got = GetTokenInformation(token, TokenLinkedToken, Some(std::ptr::from_mut(&mut linked).cast::<c_void>()), std::mem::size_of::<TOKEN_LINKED_TOKEN>() as u32, &mut len);
+        let got = GetTokenInformation(
+            token,
+            TokenLinkedToken,
+            Some(std::ptr::from_mut(&mut linked).cast::<c_void>()),
+            std::mem::size_of::<TOKEN_LINKED_TOKEN>() as u32,
+            &mut len,
+        );
         got.ok().map(|()| linked.LinkedToken)
     } else {
         let mut copy = HANDLE::default();

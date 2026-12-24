@@ -3,7 +3,7 @@
 //!
 //! A process that lowers itself after it has started stays at its old level as far as the
 //! window system is concerned (Windows records it when the process first touches it, which
-//! for qlite.exe is before `main`), so a self-lowered Viewer could still send messages and
+//! for quickloop.exe is before `main`), so a self-lowered Viewer could still send messages and
 //! keystrokes to the user's other windows. One started with a low token can't.
 
 use std::{
@@ -18,14 +18,15 @@ use windows::{
     Win32::{
         Foundation::{CloseHandle, HANDLE},
         Security::{
-            CreateRestrictedToken, CreateWellKnownSid, GetTokenInformation, SECURITY_CAPABILITIES, DuplicateTokenEx, SecurityImpersonation, SetTokenInformation, TokenIntegrityLevel, TokenPrimary,
-            WinBuiltinAdministratorsSid, WinLowLabelSid, DISABLE_MAX_PRIVILEGE, TokenLinkedToken, TokenOwner, TokenUser, TOKEN_LINKED_TOKEN, TOKEN_OWNER, TOKEN_USER, PSID, SID_AND_ATTRIBUTES, TOKEN_ACCESS_MASK, TOKEN_ADJUST_DEFAULT, TOKEN_ASSIGN_PRIMARY, TOKEN_DUPLICATE,
-            TOKEN_MANDATORY_LABEL, TOKEN_QUERY,
+            CreateRestrictedToken, CreateWellKnownSid, DuplicateTokenEx, GetTokenInformation, SecurityImpersonation, SetTokenInformation, TokenIntegrityLevel,
+            TokenLinkedToken, TokenOwner, TokenPrimary, TokenUser, WinBuiltinAdministratorsSid, WinLowLabelSid, DISABLE_MAX_PRIVILEGE, PSID,
+            SECURITY_CAPABILITIES, SID_AND_ATTRIBUTES, TOKEN_ACCESS_MASK, TOKEN_ADJUST_DEFAULT, TOKEN_ASSIGN_PRIMARY, TOKEN_DUPLICATE, TOKEN_LINKED_TOKEN,
+            TOKEN_MANDATORY_LABEL, TOKEN_OWNER, TOKEN_QUERY, TOKEN_USER,
         },
         System::Threading::{
             CreateProcessAsUserW, CreateProcessW, DeleteProcThreadAttributeList, GetCurrentProcess, InitializeProcThreadAttributeList, OpenProcessToken,
-            UpdateProcThreadAttribute, CREATE_NO_WINDOW, CREATE_UNICODE_ENVIRONMENT, EXTENDED_STARTUPINFO_PRESENT,
-            LPPROC_THREAD_ATTRIBUTE_LIST, PROCESS_CREATION_FLAGS, PROCESS_INFORMATION, STARTF_USESTDHANDLES, STARTUPINFOEXW,
+            UpdateProcThreadAttribute, CREATE_NO_WINDOW, CREATE_UNICODE_ENVIRONMENT, EXTENDED_STARTUPINFO_PRESENT, LPPROC_THREAD_ATTRIBUTE_LIST,
+            PROCESS_CREATION_FLAGS, PROCESS_INFORMATION, STARTF_USESTDHANDLES, STARTUPINFOEXW,
         },
     },
 };
@@ -111,7 +112,9 @@ unsafe fn reduced_token(own: HANDLE, access: TOKEN_ACCESS_MASK) -> Option<HANDLE
     let mut linked = TOKEN_LINKED_TOKEN::default();
     let mut len = 0u32;
     let size = std::mem::size_of::<TOKEN_LINKED_TOKEN>() as u32;
-    if GetTokenInformation(own, TokenLinkedToken, Some(std::ptr::from_mut(&mut linked).cast::<c_void>()), size, &mut len).is_ok() && !linked.LinkedToken.is_invalid() {
+    if GetTokenInformation(own, TokenLinkedToken, Some(std::ptr::from_mut(&mut linked).cast::<c_void>()), size, &mut len).is_ok()
+        && !linked.LinkedToken.is_invalid()
+    {
         // The linked token is usually only an impersonation token: make a primary one of it.
         let mut primary = HANDLE::default();
         let made = DuplicateTokenEx(linked.LinkedToken, access, None, SecurityImpersonation, TokenPrimary, &mut primary);
@@ -135,11 +138,10 @@ unsafe fn reduced_token(own: HANDLE, access: TOKEN_ACCESS_MASK) -> Option<HANDLE
     made.ok()?;
     // TOKEN_USER and the SID it points to, which follows it: well under 256 bytes.
     let mut user = [0u64; 32];
-    let owned = GetTokenInformation(own, TokenUser, Some(user.as_mut_ptr().cast::<c_void>()), std::mem::size_of_val(&user) as u32, &mut len)
-        .and_then(|()| {
-            let owner = TOKEN_OWNER { Owner: (*user.as_ptr().cast::<TOKEN_USER>()).User.Sid };
-            SetTokenInformation(primary, TokenOwner, std::ptr::from_ref(&owner).cast(), std::mem::size_of::<TOKEN_OWNER>() as u32)
-        });
+    let owned = GetTokenInformation(own, TokenUser, Some(user.as_mut_ptr().cast::<c_void>()), std::mem::size_of_val(&user) as u32, &mut len).and_then(|()| {
+        let owner = TOKEN_OWNER { Owner: (*user.as_ptr().cast::<TOKEN_USER>()).User.Sid };
+        SetTokenInformation(primary, TokenOwner, std::ptr::from_ref(&owner).cast(), std::mem::size_of::<TOKEN_OWNER>() as u32)
+    });
     if owned.is_err() {
         let _ = CloseHandle(primary);
         return None;
@@ -345,7 +347,9 @@ unsafe fn create(
             &mut pi,
         ),
         // The AppContainer comes from the attribute list; the token is this process's own.
-        As::Container(_) => CreateProcessW(PCWSTR(app.as_ptr()), PWSTR(line.as_mut_ptr()), None, None, inherit, flags, env, PCWSTR::null(), &si.StartupInfo, &mut pi),
+        As::Container(_) => {
+            CreateProcessW(PCWSTR(app.as_ptr()), PWSTR(line.as_mut_ptr()), None, None, inherit, flags, env, PCWSTR::null(), &si.StartupInfo, &mut pi)
+        }
     };
     if !list_buf.is_empty() {
         DeleteProcThreadAttributeList(si.lpAttributeList);

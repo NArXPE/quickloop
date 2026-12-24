@@ -12,7 +12,6 @@ const ROW_H: i32 = 20;
 const HDR_W: i32 = 44;
 const FONT: i32 = 12;
 
-
 /// Most cells one copy takes, so Ctrl+A, Ctrl+C on a huge CSV stays a few MB.
 pub const MAX_COPY_CELLS: usize = 300_000;
 
@@ -108,24 +107,13 @@ pub struct Merge {
 
 impl Merge {
     pub fn contains(&self, row: usize, col: usize) -> bool {
-        (self.row as usize..=self.last_row as usize).contains(&row)
-            && (self.col as usize..=self.last_col as usize).contains(&col)
+        (self.row as usize..=self.last_row as usize).contains(&row) && (self.col as usize..=self.last_col as usize).contains(&col)
     }
 }
 
 impl<'a> GridCell<'a> {
     pub fn left(text: &'a str) -> Self {
-        GridCell {
-            text,
-            align: Align::Left,
-            valign: VAlign::Bottom,
-            wrap: false,
-            color: None,
-            indent: 0,
-            angle: 0,
-            shrink: false,
-            number: false,
-        }
+        GridCell { text, align: Align::Left, valign: VAlign::Bottom, wrap: false, color: None, indent: 0, angle: 0, shrink: false, number: false }
     }
 }
 
@@ -145,11 +133,7 @@ pub struct Axis {
 impl Axis {
     /// Every row or column `size` long.
     pub const fn uniform(size: i32) -> Axis {
-        Axis {
-            default: size,
-            sizes: Vec::new(),
-            starts: Vec::new(),
-        }
+        Axis { default: size, sizes: Vec::new(), starts: Vec::new() }
     }
 
     /// `default` everywhere except the `(index, size)` pairs given (any order; for a repeated
@@ -167,11 +151,7 @@ impl Axis {
             starts.push(i as i64 * default as i64 + delta);
             delta += (s - default) as i64;
         }
-        Axis {
-            default,
-            sizes,
-            starts,
-        }
+        Axis { default, sizes, starts }
     }
 
     /// The usual size.
@@ -181,10 +161,7 @@ impl Axis {
 
     /// The size of row or column `i`; 0 if it is hidden.
     pub fn size(&self, i: usize) -> i32 {
-        match self
-            .sizes
-            .binary_search_by_key(&(i as u64), |&(j, _)| j as u64)
-        {
+        match self.sizes.binary_search_by_key(&(i as u64), |&(j, _)| j as u64) {
             Ok(k) => self.sizes[k].1,
             Err(_) => self.default,
         }
@@ -301,11 +278,7 @@ fn spans(axis: &Axis, vp: &Viewport, origin: i32, scroll: i32, len: i32) -> Vec<
         }
         let end = dev(vp, axis.start(i + 1));
         if end > start {
-            out.push(Span {
-                i,
-                pos: pos as i32,
-                len: (end - start) as i32,
-            });
+            out.push(Span { i, pos: pos as i32, len: (end - start) as i32 });
         }
         start = end;
         i += 1;
@@ -578,10 +551,7 @@ pub fn view(src: &mut dyn GridSource, vp: &Viewport, m: &dyn Measure, pal: &Pale
     let (panes, extent, steps) = {
         let (ca, ra) = (src.col_axis(), src.row_axis());
         let to_i32 = |v: i64| v.clamp(0, i32::MAX as i64) as i32;
-        let extent = Size {
-            width: to_i32(hdr_w as i64 + dev(vp, ca.start(cols))),
-            height: to_i32(hdr_h as i64 + dev(vp, ra.start(rows))),
-        };
+        let extent = Size { width: to_i32(hdr_w as i64 + dev(vp, ca.start(cols))), height: to_i32(hdr_h as i64 + dev(vp, ra.start(rows))) };
         let (fw, fh) = (to_i32(dev(vp, ca.start(fc))).min(w), to_i32(dev(vp, ra.start(fr))).min(h));
         let line_y = vp.px(ra.default_size());
         let page_y = ((h - hdr_h - fh) / line_y - 1).max(1) * line_y;
@@ -694,7 +664,15 @@ impl Pane {
 
 /// Paints one pane's grid lines, fills, borders and text. A frozen pane first clears its
 /// area and keeps what it draws inside it.
-fn paint_pane(f: &mut Frame, src: &mut dyn GridSource, vp: &Viewport, lay: &Lay, pane: &Pane, (rows, cols): (usize, usize), sel: Option<(usize, usize, usize, usize)>) {
+fn paint_pane(
+    f: &mut Frame,
+    src: &mut dyn GridSource,
+    vp: &Viewport,
+    lay: &Lay,
+    pane: &Pane,
+    (rows, cols): (usize, usize),
+    sel: Option<(usize, usize, usize, usize)>,
+) {
     let (m, pad) = (lay.m, lay.pad);
     let start = f.items.len();
     let clip = pane.clip;
@@ -744,8 +722,7 @@ fn paint_pane(f: &mut Frame, src: &mut dyn GridSource, vp: &Viewport, lay: &Lay,
         // A cell left of the window can spill into it across the empty cells in between.
         if let Some(first) = col_spans.first().filter(|c| c.i > pane.first_col && c.i <= cols) {
             if slots.first().is_none_or(|s| !s.filled) {
-                let found =
-                    (first.i.saturating_sub(LOOKBACK).max(pane.first_col)..first.i).rev().find_map(|j| Owned::at(src, r.i, j).map(|o| (j, o)));
+                let found = (first.i.saturating_sub(LOOKBACK).max(pane.first_col)..first.i).rev().find_map(|j| Owned::at(src, r.i, j).map(|o| (j, o)));
                 if let Some((j, text)) = found.filter(|(j, t)| t.align != Align::Right && !t.wrap && !merged(r.i, *j)) {
                     let at = pane.rect(src, vp, r.i, j);
                     let gap = Slot { pos: at.right(), len: first.pos - at.right(), filled: false, text: None };

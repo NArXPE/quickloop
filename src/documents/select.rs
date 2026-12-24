@@ -437,7 +437,15 @@ impl<'a> TextLayer<'a> {
         let b = self.bounds(r);
         let k = b.windows(2).position(|w| w[0].1 <= p.x && p.x < w[1].1)?;
         let chars: Vec<char> = r.text.chars().collect();
-        let kind = |c: char| if is_word(c) { 0 } else if c.is_whitespace() { 1 } else { 2 };
+        let kind = |c: char| {
+            if is_word(c) {
+                0
+            } else if c.is_whitespace() {
+                1
+            } else {
+                2
+            }
+        };
         let want = kind(chars[k]);
         let (mut a, mut z) = (k, k + 1);
         if want != 2 {

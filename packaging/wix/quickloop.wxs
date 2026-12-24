@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Quickloop per-user MSI (unsigned). Built by dist\make-msi.ps1 with WiX 3.14.1:
+     candle.exe -arch x64 -dVersion=<ver> quickloop.wxs && light.exe quickloop.wixobj -->
+<Wix xmlns="http://schemas.microsoft.com/wix/2006/wi">
+  <Product Id="*"
+           Name="Quickloop"
+           Language="1033"
+           Version="$(var.Version)"
+           Manufacturer="Quickloop contributors"
+           UpgradeCode="7c9a3d52-5b6e-4f3a-9d15-2a6f0c8e4b71">
+    <Package InstallerVersion="500" Compressed="yes" InstallScope="perUser" InstallPrivileges="limited" Platform="x64" Description="Quickloop file previewer" />
+    <MajorUpgrade DowngradeErrorMessage="A newer version of Quickloop is already installed." />
+    <MediaTemplate EmbedCab="yes" />
+    <Icon Id="QuickloopIcon.exe" SourceFile="$(var.Exe)" />
+    <Property Id="ARPPRODUCTICON" Value="QuickloopIcon.exe" />
+    <Directory Id="TARGETDIR" Name="SourceDir">
+      <Directory Id="LocalAppDataFolder">
+        <Directory Id="INSTALLFOLDER" Name="Quickloop">
+          <Component Id="MainExe" Guid="7c9a3d52-5b6e-4f3a-9d15-2a6f0c8e4001" Win64="yes">
+            <File Id="QuickloopExe" Source="$(var.Exe)" Name="quickloop.exe" KeyPath="yes" />
+          </Component>
+          <Component Id="Assets" Guid="7c9a3d52-5b6e-4f3a-9d15-2a6f0c8e4002" Win64="yes">
+            <File Id="PdfiumDll" Source="$(var.Pdfium)" Name="pdfium.dll" />
+            <File Id="Licence" Source="$(var.License)" Name="LICENSE.txt" />
+            <File Id="Notices" Source="$(var.Notices)" Name="THIRD-PARTY-NOTICES.txt" />
+            <File Id="Notice" Source="$(var.Notice)" Name="NOTICE.md" />
+            <RegistryValue Root="HKCU" Key="Software\Quickloop" Name="Installed" Type="integer" Value="1" KeyPath="yes" />
+          </Component>
+        </Directory>
+      </Directory>
+      <Directory Id="ProgramMenuFolder">
+        <Directory Id="QuickloopMenu" Name="Quickloop">
+          <Component Id="StartMenu" Guid="7c9a3d52-5b6e-4f3a-9d15-2a6f0c8e4003" Win64="yes">
+            <Shortcut Id="StartMenuShortcut" Name="Quickloop" Description="Quickloop file previewer"
+                      Target="[INSTALLFOLDER]quickloop.exe" WorkingDirectory="INSTALLFOLDER" />
+            <RemoveFolder Id="RemoveQuickloopMenu" On="uninstall" />
+            <RegistryValue Root="HKCU" Key="Software\Quickloop" Name="StartMenu" Type="integer" Value="1" KeyPath="yes" />
+          </Component>
+        </Directory>
+      </Directory>
+    </Directory>
+    <Feature Id="Quickloop" Title="Quickloop" Level="1">
+      <ComponentRef Id="MainExe" />
+      <ComponentRef Id="Assets" />
+      <ComponentRef Id="StartMenu" />
+    </Feature>
+  </Product>
+</Wix>

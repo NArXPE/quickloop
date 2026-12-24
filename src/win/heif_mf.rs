@@ -10,7 +10,6 @@
 //! are ever held. Anything this can't do (no HEVC decoder installed, a codec
 //! error, 4:4:4) falls back to WIC, which also gives the "install the extensions" message.
 
-
 use windows::{
     core::Interface,
     Win32::{
@@ -20,7 +19,7 @@ use windows::{
 };
 
 use super::mfplat;
-use qlite::documents::{
+use quickloop::documents::{
     codec::{
         heif::{Heif, Layout, PictureDecoder},
         yuv::Planes,
@@ -31,7 +30,7 @@ use qlite::documents::{
 
 /// Most memory the photo decoder process may commit (see `photo_child`); set with the other
 /// picture caps in `picture_decoding`.
-pub const DECODER_MEMORY_CAP: usize = qlite::documents::picture_decoding::PHOTO_DECODER_MEMORY;
+pub const DECODER_MEMORY_CAP: usize = quickloop::documents::picture_decoding::PHOTO_DECODER_MEMORY;
 
 /// Decoder threads for a photo that is one big picture. Windows' HEVC decoder reserves memory
 /// for each thread, one per logical processor by default, so on a big shared host it would
@@ -241,8 +240,7 @@ impl HevcDecoder {
                     s.AddBuffer(&mfplat::create_memory_buffer(info.cbSize)?)?;
                     Some(s)
                 };
-                let mut out =
-                    [MFT_OUTPUT_DATA_BUFFER { dwStreamID: 0, pSample: ManuallyDrop::new(sample), dwStatus: 0, pEvents: ManuallyDrop::new(None) }];
+                let mut out = [MFT_OUTPUT_DATA_BUFFER { dwStreamID: 0, pSample: ManuallyDrop::new(sample), dwStatus: 0, pEvents: ManuallyDrop::new(None) }];
                 let mut status = 0;
                 let r = self.mft.ProcessOutput(0, &mut out, &mut status);
                 let sample = ManuallyDrop::into_inner(std::mem::replace(&mut out[0].pSample, ManuallyDrop::new(None)));
@@ -291,11 +289,7 @@ impl HevcDecoder {
 }
 
 impl PictureDecoder for HevcDecoder {
-    fn decode_all(
-        &mut self,
-        streams: impl Iterator<Item = Option<Vec<u8>>>,
-        use_planes: &mut impl FnMut(usize, Planes),
-    ) -> Result<usize, String> {
+    fn decode_all(&mut self, streams: impl Iterator<Item = Option<Vec<u8>>>, use_planes: &mut impl FnMut(usize, Planes)) -> Result<usize, String> {
         self.feed_and_drain(streams, use_planes).map_err(err)
     }
 }
@@ -303,11 +297,7 @@ impl PictureDecoder for HevcDecoder {
 impl HevcDecoder {
     /// [`PictureDecoder::decode_all`]. Pictures go in one after another and the decoder is
     /// drained only at the end: it takes no more input after a drain.
-    fn feed_and_drain(
-        &mut self,
-        streams: impl Iterator<Item = Option<Vec<u8>>>,
-        use_planes: &mut impl FnMut(usize, Planes),
-    ) -> windows::core::Result<usize> {
+    fn feed_and_drain(&mut self, streams: impl Iterator<Item = Option<Vec<u8>>>, use_planes: &mut impl FnMut(usize, Planes)) -> windows::core::Result<usize> {
         let mut out = 0usize;
         let mut drain_to = |d: &Self, out: &mut usize| -> windows::core::Result<()> {
             while let Some(sample) = d.next_output()? {
@@ -344,7 +334,6 @@ impl HevcDecoder {
         drain_to(self, &mut out)?;
         Ok(out)
     }
-
 }
 
 impl Drop for HevcDecoder {

@@ -83,10 +83,10 @@ impl PinButton {
         f.fill(r, bg);
         let style = TextStyle { align: Align::Center, ..TextStyle::sized(ui.px(FONT)) };
         let pad = ((r.h - ui.px(FONT)) / 2 - b).max(0);
-        let label = if pinned { "Pinned" } else { "Pin" };
+        let label = if pinned { crate::i18n::t("pin_button.pinned") } else { crate::i18n::t("pin_button.pin") };
         f.text(Rect::new(r.x, r.y + pad, r.w, r.h - pad), label, style.colored(ink));
         if hover {
-            let hint = if pinned { UNPIN_HINT } else { PIN_HINT };
+            let hint = if pinned { crate::i18n::t("titlebar.unpin") } else { crate::i18n::t("titlebar.pin") };
             let style = TextStyle::sized(ui.px(FONT)).colored(HINT[1]);
             let pad = ui.px(HINT_PAD);
             let w = measure.text_width(hint, &style) + 2 * pad;

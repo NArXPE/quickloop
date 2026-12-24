@@ -181,7 +181,7 @@ pub fn load_failure_text(code: u32) -> Option<&'static str> {
 
 /// ALL APPLICATION PACKAGES: every AppContainer.
 pub const ALL_PACKAGES_SID: &str = "S-1-15-2-1";
-/// Read and execute on a file: what a Viewer in the container needs on qlite.exe and
+/// Read and execute on a file: what a Viewer in the container needs on quickloop.exe and
 /// pdfium.dll to load them.
 pub const READ_EXECUTE: u32 = 0x0012_00A9;
 
@@ -189,7 +189,7 @@ pub const READ_EXECUTE: u32 = 0x0012_00A9;
 /// in the AppContainer `container_sid` read and run it. Windows checks such a process twice:
 /// as its user, and as a package, where only entries for ALL APPLICATION PACKAGES or the
 /// container itself count (Everyone or Users don't). The first check is the user's own rights
-/// and always passes for qlite's files; this is the second. Without it, a Viewer started there
+/// and always passes for quickloop's files; this is the second. Without it, a Viewer started there
 /// ends before it can open anything (STATUS_ACCESS_DENIED), as in a folder made with its own
 /// list that leaves packages out.
 pub fn packages_may_run<'a>(aces: Option<impl IntoIterator<Item = crate::settings::Ace<'a>>>, container_sid: &str) -> bool {
@@ -235,7 +235,7 @@ fn specific_file_rights(mask: u32) -> u32 {
 // What a Viewer is given.
 
 /// The one environment variable that carries a [`Launch`].
-pub const ENV: &str = "QLITE_LAUNCH";
+pub const ENV: &str = "QUICKLOOP_LAUNCH";
 
 /// Windows' limit for one environment variable's value, in UTF-16 units, with room to spare.
 pub const MAX_LEN: usize = 32_000;
@@ -464,7 +464,7 @@ mod tests {
     #[test]
     fn launch_round_trips() {
         let l = Launch {
-            settings_path: Some(PathBuf::from(r"C:\Users\Ann\AppData\Roaming\qlite\settings.toml")),
+            settings_path: Some(PathBuf::from(r"C:\Users\Ann\AppData\Roaming\quickloop\settings.toml")),
             settings_text: Some("[security]\ncontainer = true\n# ünï 1:2;p3:\n".into()),
             admin_text: Some(String::new()),
             file: Some(0x1a4),

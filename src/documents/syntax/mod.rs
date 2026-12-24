@@ -306,6 +306,9 @@ pub trait Out {
     fn push(&mut self, b: u8);
     fn extend_from_slice(&mut self, s: &[u8]);
     fn len(&self) -> usize;
+    fn is_empty(&self) -> bool {
+        self.len() == 0
+    }
 }
 
 impl Out for Vec<u8> {
@@ -367,7 +370,6 @@ fn newline(out: &mut impl Out, depth: usize) {
         out.extend_from_slice(INDENT);
     }
 }
-
 
 /// `src` (UTF-8 JSON, valid or not) with a line per value. `None` if the result would pass
 /// [`PRETTY_OUT_MAX`].
@@ -477,25 +479,31 @@ pub fn xml_into(src: &[u8], out: &mut impl Out) -> bool {
         } else if rest.starts_with(b"<!") {
             // A DOCTYPE may hold an internal subset in brackets.
             let mut d = 0i32;
-            src[i..].iter().position(|&c| {
-                d += (c == b'[') as i32 - (c == b']') as i32;
-                c == b'>' && d <= 0
-            }).map(|p| i + p + 1)
+            src[i..]
+                .iter()
+                .position(|&c| {
+                    d += (c == b'[') as i32 - (c == b']') as i32;
+                    c == b'>' && d <= 0
+                })
+                .map(|p| i + p + 1)
         } else {
             let mut q = 0u8;
-            src[i..].iter().position(|&c| {
-                if q != 0 {
-                    if c == q {
-                        q = 0;
+            src[i..]
+                .iter()
+                .position(|&c| {
+                    if q != 0 {
+                        if c == q {
+                            q = 0;
+                        }
+                        false
+                    } else if c == b'"' || c == b'\'' {
+                        q = c;
+                        false
+                    } else {
+                        c == b'>'
                     }
-                    false
-                } else if c == b'"' || c == b'\'' {
-                    q = c;
-                    false
-                } else {
-                    c == b'>'
-                }
-            }).map(|p| i + p + 1)
+                })
+                .map(|p| i + p + 1)
         }
         .unwrap_or(src.len());
         let tag = &src[i..end];

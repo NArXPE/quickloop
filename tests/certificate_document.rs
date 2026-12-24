@@ -3,14 +3,13 @@
 
 mod support;
 
-use qlite::documents::{
+use quickloop::documents::{
     self,
     cert::{self, hash},
     locale::CivilTime,
     platform::{Platform, PORTABLE},
-    Host,
     theme::Palette,
-    FixedMeasure, OpenContext, Viewport,
+    FixedMeasure, Host, OpenContext, Viewport,
 };
 use support::{
     der::{self, cert as make_cert, CertSpec, C, CN, O},
@@ -21,7 +20,16 @@ const ROOT: &[(&str, &str)] = &[(C, "GB"), (O, "Harbour Trust"), (CN, "Harbour R
 const LEAF: &[(&str, &str)] = &[(O, "Example Ltd"), (CN, "www.example.test")];
 
 fn root() -> Vec<u8> {
-    make_cert(&CertSpec { subject: ROOT, issuer: ROOT, serial: &[0x01], from: "200101000000Z", until: "450101000000Z", ca: true, dns: &[], code_signing: false })
+    make_cert(&CertSpec {
+        subject: ROOT,
+        issuer: ROOT,
+        serial: &[0x01],
+        from: "200101000000Z",
+        until: "450101000000Z",
+        ca: true,
+        dns: &[],
+        code_signing: false,
+    })
 }
 
 fn leaf(until: &str) -> Vec<u8> {
@@ -112,7 +120,9 @@ fn an_expired_certificate_says_so() {
 fn a_pem_chain_shows_each_certificate_and_marks_the_root() {
     let file = format!("{}{}", pem("CERTIFICATE", &leaf("271231235900Z")), pem("CERTIFICATE", &root()));
     let t = text(file.as_bytes());
-    for want in ["www.example.test", "Root certificate", "Harbour Root CA", "Itself (self-signed)", "Yes (certificate authority)", "Certificate signing, CRL signing"] {
+    for want in
+        ["www.example.test", "Root certificate", "Harbour Root CA", "Itself (self-signed)", "Yes (certificate authority)", "Certificate signing, CRL signing"]
+    {
         assert!(t.contains(want), "{want:?} missing from {t}");
     }
 }

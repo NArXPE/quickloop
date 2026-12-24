@@ -5,7 +5,7 @@
 //!
 //! Everything is read here from the file's bytes. Nothing is imported into a Windows
 //! certificate store, nothing is checked against the network, and private keys are never
-//! shown: a key store that needs its password says so, and qlite never asks for it.
+//! shown: a key store that needs its password says so, and quickloop never asks for it.
 
 pub mod der;
 pub mod hash;
@@ -196,17 +196,23 @@ fn pfx(c: &mut Cards, t: &Tlv, now: &CivilTime, platform: &Platform) -> usize {
         _ => "Key store",
     };
     c.start(Some("Personal information exchange (PFX)"), title);
-    c.row("Certificates", &match (certs.len(), locked) {
-        (0, 0) => "None".to_string(),
-        (n, 0) => n.to_string(),
-        (0, _) => "Locked: they need the password, which qlite never asks for".to_string(),
-        (n, _) => format!("{n} readable, more locked behind the password"),
-    });
-    c.row("Private keys", &match keys {
-        0 if locked > 0 => "Locked with the password (never shown)".to_string(),
-        0 => "None".to_string(),
-        n => format!("{n} (never shown)"),
-    });
+    c.row(
+        "Certificates",
+        &match (certs.len(), locked) {
+            (0, 0) => "None".to_string(),
+            (n, 0) => n.to_string(),
+            (0, _) => "Locked: they need the password, which Quickloop never asks for".to_string(),
+            (n, _) => format!("{n} readable, more locked behind the password"),
+        },
+    );
+    c.row(
+        "Private keys",
+        &match keys {
+            0 if locked > 0 => "Locked with the password (never shown)".to_string(),
+            0 => "None".to_string(),
+            n => format!("{n} (never shown)"),
+        },
+    );
     c.row("Names", &names.join("\n"));
     if let Some(mac) = t.at(2) {
         let alg = mac.at(0).and_then(|d| d.at(0)).and_then(|a| a.at(0)).and_then(|o| o.oid()).unwrap_or_default();

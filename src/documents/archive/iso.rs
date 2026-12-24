@@ -38,7 +38,7 @@ pub fn entries(map: FileBytes) -> Result<Entries, String> {
     let fs = match udf_root(&map) {
         Some((part, block, root)) => Fs::Udf { part, block, root },
         None => {
-            let (root, joliet) = iso_root(&map).ok_or("This disc image has no file system qlite can read")?;
+            let (root, joliet) = iso_root(&map).ok_or("This disc image has no file system Quickloop can read")?;
             Fs::Iso { root, joliet }
         }
     };
@@ -53,9 +53,16 @@ pub fn entries(map: FileBytes) -> Result<Entries, String> {
 struct Dir(u64, u64);
 
 enum Fs {
-    Iso { root: Dir, joliet: bool },
+    Iso {
+        root: Dir,
+        joliet: bool,
+    },
     /// Partition start (in blocks), block size, root directory's file entry block.
-    Udf { part: u64, block: usize, root: u64 },
+    Udf {
+        part: u64,
+        block: usize,
+        root: u64,
+    },
 }
 
 /// A directory's records: a range of the map (ISO), or copied out of the extents a UDF
@@ -355,8 +362,13 @@ fn udf_file(b: &[u8], part: u64, block: usize, lbn: u64) -> Option<UdfFile> {
     let ads = d.get(base + ea..(base + ea).checked_add(ad)?)?.to_vec();
     let t = d.get(time_at..time_at + 12)?;
     let (year, month, day) = (i16::from_le_bytes([t[2], t[3]]), u32::from(t[4]), u32::from(t[5]));
-    let time = ((1..=12).contains(&month) && (1..=31).contains(&day))
-        .then(|| CivilTime { year: i64::from(year), month, day, hour: u32::from(t[6]).min(23), minute: u32::from(t[7]).min(59) });
+    let time = ((1..=12).contains(&month) && (1..=31).contains(&day)).then(|| CivilTime {
+        year: i64::from(year),
+        month,
+        day,
+        hour: u32::from(t[6]).min(23),
+        minute: u32::from(t[7]).min(59),
+    });
     Some(UdfFile { size, time, kind, ads })
 }
 
@@ -402,8 +414,7 @@ fn udf_pieces<'a>(b: &'a [u8], part: u64, block: usize, f: &'a UdfFile, max: usi
 /// walk of the directories to find them, then each read from the map.
 pub fn extract(path: &std::path::Path, wanted: &[String], limit: u64, sink: listing::Sink<'_>) -> Result<(), String> {
     let file = crate::documents::file_access::open(path).map_err(|e| format!("This disc image can't be read: {e}"))?;
-    let map = crate::documents::map_file(file.file(), &crate::documents::OpenContext::default())
-        .map_err(|e| format!("This disc image can't be read: {e}"))?;
+    let map = crate::documents::map_file(file.file(), &crate::documents::OpenContext::default()).map_err(|e| format!("This disc image can't be read: {e}"))?;
     let mut entries = entries(map)?;
     let mut found: Vec<(String, Loc)> = Vec::new();
     while found.len() < wanted.len() {

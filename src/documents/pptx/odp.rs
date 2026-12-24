@@ -11,9 +11,8 @@
 use std::{collections::HashMap, path::Path, rc::Rc};
 
 use super::{
-    drawing, family_for, Align, Anchor, Background, Color, Dash, Document, Emu, Format, Geom, Line, OpenContext,
-    PageStack, PagedDocument, Paint, Para, PptxSlides, Run, RunStyle, Shape, SlideModel, SlideSlot, Template, TextBody, DEFAULT_INSETS,
-    DEFAULT_PT, SLIDE_SIDE,
+    drawing, family_for, Align, Anchor, Background, Color, Dash, Document, Emu, Format, Geom, Line, OpenContext, PageStack, PagedDocument, Paint, Para,
+    PptxSlides, Run, RunStyle, Shape, SlideModel, SlideSlot, Template, TextBody, DEFAULT_INSETS, DEFAULT_PT, SLIDE_SIDE,
 };
 use crate::documents::{
     flow::hex_color,
@@ -300,7 +299,11 @@ impl Reader<'_> {
         let graphic = |k: &str| self.deck.prop(self.map, &names, "graphic-properties", k);
         let line_like = matches!(n.name.as_str(), "line" | "connector");
         let at = if line_like {
-            let (Some(x1), Some(y1), Some(x2), Some(y2)) = (n.attr("x1").and_then(emu), n.attr("y1").and_then(emu), n.attr("x2").and_then(emu), n.attr("y2").and_then(emu)) else { return };
+            let (Some(x1), Some(y1), Some(x2), Some(y2)) =
+                (n.attr("x1").and_then(emu), n.attr("y1").and_then(emu), n.attr("x2").and_then(emu), n.attr("y2").and_then(emu))
+            else {
+                return;
+            };
             Emu { x: x1.min(x2), y: y1.min(y2), w: (x2 - x1).abs(), h: (y2 - y1).abs() }
         } else {
             let Some(at) = Self::at(n) else { return };
@@ -363,7 +366,12 @@ impl Reader<'_> {
             _ => default_anchor,
         };
         let pad = |k: &str, d: i64| graphic(k).and_then(emu).unwrap_or(d);
-        let insets = [pad("padding-left", DEFAULT_INSETS[0]), pad("padding-top", DEFAULT_INSETS[1]), pad("padding-right", DEFAULT_INSETS[2]), pad("padding-bottom", DEFAULT_INSETS[3])];
+        let insets = [
+            pad("padding-left", DEFAULT_INSETS[0]),
+            pad("padding-top", DEFAULT_INSETS[1]),
+            pad("padding-right", DEFAULT_INSETS[2]),
+            pad("padding-bottom", DEFAULT_INSETS[3]),
+        ];
         let base = self.run(names, RunStyle { size_pt: Some(DEFAULT_PT), color: Some(Color::BLACK), ..RunStyle::default() });
         let mut paras = Vec::new();
         self.paras(n, names, base, 0, &mut paras);

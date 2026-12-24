@@ -6,8 +6,8 @@
 
 use std::collections::HashSet;
 
-use crate::documents::flow::{Block, Cell, Inline, Para, Table};
 use crate::documents::flow::{family_for, labels, Budget, Flowed, RunStyle};
+use crate::documents::flow::{Block, Cell, Inline, Para, Table};
 use crate::documents::{codec::picture, Align, Color};
 
 const LINK: Color = Color::hex(0x0563C1);
@@ -65,10 +65,7 @@ pub fn text_blocks(text: &str) -> Vec<Block> {
         if budget.text(LINE_COST).len() < LINE_COST.len() {
             break;
         }
-        blocks.push(Block::Para(Para {
-            inlines: if line.is_empty() { Vec::new() } else { vec![Inline::Text(line, RunStyle::default())] },
-            ..Para::default()
-        }));
+        blocks.push(Block::Para(Para { inlines: if line.is_empty() { Vec::new() } else { vec![Inline::Text(line, RunStyle::default())] }, ..Para::default() }));
     }
     budget.finish(blocks).blocks
 }
@@ -177,9 +174,7 @@ impl Iterator for Tokens<'_> {
             }
             let closing = rest.starts_with("</");
             let name_start = if closing { 2 } else { 1 };
-            let name_len = rest[name_start..]
-                .find(|c: char| !(c.is_ascii_alphanumeric() || c == ':' || c == '-'))
-                .unwrap_or(rest.len() - name_start);
+            let name_len = rest[name_start..].find(|c: char| !(c.is_ascii_alphanumeric() || c == ':' || c == '-')).unwrap_or(rest.len() - name_start);
             if name_len == 0 {
                 // A lone "<": text.
                 self.i += 1;
@@ -428,7 +423,8 @@ pub fn color(v: &str) -> Option<Color> {
         };
     }
     if let Some(args) = v.strip_prefix("rgb(").or_else(|| v.strip_prefix("rgba(")) {
-        let n: Vec<u8> = args.trim_end_matches(')').split(',').take(3).filter_map(|p| p.trim().parse::<f32>().ok()).map(|f| f.clamp(0.0, 255.0) as u8).collect();
+        let n: Vec<u8> =
+            args.trim_end_matches(')').split(',').take(3).filter_map(|p| p.trim().parse::<f32>().ok()).map(|f| f.clamp(0.0, 255.0) as u8).collect();
         return (n.len() == 3).then(|| Color { r: n[0], g: n[1], b: n[2] });
     }
     Some(Color::hex(match v.as_str() {
@@ -522,6 +518,7 @@ struct Builder<'a> {
     space: bool,
     data_pictures: Vec<Vec<u8>>,
     /// Names the picture a relative `src` points at (see [`page_blocks`]); email has none.
+    #[allow(clippy::type_complexity)]
     local: Option<&'a mut dyn FnMut(&str) -> Option<String>>,
 }
 
@@ -852,8 +849,8 @@ impl<'a> Builder<'a> {
                 self.open_para(margins.0.unwrap_or(180), margins.1.unwrap_or(80));
                 return;
             }
-            "div" | "blockquote" | "center" | "address" | "section" | "article" | "header" | "footer" | "main" | "nav"
-            | "aside" | "figure" | "figcaption" | "dl" | "dt" | "dd" | "form" | "fieldset" | "pre" | "caption" => {
+            "div" | "blockquote" | "center" | "address" | "section" | "article" | "header" | "footer" | "main" | "nav" | "aside" | "figure" | "figcaption"
+            | "dl" | "dt" | "dd" | "form" | "fieldset" | "pre" | "caption" => {
                 self.flush();
                 if name == "dd" {
                     block.indent += QUOTE_INDENT;
@@ -1057,9 +1054,33 @@ impl<'a> Builder<'a> {
         }
         let block_level = matches!(
             name,
-            "p" | "div" | "h1" | "h2" | "h3" | "h4" | "h5" | "h6" | "li" | "blockquote" | "pre" | "center" | "address"
-                | "section" | "article" | "header" | "footer" | "main" | "nav" | "aside" | "figure" | "figcaption"
-                | "dl" | "dt" | "dd" | "form" | "fieldset" | "caption"
+            "p" | "div"
+                | "h1"
+                | "h2"
+                | "h3"
+                | "h4"
+                | "h5"
+                | "h6"
+                | "li"
+                | "blockquote"
+                | "pre"
+                | "center"
+                | "address"
+                | "section"
+                | "article"
+                | "header"
+                | "footer"
+                | "main"
+                | "nav"
+                | "aside"
+                | "figure"
+                | "figcaption"
+                | "dl"
+                | "dt"
+                | "dd"
+                | "form"
+                | "fieldset"
+                | "caption"
         );
         if block_level {
             self.flush();
@@ -1155,7 +1176,6 @@ fn grid(widths: &[Vec<(usize, Option<i32>)>]) -> Vec<i32> {
     Vec::new()
 }
 
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1225,7 +1245,10 @@ mod tests {
 
     #[test]
     fn paragraphs_and_whitespace() {
-        assert_eq!(parse("<html><head><title>x</title><style>p{}</style></head><body><p>Hello   <b>big</b>\n world</p><p>Two</p></body></html>"), vec!["Hello big world", "Two"]);
+        assert_eq!(
+            parse("<html><head><title>x</title><style>p{}</style></head><body><p>Hello   <b>big</b>\n world</p><p>Two</p></body></html>"),
+            vec!["Hello big world", "Two"]
+        );
         assert_eq!(parse("a<br>b"), vec!["a\nb"]);
         assert_eq!(parse("<div>one</div><div>two</div>"), vec!["one", "two"]);
     }
@@ -1248,8 +1271,7 @@ mod tests {
     #[test]
     fn lists_get_labels() {
         let p = blocks("<ol><li>one</li><li>two</li></ol><ul><li>dot</li></ul>", &mut |_| None);
-        let labels: Vec<String> =
-            p.blocks.iter().filter_map(|b| if let Block::Para(p) = b { p.label.as_ref().map(|l| l.0.clone()) } else { None }).collect();
+        let labels: Vec<String> = p.blocks.iter().filter_map(|b| if let Block::Para(p) = b { p.label.as_ref().map(|l| l.0.clone()) } else { None }).collect();
         assert_eq!(labels, vec!["1.", "2.", "\u{2022}"]);
     }
 
@@ -1293,5 +1315,4 @@ mod tests {
     fn entities() {
         assert_eq!(decode_entities("a &amp; b &lt;&gt; &#233;&#x20AC;&nbsp;&bogus; &#150;"), "a & b <> é€\u{a0}&bogus; –");
     }
-
 }

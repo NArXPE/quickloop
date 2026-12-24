@@ -3,7 +3,7 @@
 
 mod support;
 
-use qlite::documents::{self, grid::Axis, FixedMeasure, Frame, Item, OpenContext, Rect, Viewport};
+use quickloop::documents::{self, grid::Axis, FixedMeasure, Frame, Item, OpenContext, Rect, Viewport};
 use support::{raw_row, write_xlsx_raw, write_xlsx_raw_sst, RawSheet, TempDir};
 
 /// The rect of the text item showing exactly `text`.
@@ -44,10 +44,7 @@ fn axis_maps_offsets_and_indexes_both_ways() {
 fn columns_take_their_widths_from_the_sheet() {
     let dir = TempDir::new("layout");
     // Width 9.140625 is Excel's 64-pixel default; 18.7109375 is 18 characters (131 px).
-    let body = format!(
-        r#"<cols><col min="2" max="2" width="18.7109375" customWidth="1"/></cols><sheetData>{}</sheetData>"#,
-        raw_row(1, "", &["a", "b", "c"])
-    );
+    let body = format!(r#"<cols><col min="2" max="2" width="18.7109375" customWidth="1"/></cols><sheetData>{}</sheetData>"#, raw_row(1, "", &["a", "b", "c"]));
     let mut doc = open_raw(&dir, &[sheet(body)]);
     let f = doc.view(&Viewport::new(800, 300), &FixedMeasure);
     let (a, b, c) = (rect_of(&f, "a").unwrap(), rect_of(&f, "b").unwrap(), rect_of(&f, "c").unwrap());
@@ -83,12 +80,8 @@ fn hidden_columns_and_rows_are_not_shown() {
 #[test]
 fn rows_take_their_heights_from_the_sheet_and_text_sits_at_the_bottom() {
     let dir = TempDir::new("layout");
-    let body = format!(
-        "<sheetData>{}{}{}</sheetData>",
-        raw_row(1, "", &["one"]),
-        raw_row(2, r#"ht="45" customHeight="1""#, &["tall"]),
-        raw_row(3, "", &["three"]),
-    );
+    let body =
+        format!("<sheetData>{}{}{}</sheetData>", raw_row(1, "", &["one"]), raw_row(2, r#"ht="45" customHeight="1""#, &["tall"]), raw_row(3, "", &["three"]),);
     let mut doc = open_raw(&dir, &[sheet(body)]);
     let f = doc.view(&Viewport::new(800, 300), &FixedMeasure);
     let (one, tall, three) = (rect_of(&f, "one").unwrap(), rect_of(&f, "tall").unwrap(), rect_of(&f, "three").unwrap());
@@ -99,15 +92,10 @@ fn rows_take_their_heights_from_the_sheet_and_text_sits_at_the_bottom() {
 #[test]
 fn hidden_sheets_get_no_tab() {
     let dir = TempDir::new("layout");
-    let mk = |name, state, text| RawSheet {
-        name,
-        state,
-        body: format!("<sheetData>{}</sheetData>", raw_row(1, "", &[text])),
-    };
+    let mk = |name, state, text| RawSheet { name, state, body: format!("<sheetData>{}</sheetData>", raw_row(1, "", &[text])) };
     let mut doc = open_raw(&dir, &[mk("Secret", "hidden", "x"), mk("Shown", "", "y"), mk("Gone", "veryHidden", "z")]);
     assert_eq!(doc.tabs(), vec!["Shown".to_string()]);
-    let t: Vec<String> =
-        doc.view(&Viewport::new(800, 300), &FixedMeasure).texts().into_iter().map(String::from).collect();
+    let t: Vec<String> = doc.view(&Viewport::new(800, 300), &FixedMeasure).texts().into_iter().map(String::from).collect();
     assert!(t.contains(&"y".to_string()) && !t.contains(&"x".to_string()), "opens on the first visible sheet: {t:?}");
 }
 
@@ -365,7 +353,9 @@ fn frozen_rows_and_columns_stay_put_when_scrolling() {
         let cells: Vec<&str> = cells.iter().map(|s| s.as_str()).collect();
         rows.push_str(&raw_row(r, "", &cells));
     }
-    let body = format!(r#"<sheetViews><sheetView workbookViewId="0"><pane xSplit="1" ySplit="2" topLeftCell="B3" activePane="bottomRight" state="frozen"/></sheetView></sheetViews><sheetData>{rows}</sheetData>"#);
+    let body = format!(
+        r#"<sheetViews><sheetView workbookViewId="0"><pane xSplit="1" ySplit="2" topLeftCell="B3" activePane="bottomRight" state="frozen"/></sheetView></sheetViews><sheetData>{rows}</sheetData>"#
+    );
     let mut doc = open_styled(&dir, &body);
     let still = doc.view(&Viewport::new(800, 300), &FixedMeasure);
     let mut vp = Viewport::new(800, 300);
@@ -465,10 +455,13 @@ fn colour_scales_and_data_bars_follow_the_values() {
     let mut doc = open_styled(&dir, &body);
     let f = doc.view(&Viewport::new(800, 300), &FixedMeasure);
     let fill_at = |x: i32, y: i32, color: documents::Color| {
-        f.items.iter().filter_map(|i| match i {
-            Item::Fill { rect, color: c } if *c == color && rect.x <= x && x < rect.right() && rect.y <= y && y < rect.bottom() => Some(*rect),
-            _ => None,
-        }).next_back()
+        f.items
+            .iter()
+            .filter_map(|i| match i {
+                Item::Fill { rect, color: c } if *c == color && rect.x <= x && x < rect.right() && rect.y <= y && y < rect.bottom() => Some(*rect),
+                _ => None,
+            })
+            .next_back()
     };
     // Column A is 44..108 and rows are 20 high from y = 20.
     assert!(fill_at(50, 25, documents::Color::WHITE).is_some(), "lowest value gets the first colour");
@@ -503,9 +496,13 @@ fn shrink_to_fit_keeps_shrinking_until_the_text_fits() {
     write_xlsx_raw(&p, &[sheet(body.to_string())], Some(styles));
     let mut doc = documents::open(&p, &OpenContext::default());
     let f = doc.view(&Viewport::new(800, 300), &Hinted);
-    let (r, st) = f.items.iter().find_map(|i| match i {
-        Item::Text { rect, text, style } if text.starts_with("Shrink") => Some((*rect, *style)),
-        _ => None,
-    }).expect("shrunk text");
+    let (r, st) = f
+        .items
+        .iter()
+        .find_map(|i| match i {
+            Item::Text { rect, text, style } if text.starts_with("Shrink") => Some((*rect, *style)),
+            _ => None,
+        })
+        .expect("shrunk text");
     assert!(Hinted.text_width("Shrink to fit text that is quite long", &st) <= r.w, "{st:?} in {r:?}");
 }

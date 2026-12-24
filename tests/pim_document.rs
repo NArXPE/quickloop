@@ -2,7 +2,7 @@
 
 mod support;
 
-use qlite::documents::{self, Document, FixedMeasure, OpenContext, Viewport};
+use quickloop::documents::{self, Document, FixedMeasure, OpenContext, Viewport};
 use support::TempDir;
 
 fn open(dir: &TempDir, name: &str, body: &[u8]) -> Box<dyn Document> {

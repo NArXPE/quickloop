@@ -3,7 +3,7 @@
 
 use std::{cell::RefCell, rc::Rc, sync::Arc, time::Duration};
 
-use qlite::documents::{
+use quickloop::documents::{
     media::{Caps, Engine, Event, MediaInfo, Speed, Step},
     Bitmap,
 };

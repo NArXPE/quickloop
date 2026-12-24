@@ -6,7 +6,7 @@ mod support;
 
 use std::time::{Duration, Instant};
 
-use qlite::documents::media::{Caps, Event, PlayState, Speed, Step, Transport, STEP_LIMIT};
+use quickloop::documents::media::{Caps, Event, PlayState, Speed, Step, Transport, STEP_LIMIT};
 use support::media_engine::SimEngine;
 
 fn secs(s: u64) -> Duration {

@@ -1,6 +1,6 @@
 //! One update run: everything between "update this copy" and "the files are swapped (or why
 //! not)", for both front ends: Update now in the settings window and an administrator's
-//! `qlite.exe --admin-update`. Each front end says where the release comes from (a
+//! `quickloop.exe --admin-update`. Each front end says where the release comes from (a
 //! [`ReleaseSource`]: GitHub, or a zip on disk), shows the [`Progress`] in its own words, and
 //! turns the one [`Outcome`] into window text, or console lines, an exit code and a log line.
 //! Closing Previews and waiting for the new Helper stay with the settings window (Win32).
@@ -50,21 +50,32 @@ pub trait FrontEnd {
 /// How a run ended.
 #[derive(Debug, PartialEq, Eq)]
 pub enum Outcome {
-    /// This program isn't a `qlite.exe` in a folder (a renamed copy): nothing to update.
-    NotQliteCopy,
+    /// This program isn't a `quickloop.exe` in a folder (a renamed copy): nothing to update.
+    NotQuickloopCopy,
     /// The source couldn't give a release (`chosen`: it was a zip, else GitHub).
-    NoRelease { chosen: bool, why: String },
+    NoRelease {
+        chosen: bool,
+        why: String,
+    },
     /// The latest release is the one installed: nothing was done.
     UpToDate(Version),
     /// The latest release is older than this copy: nothing was installed.
     Older(Version),
     /// This user can't change the folder. Nothing was changed.
-    NotWritable { to: Option<Version> },
+    NotWritable {
+        to: Option<Version>,
+    },
     /// Anything else; whatever moved was put back (or the text says it couldn't be).
-    Failed { to: Option<Version>, why: String },
-    /// Installed; `left_alone` names files that weren't qlite's to replace.
-    Installed { to: Version, left_alone: Vec<String> },
-    /// Rollback with no previous version beside qlite.exe.
+    Failed {
+        to: Option<Version>,
+        why: String,
+    },
+    /// Installed; `left_alone` names files that weren't quickloop's to replace.
+    Installed {
+        to: Version,
+        left_alone: Vec<String>,
+    },
+    /// Rollback with no previous version beside quickloop.exe.
     NoPrevious(String),
     RolledBack,
 }
@@ -78,7 +89,7 @@ impl Outcome {
             Outcome::NoRelease { chosen: false, .. } => exit::DOWNLOAD,
             Outcome::Older(_) => exit::DOWNGRADE,
             Outcome::NotWritable { .. } => exit::NOT_WRITABLE,
-            Outcome::NotQliteCopy | Outcome::Failed { .. } => exit::INSTALL,
+            Outcome::NotQuickloopCopy | Outcome::Failed { .. } => exit::INSTALL,
             Outcome::NoPrevious(_) => exit::NO_PREVIOUS,
         }
     }
@@ -87,7 +98,7 @@ impl Outcome {
     pub fn log(&self, rollback: bool) -> (String, String) {
         let v = |v: &Option<Version>| v.map_or_else(|| "?".to_string(), |v| v.to_string());
         let (to, result) = match self {
-            Outcome::NotQliteCopy => ("?".to_string(), "failed: not a qlite.exe copy".to_string()),
+            Outcome::NotQuickloopCopy => ("?".to_string(), "failed: not a quickloop.exe copy".to_string()),
             Outcome::NoRelease { why, .. } => ("?".to_string(), format!("failed: {why}")),
             Outcome::UpToDate(to) => (to.to_string(), "already up to date".to_string()),
             Outcome::Older(to) => (to.to_string(), "failed: latest release is older than the installed one".to_string()),
@@ -101,9 +112,9 @@ impl Outcome {
     }
 }
 
-/// The folder of `exe` if it is a `qlite.exe` (the only name the swap replaces).
+/// The folder of `exe` if it is a `quickloop.exe` (the only name the swap replaces).
 pub fn copy_dir(exe: &Path) -> Option<&Path> {
-    exe.file_name().is_some_and(|n| n.eq_ignore_ascii_case("qlite.exe")).then(|| exe.parent()).flatten()
+    exe.file_name().is_some_and(|n| n.eq_ignore_ascii_case("quickloop.exe")).then(|| exe.parent()).flatten()
 }
 
 /// Whether two folders are the same one as Windows names them (letter case and a trailing
@@ -113,7 +124,7 @@ pub fn same_folder(a: &Path, b: &Path) -> bool {
     norm(a) == norm(b)
 }
 
-/// `dir` as the kernel names it (`\Device\HarddiskVolume3\Program Files\qlite`), the form a
+/// `dir` as the kernel names it (`\Device\HarddiskVolume3\Program Files\quickloop`), the form a
 /// process image path takes when it is read without opening the process. `device` gives the
 /// device a drive (`C:`) stands for; a share (`\\server\share`) is under `\Device\Mup`.
 /// None for a path in neither form.
@@ -138,7 +149,7 @@ pub fn install(exe: &Path, source: &mut dyn ReleaseSource, front: &mut dyn Front
 /// updating the test copy, say), whose version is `installed` (None when it can't be read:
 /// the latest release is then installed whatever its version).
 pub fn install_over(exe: &Path, installed: Option<Version>, source: &mut dyn ReleaseSource, front: &mut dyn FrontEnd) -> Outcome {
-    let Some(dir) = copy_dir(exe) else { return Outcome::NotQliteCopy };
+    let Some(dir) = copy_dir(exe) else { return Outcome::NotQuickloopCopy };
     front.progress(Progress::Folder(dir));
     let chosen = source.chosen();
     let version = match source.version(&mut |p| front.progress(p)) {
@@ -168,7 +179,7 @@ pub fn install_over(exe: &Path, installed: Option<Version>, source: &mut dyn Rel
 
 /// Goes back to the previous version of the copy that `exe` is.
 pub fn rollback(exe: &Path, front: &mut dyn FrontEnd) -> Outcome {
-    let Some(dir) = copy_dir(exe) else { return Outcome::NotQliteCopy };
+    let Some(dir) = copy_dir(exe) else { return Outcome::NotQuickloopCopy };
     front.progress(Progress::Folder(dir));
     front.progress(Progress::RollingBack);
     match roll_back(dir) {

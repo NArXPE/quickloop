@@ -134,7 +134,13 @@ fn with_bmp_header(dib: Vec<u8>) -> Vec<u8> {
     let header = le32(0);
     let bit_count = dib.get(14..16).map_or(0, |b| u16::from_le_bytes([b[0], b[1]])) as u32;
     let used = le32(32);
-    let colors = if used != 0 { used } else if bit_count <= 8 { 1 << bit_count } else { 0 };
+    let colors = if used != 0 {
+        used
+    } else if bit_count <= 8 {
+        1 << bit_count
+    } else {
+        0
+    };
     let masks = if le32(16) == 3 && header == 40 { 12 } else { 0 };
     let pixels_at = 14 + header + masks + colors * 4;
     let mut out = Vec::with_capacity(dib.len() + 14);
@@ -212,9 +218,7 @@ impl Fib {
         let ccp_text = u32_at(w, rglw + 12).ok_or_else(bad)?;
         let fc = rglw + cslw * 4;
         let cb = u16_at(w, fc).ok_or_else(bad)? as usize;
-        let pairs = (0..cb)
-            .map_while(|i| Some((u32_at(w, fc + 2 + i * 8)?, u32_at(w, fc + 2 + i * 8 + 4)?)))
-            .collect();
+        let pairs = (0..cb).map_while(|i| Some((u32_at(w, fc + 2 + i * 8)?, u32_at(w, fc + 2 + i * 8 + 4)?))).collect();
         Ok(Fib { table1: flags & 0x0200 != 0, ccp_text, pairs })
     }
 
@@ -448,7 +452,7 @@ impl Pap {
                 0x6649 => self.in_table = u32_at(s.arg, 0).unwrap_or(0) > 0, // sprmPItap
                 0x664A => {}
                 0x244B => self.in_table = self.in_table || s.byte() != 0, // sprmPFInnerTableCell
-                0x244C => self.row_end = self.row_end || s.byte() != 0,  // sprmPFInnerTtp
+                0x244C => self.row_end = self.row_end || s.byte() != 0,   // sprmPFInnerTtp
                 _ => {}
             }
         }
@@ -782,13 +786,7 @@ impl Builder {
 
 /// Turns the document's main text into blocks. `picture` finds an inline picture by its
 /// position in the Data stream.
-pub fn parse(
-    word: &[u8],
-    table: &[u8],
-    fib: &Fib,
-    picture: &mut dyn FnMut(u32) -> Option<(PictureRef, i32, i32)>,
-    max_chars: u32,
-) -> Result<Parsed, String> {
+pub fn parse(word: &[u8], table: &[u8], fib: &Fib, picture: &mut dyn FnMut(u32) -> Option<(PictureRef, i32, i32)>, max_chars: u32) -> Result<Parsed, String> {
     let pieces = pieces(table, fib)?;
     let styles = Styles::read(table, fib);
     let chp_runs = fkp_runs(word, table, fib.pair(PLCF_BTE_CHPX), |page, r| chpx_grpprl(page, r, page[511] as usize).to_vec());
@@ -796,7 +794,16 @@ pub fn parse(
         let (istd, g) = papx(page, r, page[511] as usize);
         (istd, g.to_vec())
     });
-    let mut b = Builder { label: None, blocks: Vec::new(), inlines: Vec::new(), run: String::new(), run_style: None, rows: Vec::new(), row: Vec::new(), cell: Vec::new() };
+    let mut b = Builder {
+        label: None,
+        blocks: Vec::new(),
+        inlines: Vec::new(),
+        run: String::new(),
+        run_style: None,
+        rows: Vec::new(),
+        row: Vec::new(),
+        cell: Vec::new(),
+    };
     let mut pictures = Vec::new();
     let lists = Lists::read(table, fib);
     let mut counters: Vec<(i32, [i32; 9])> = Vec::new();
@@ -822,11 +829,7 @@ pub fn parse(
         for cp in piece.cp..stop {
             let k = cp - piece.cp;
             let fc = piece.fc + if piece.compressed { k } else { k * 2 };
-            let unit = if piece.compressed {
-                word.get(fc as usize).map(|&c| c as u16)
-            } else {
-                u16_at(word, fc as usize)
-            };
+            let unit = if piece.compressed { word.get(fc as usize).map(|&c| c as u16) } else { u16_at(word, fc as usize) };
             let Some(unit) = unit else { break };
             // The paragraph's style and formatting, then the run's.
             let pi = find(&pap_runs, pap_hint, fc);
@@ -890,9 +893,7 @@ pub fn parse(
                         pictures.push(r);
                         b.inline(Inline::Picture { key: Some(key), w: w.clamp(1, 4000), h: h.clamp(1, 4000) });
                     }
-                    Some((_, w, h)) if w > 0 && h > 0 => {
-                        b.inline(Inline::Placeholder { label: "Picture", w: w.min(4000), h: h.min(4000) })
-                    }
+                    Some((_, w, h)) if w > 0 && h > 0 => b.inline(Inline::Placeholder { label: "Picture", w: w.min(4000), h: h.min(4000) }),
                     _ => {}
                 },
                 0x1E => b.text('\u{2011}', style),
@@ -918,7 +919,6 @@ pub fn parse(
     }
     Ok(Parsed { flowed: budget.finish(b.blocks), pictures, total_chars: fib.ccp_text })
 }
-
 
 // ---------------------------------------------------------------------------------------------
 // Lists.

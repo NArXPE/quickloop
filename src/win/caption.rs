@@ -1,5 +1,5 @@
 //! The Preview draws its own title bar, so its buttons can sit beside minimize, maximize and
-//! close (see `qlite::documents::title_bar`), which it draws and runs too.
+//! close (see `quickloop::documents::title_bar`), which it draws and runs too.
 //!
 //! The window keeps Windows' frame on the sides and bottom (resizing, the shadow); only the
 //! title bar's space becomes client area (WM_NCCALCSIZE). WM_NCHITTEST says which of its
@@ -15,7 +15,7 @@
 
 use std::cell::Cell;
 
-use qlite::documents::title_bar::{Caption, SYS_BUTTON_W};
+use quickloop::documents::title_bar::{Caption, SYS_BUTTON_W};
 use windows::Win32::{
     Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, WPARAM},
     Graphics::{
@@ -25,8 +25,8 @@ use windows::Win32::{
     UI::{
         Accessibility::{HCF_HIGHCONTRASTON, HIGHCONTRASTW},
         Controls::MARGINS,
-        Input::KeyboardAndMouse::{ReleaseCapture, SetCapture, TrackMouseEvent, TME_LEAVE, TME_NONCLIENT, TRACKMOUSEEVENT},
         HiDpi::{GetDpiForWindow, GetSystemMetricsForDpi},
+        Input::KeyboardAndMouse::{ReleaseCapture, SetCapture, TrackMouseEvent, TME_LEAVE, TME_NONCLIENT, TRACKMOUSEEVENT},
         WindowsAndMessaging::*,
     },
 };
@@ -157,12 +157,7 @@ unsafe fn set_hot(hwnd: HWND, hot: Option<u8>) {
 
 /// WM_NCMOUSELEAVE once the mouse leaves the button, for anywhere.
 unsafe fn track_leave(hwnd: HWND) {
-    let mut t = TRACKMOUSEEVENT {
-        cbSize: std::mem::size_of::<TRACKMOUSEEVENT>() as u32,
-        dwFlags: TME_LEAVE | TME_NONCLIENT,
-        hwndTrack: hwnd,
-        dwHoverTime: 0,
-    };
+    let mut t = TRACKMOUSEEVENT { cbSize: std::mem::size_of::<TRACKMOUSEEVENT>() as u32, dwFlags: TME_LEAVE | TME_NONCLIENT, hwndTrack: hwnd, dwHoverTime: 0 };
     let _ = TrackMouseEvent(&mut t);
 }
 
@@ -181,9 +176,10 @@ pub fn possible() -> bool {
     unsafe { DwmIsCompositionEnabled().is_ok_and(|on| on.as_bool()) && !high_contrast() }
 }
 
-unsafe fn high_contrast() -> bool {
+pub(super) unsafe fn high_contrast() -> bool {
     let mut hc = HIGHCONTRASTW { cbSize: std::mem::size_of::<HIGHCONTRASTW>() as u32, ..Default::default() };
-    SystemParametersInfoW(SPI_GETHIGHCONTRAST, hc.cbSize, Some((&mut hc as *mut HIGHCONTRASTW).cast()), SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS(0)).is_ok() && hc.dwFlags.contains(HCF_HIGHCONTRASTON)
+    SystemParametersInfoW(SPI_GETHIGHCONTRAST, hc.cbSize, Some((&mut hc as *mut HIGHCONTRASTW).cast()), SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS(0)).is_ok()
+        && hc.dwFlags.contains(HCF_HIGHCONTRASTON)
 }
 
 pub fn on() -> bool {

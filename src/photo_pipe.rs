@@ -1,4 +1,4 @@
-//! The pipe between a Viewer and its photo decoder: a short-lived `qlite.exe --decode-photo
+//! The pipe between a Viewer and its photo decoder: a short-lived `quickloop.exe --decode-photo
 //! <path>` (or `--decode-photo-stdin`, for a picture held in memory) that opens a photo whose
 //! codec is heavy (HEIC's HEVC decoder holds ~440 MB while it works), decodes it once at the
 //! size asked for, and exits, so the memory goes with it.
@@ -46,7 +46,10 @@ pub enum Reply {
     /// The photo's size as shown (after EXIF orientation).
     Size(Size),
     /// The photo, upright, fitted within the request's size, over its background.
-    Pixels { bitmap: Bitmap, peak_mb: u32 },
+    Pixels {
+        bitmap: Bitmap,
+        peak_mb: u32,
+    },
     Error(String),
 }
 
@@ -170,8 +173,7 @@ pub fn read_photo(r: &mut impl Read) -> io::Result<Vec<u8>> {
 /// HEIF brands (HEIC stills and sequences, and the generic image brands), and AVIF's: an AV1
 /// picture goes through the same Windows HEIF extension (with AV1 Video Extension), whose
 /// memory is kept out of the Viewer the same way.
-const HEAVY_BRANDS: &[&[u8; 4]] =
-    &[b"heic", b"heix", b"hevc", b"hevx", b"heim", b"heis", b"hevm", b"hevs", b"mif1", b"msf1", b"avif", b"avis"];
+const HEAVY_BRANDS: &[&[u8; 4]] = &[b"heic", b"heix", b"hevc", b"hevx", b"heim", b"heis", b"hevm", b"hevs", b"mif1", b"msf1", b"avif", b"avis"];
 
 /// Whether an image starting with `header` (its first 12 bytes are enough) needs the HEVC
 /// decoder, so must be decoded in a child.
@@ -264,7 +266,7 @@ pub trait Process {
     fn end(&mut self);
 }
 
-/// Starts a decoder for an input: `qlite.exe --decode-photo...` on Windows, a thread in tests.
+/// Starts a decoder for an input: `quickloop.exe --decode-photo...` on Windows, a thread in tests.
 pub type Spawn = Arc<dyn Fn(&PhotoInput) -> io::Result<Pipes> + Send + Sync>;
 
 /// How long a decoder may take to open the photo, and to decode it.
@@ -404,14 +406,11 @@ impl ChildPhoto {
         // Where the decoder can't open the photo by name (a contained Viewer's), it is read
         // here and sent.
         if !crate::documents::file_access::by_name() {
-            let len = crate::documents::file_access::metadata(path)
-                .map_err(|_| FAILED.to_string())?
-                .len();
+            let len = crate::documents::file_access::metadata(path).map_err(|_| FAILED.to_string())?.len();
             if len > u64::from(MAX_PHOTO_BYTES) {
                 return Err(FAILED.to_string());
             }
-            let bytes =
-                crate::documents::file_access::read(path).map_err(|_| FAILED.to_string())?;
+            let bytes = crate::documents::file_access::read(path).map_err(|_| FAILED.to_string())?;
             return Self::from_bytes(decoder, &bytes);
         }
         Self::start(decoder, Held::File(path.to_path_buf()))

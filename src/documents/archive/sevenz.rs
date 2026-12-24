@@ -24,8 +24,7 @@ fn read_error(e: sevenz_rust2::Error) -> String {
 }
 
 pub fn entries(map: &[u8]) -> Result<Vec<Entry>, String> {
-    let archive =
-        sevenz_rust2::Archive::read_with_memory_limit(&mut Cursor::new(map), &sevenz_rust2::Password::empty(), MEM_LIMIT_KB).map_err(read_error)?;
+    let archive = sevenz_rust2::Archive::read_with_memory_limit(&mut Cursor::new(map), &sevenz_rust2::Password::empty(), MEM_LIMIT_KB).map_err(read_error)?;
     Ok(archive
         .files
         .into_iter()
@@ -63,8 +62,8 @@ pub fn extract(path: &Path, wanted: &[String], limit: u64, sink: listing::Sink<'
     }
     for (block, mut indexes) in blocks {
         let mut failed = None;
-        let decoded = sevenz_rust2::BlockDecoder::new_with_memory_limit(1, MEM_LIMIT_KB, block, &archive, &password, &mut source)
-            .for_each_entries(&mut |entry, reader| {
+        let decoded = sevenz_rust2::BlockDecoder::new_with_memory_limit(1, MEM_LIMIT_KB, block, &archive, &password, &mut source).for_each_entries(
+            &mut |entry, reader| {
                 let Some(i) = indexes.iter().position(|&i| std::ptr::eq(entry, &archive.files[i])) else { return Ok(true) };
                 indexes.swap_remove(i);
                 if let Err(e) = sink(&entry.name, Ok(reader)) {
@@ -72,7 +71,8 @@ pub fn extract(path: &Path, wanted: &[String], limit: u64, sink: listing::Sink<'
                     return Ok(false);
                 }
                 Ok(!indexes.is_empty())
-            });
+            },
+        );
         if let Some(e) = failed {
             return Err(e);
         }

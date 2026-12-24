@@ -11,13 +11,13 @@ use std::{
     time::{Duration, Instant},
 };
 
-use qlite::documents::{
+use quickloop::documents::{
     media::{Caps, Engine, Event, MediaInfo, Speed, Step},
     Bitmap,
 };
-use qlite::media_pipe::{
-    read_from_child, read_to_child, serve, write_from_child, write_to_child, ChildEngine, FromChild, Pipes, Process, ReadAt,
-    ToChild, Wake, FAILED, MAX_READ, MAX_SIDE,
+use quickloop::media_pipe::{
+    read_from_child, read_to_child, serve, write_from_child, write_to_child, ChildEngine, FromChild, Pipes, Process, ReadAt, ToChild, Wake, FAILED, MAX_READ,
+    MAX_SIDE,
 };
 
 fn to_child(m: ToChild) -> ToChild {
@@ -272,7 +272,7 @@ fn a_child_that_never_answers_costs_the_open_limit_not_a_hang() {
     let pipes = Pipes { stdin: Box::new(viewer_out), stdout: Box::new(viewer_in), process: Box::new(Ends(log.clone())) };
     let start = Instant::now();
     let err = ChildEngine::open(pipes, "clip.wmv", file(), no_wake(), |_| {}, Duration::from_millis(200)).err().unwrap();
-    assert_eq!(err, qlite::media_pipe::TOO_SLOW);
+    assert_eq!(err, quickloop::media_pipe::TOO_SLOW);
     assert!(start.elapsed() < Duration::from_secs(1));
     assert_eq!(log.ended.load(Ordering::SeqCst), 1);
     drop(child_out);

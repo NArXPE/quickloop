@@ -2,7 +2,7 @@
 
 mod support;
 
-use qlite::documents::{self, FixedMeasure, OpenContext, Viewport};
+use quickloop::documents::{self, FixedMeasure, OpenContext, Viewport};
 use std::path::Path;
 use support::TempDir;
 
@@ -69,7 +69,7 @@ fn a_file_of_no_known_type_that_looks_like_text_opens_as_text() {
         std::fs::write(&p, bytes).unwrap();
         assert_eq!(documents::type_of(&p), "other", "{name}: the Helper goes by the name alone");
         assert_eq!(documents::open(&p, &OpenContext::default()).kind(), "text", "{name}");
-        let off = OpenContext { types: qlite::settings::TypeSet::default().without("text"), ..OpenContext::default() };
+        let off = OpenContext { types: quickloop::settings::TypeSet::default().without("text"), ..OpenContext::default() };
         assert_eq!(documents::open(&p, &off).kind(), "file-card", "{name}: text switched off");
     }
 }
@@ -79,11 +79,7 @@ fn binary_and_empty_files_of_no_known_type_stay_file_cards() {
     let dir = TempDir::new("sniff-bin");
     let mut noisy = b"MZ".to_vec();
     noisy.extend((0u8..=255).cycle().take(4000).filter(|&c| c != 0));
-    let cases: Vec<(&str, Vec<u8>)> = vec![
-        ("tool.bin", b"MZ\x90\x00\x03\x00".to_vec()),
-        ("noisy.dat", noisy),
-        ("empty", Vec::new()),
-    ];
+    let cases: Vec<(&str, Vec<u8>)> = vec![("tool.bin", b"MZ\x90\x00\x03\x00".to_vec()), ("noisy.dat", noisy), ("empty", Vec::new())];
     for (name, bytes) in cases {
         let p = dir.join(name);
         std::fs::write(&p, bytes).unwrap();

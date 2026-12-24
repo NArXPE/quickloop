@@ -1,7 +1,7 @@
 //! One exe, two roles: Helper without a file (or with --helper), Viewer with a path.
 
-use qlite::cli::{debug_flag, parse, restart_flag, restart_pid, AdminUpdate, Remote, Role};
-use qlite::photo_pipe::PhotoInput;
+use quickloop::cli::{debug_flag, parse, restart_flag, restart_pid, AdminUpdate, Remote, Role};
+use quickloop::photo_pipe::PhotoInput;
 use std::path::PathBuf;
 
 fn args(a: &[&str]) -> Vec<String> {
@@ -42,7 +42,7 @@ fn trace_without_bench() {
 fn failed_flag_asks_for_a_couldnt_preview_card() {
     // The Helper restarts a Viewer this way after the last one died on the file.
     match parse(args(&["C:\\evil.pdf", "--failed"])) {
-        Role::Viewer(v) => assert!(v.failed && v.file == PathBuf::from("C:\\evil.pdf")),
+        Role::Viewer(v) => assert!(v.failed && v.file == *"C:\\evil.pdf"),
         other => panic!("{other:?}"),
     }
     match parse(args(&["C:\\ok.pdf"])) {
@@ -81,7 +81,7 @@ fn decode_photo_is_its_own_role() {
 #[test]
 fn toggle_is_for_other_file_managers() {
     match parse(args(&["--toggle", "C:\\x.pdf"])) {
-        Role::Viewer(v) => assert!(v.toggle && !v.bench && v.file == PathBuf::from("C:\\x.pdf")),
+        Role::Viewer(v) => assert!(v.toggle && !v.bench && v.file == *"C:\\x.pdf"),
         other => panic!("{other:?}"),
     }
     match parse(args(&["C:\\x.pdf"])) {
@@ -99,10 +99,7 @@ fn switch_and_close_message_the_open_preview_and_never_open_one() {
     assert_eq!(parse(args(&["--close", "C:\\x.pdf"])), Role::Remote(Remote::Close), "a path doesn't make it a Viewer");
     // No path: nothing to show, and no second Helper either.
     assert_eq!(parse(args(&["--switch"])), Role::Remote(Remote::Nothing));
-    assert_eq!(
-        parse(args(&["--switch", "C:\\x.pdf", "--host", "theme=dark"])),
-        Role::Remote(Remote::Switch(x(), Some("theme=dark".into())))
-    );
+    assert_eq!(parse(args(&["--switch", "C:\\x.pdf", "--host", "theme=dark"])), Role::Remote(Remote::Switch(x(), Some("theme=dark".into()))));
 }
 
 #[test]
@@ -120,7 +117,7 @@ fn host_without_a_value_takes_no_flag() {
 #[test]
 fn host_spec_reaches_the_viewer_and_is_not_a_file() {
     match parse(args(&["--toggle", "C:\\x.pdf", "--host", "frame=1,2,3,4"])) {
-        Role::Viewer(v) => assert!(v.toggle && v.file == PathBuf::from("C:\\x.pdf") && v.host.as_deref() == Some("frame=1,2,3,4")),
+        Role::Viewer(v) => assert!(v.toggle && v.file == *"C:\\x.pdf" && v.host.as_deref() == Some("frame=1,2,3,4")),
         other => panic!("{other:?}"),
     }
 }
@@ -147,12 +144,15 @@ fn updated_from_reaches_the_settings_window_and_is_not_a_file() {
 fn admin_update_takes_an_optional_zip_or_rollback() {
     let zip = |z: &str| Role::AdminUpdate(AdminUpdate { zip: Some(PathBuf::from(z)), rollback: false, test: false });
     assert_eq!(parse(args(&["--admin-update"])), Role::AdminUpdate(AdminUpdate { zip: None, rollback: false, test: false }));
-    assert_eq!(parse(args(&["--admin-update", "\\\\srv\\share\\qlite-0.2.0-win-x64.zip"])), zip("\\\\srv\\share\\qlite-0.2.0-win-x64.zip"));
+    assert_eq!(parse(args(&["--admin-update", "\\\\srv\\share\\quickloop-0.2.0-win-x64.zip"])), zip("\\\\srv\\share\\quickloop-0.2.0-win-x64.zip"));
     assert_eq!(parse(args(&["C:\\a b\\q.zip", "--admin-update"])), zip("C:\\a b\\q.zip"), "order doesn't matter");
     assert_eq!(parse(args(&["--admin-update", "--rollback"])), Role::AdminUpdate(AdminUpdate { zip: None, rollback: true, test: false }));
     assert_eq!(parse(args(&["--rollback", "--admin-update"])), Role::AdminUpdate(AdminUpdate { zip: None, rollback: true, test: false }));
     // Both are kept, for the runner to refuse.
-    assert_eq!(parse(args(&["--admin-update", "--rollback", "q.zip"])), Role::AdminUpdate(AdminUpdate { zip: Some(PathBuf::from("q.zip")), rollback: true, test: false }));
+    assert_eq!(
+        parse(args(&["--admin-update", "--rollback", "q.zip"])),
+        Role::AdminUpdate(AdminUpdate { zip: Some(PathBuf::from("q.zip")), rollback: true, test: false })
+    );
     // --debug beside it changes nothing; --rollback alone is not a file to preview.
     assert_eq!(parse(args(&["--admin-update", "--debug"])), Role::AdminUpdate(AdminUpdate { zip: None, rollback: false, test: false }));
     assert_eq!(parse(args(&["--admin-update", "--test-copy"])), Role::AdminUpdate(AdminUpdate { zip: None, rollback: false, test: true }));
@@ -197,14 +197,14 @@ fn admin_window_is_its_own_role() {
 #[test]
 fn unknown_flags_are_skipped_not_previewed() {
     assert_eq!(parse(args(&["--some-future-flag"])), Role::Helper);
-    assert!(matches!(parse(args(&["C:\\a.txt", "--some-future-flag"])), Role::Viewer(v) if v.file == PathBuf::from("C:\\a.txt")));
+    assert!(matches!(parse(args(&["C:\\a.txt", "--some-future-flag"])), Role::Viewer(v) if v.file == *"C:\\a.txt"));
 }
 
 #[test]
 fn everything_after_double_dash_is_the_file() {
     for name in ["--admin-window", "--settings", "--helper", "-x"] {
         let role = parse(args(&["--failed", "--", name]));
-        assert!(matches!(&role, Role::Viewer(v) if v.file == PathBuf::from(name) && v.failed), "{name}: {role:?}");
+        assert!(matches!(&role, Role::Viewer(v) if v.file == *name && v.failed), "{name}: {role:?}");
     }
     assert!(!debug_flag(&args(&["--", "--debug"])));
     assert!(!restart_flag(&args(&["--", "--restart"])));
@@ -212,25 +212,25 @@ fn everything_after_double_dash_is_the_file() {
 
 #[test]
 fn viewer_command_line_round_trips() {
-    use qlite::cli::viewer_args;
+    use quickloop::cli::viewer_args;
     for (path, failed, debug) in [(r"C:\a.pdf", false, false), ("--admin-window", true, true)] {
         let line: Vec<String> = viewer_args(std::path::Path::new(path), failed, debug).iter().map(|a| a.to_string_lossy().into_owned()).collect();
         assert_eq!(line.last().map(String::as_str), Some(path));
         assert_eq!(line[line.len() - 2], "--");
-        assert!(matches!(parse(line.clone()), Role::Viewer(v) if v.file == PathBuf::from(path) && v.failed == failed));
+        assert!(matches!(parse(line.clone()), Role::Viewer(v) if v.file == *path && v.failed == failed));
         assert_eq!(debug_flag(&line), debug);
     }
 }
 
 #[test]
 fn a_refused_viewer_carries_its_reason_and_never_mistakes_it_for_a_flag() {
-    use qlite::cli::viewer_args_refused;
-    let why = "apps in an AppContainer can't read qlite.exe in C:\\Program Files\\qlite-test";
+    use quickloop::cli::viewer_args_refused;
+    let why = "apps in an AppContainer can't read quickloop.exe in C:\\Program Files\\quickloop-test";
     for reason in [why, "--helper", ""] {
         let line: Vec<String> =
             viewer_args_refused(std::path::Path::new(r"C:\a.pdf"), false, Some(reason), true).iter().map(|a| a.to_string_lossy().into_owned()).collect();
         let role = parse(line.clone());
-        assert!(matches!(&role, Role::Viewer(v) if v.refused.as_deref() == Some(reason) && v.file == PathBuf::from(r"C:\a.pdf")), "{reason}: {role:?}");
+        assert!(matches!(&role, Role::Viewer(v) if v.refused.as_deref() == Some(reason) && v.file == *r"C:\a.pdf"), "{reason}: {role:?}");
         assert!(debug_flag(&line));
     }
     assert!(matches!(parse(args(&["--", "C:\\a.pdf"])), Role::Viewer(v) if v.refused.is_none()));
@@ -238,12 +238,12 @@ fn a_refused_viewer_carries_its_reason_and_never_mistakes_it_for_a_flag() {
 
 #[test]
 fn the_copy_out_process_takes_its_paths_after_the_marker() {
-    use qlite::cli::{copy_out_args, CopyOutArgs};
+    use quickloop::cli::{copy_out_args, CopyOutArgs};
     let a = CopyOutArgs {
         window: 4242,
         items: 3,
-        staging: PathBuf::from("\\\\?\\C:\\t\\qlite-archive-9-1\\out-1"),
-        reply: PathBuf::from("C:\\t\\qlite-archive-9-1\\out-1"),
+        staging: PathBuf::from("\\\\?\\C:\\t\\quickloop-archive-9-1\\out-1"),
+        reply: PathBuf::from("C:\\t\\quickloop-archive-9-1\\out-1"),
         archives: vec![PathBuf::from("--helper"), PathBuf::from("C:\\d\\a.zip")],
     };
     let argv: Vec<String> = copy_out_args(&a).into_iter().map(|s| s.into_string().unwrap()).collect();

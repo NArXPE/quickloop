@@ -11,11 +11,11 @@ use std::{
     time::{Duration, Instant},
 };
 
-use qlite::documents::image::{fit_within, Source};
-use qlite::documents::{Bitmap, Color, Size};
-use qlite::photo_pipe::{
-    is_heavy, read_photo, read_reply, read_request, serve, write_photo, write_reply, write_request, ChildPhoto,
-    Decoder, Photo, PhotoInput, Pipes, Process, Reply, Request, Timeouts, MAX_PHOTO_BYTES, MAX_SIDE, TOO_SLOW,
+use quickloop::documents::image::{fit_within, Source};
+use quickloop::documents::{Bitmap, Color, Size};
+use quickloop::photo_pipe::{
+    is_heavy, read_photo, read_reply, read_request, serve, write_photo, write_reply, write_request, ChildPhoto, Decoder, Photo, PhotoInput, Pipes, Process,
+    Reply, Request, Timeouts, MAX_PHOTO_BYTES, MAX_SIDE, TOO_SLOW,
 };
 
 fn round_trip(reply: Reply) -> Reply {

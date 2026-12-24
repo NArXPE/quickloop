@@ -8,7 +8,7 @@
 //! memory (VmHWM) above what the process held before opening. On Windows, bench.ps1 measures
 //! the real Viewer instead.
 
-use qlite::documents::{self, FixedMeasure, OpenContext, Viewport};
+use quickloop::documents::{self, FixedMeasure, OpenContext, Viewport};
 
 /// Peak resident set in KB, where the OS tells us cheaply (Linux).
 fn peak_kb() -> Option<u64> {

@@ -4,14 +4,12 @@
 
 mod support;
 
-use std::{
-    sync::{
-        atomic::{AtomicU8, Ordering},
-        Arc,
-    },
+use std::sync::{
+    atomic::{AtomicU8, Ordering},
+    Arc,
 };
 
-use qlite::documents::{
+use quickloop::documents::{
     self,
     file_access::{self, Asked, TestBroker},
     linked::{Check, Target, Trusted},
@@ -84,11 +82,7 @@ fn a_linked_picture_is_asked_for_not_walked_to() {
     let (broker, _scope) = contained(&dir);
     let check = Check::for_file(&md, Trusted::default());
     assert_eq!(check.resolve("pic.png"), Target::Open(dir.join("pic.png")));
-    assert!(
-        broker.asked().contains(&Asked::Picture { from: md.clone(), path: dir.join("pic.png") }),
-        "{:?}",
-        broker.asked()
-    );
+    assert!(broker.asked().contains(&Asked::Picture { from: md.clone(), path: dir.join("pic.png") }), "{:?}", broker.asked());
 }
 
 /// What the fake WIC was handed: 1 = copied bytes, 2 = a map.

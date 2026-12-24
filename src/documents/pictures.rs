@@ -21,7 +21,7 @@ use std::{
     },
 };
 
-use crate::documents::{picture_decoding, Host, Bitmap, Color, Size};
+use crate::documents::{picture_decoding, Bitmap, Color, Host, Size};
 
 /// Decoded pixels kept for pictures off screen. The same as a PDF's page cache.
 pub const BUDGET_BYTES: usize = 4 * 1024 * 1024;
@@ -46,7 +46,10 @@ struct Key {
 
 enum Slot {
     /// Decoded, last used in view `used`.
-    Ready { bitmap: Arc<Bitmap>, used: u64 },
+    Ready {
+        bitmap: Arc<Bitmap>,
+        used: u64,
+    },
     Loading,
 }
 

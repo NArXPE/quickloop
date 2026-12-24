@@ -4,14 +4,12 @@
 //! pdfium to render the tiles that are missing.
 
 use std::{
+    cell::OnceCell,
     io::Cursor,
     path::{Path, PathBuf},
-    cell::OnceCell,
 };
 
-use pdfium_render::prelude::{
-    PdfDocument, PdfPageIndex, Pdfium, PdfiumLibraryBindings, PdfiumLibraryBindingsAccessor, FPDF_PAGE, FS_MATRIX, FS_RECTF,
-};
+use pdfium_render::prelude::{PdfDocument, PdfPageIndex, Pdfium, PdfiumLibraryBindings, PdfiumLibraryBindingsAccessor, FPDF_PAGE, FS_MATRIX, FS_RECTF};
 
 use super::{
     page_stack::{self, PageSource, PageStack, PagedDocument, PlacedPage, TextLine, TileCache},
@@ -143,7 +141,7 @@ fn pdfium(ctx: &OpenContext) -> Result<&'static Pdfium, String> {
     if let Some(p) = PDFIUM.with(|c| c.get().copied()) {
         return Ok(p);
     }
-    // The copy beside qlite.exe is checked first and held until it is loaded: on a Shared
+    // The copy beside quickloop.exe is checked first and held until it is loaded: on a Shared
     // host another user may be able to add files to that folder. One given with `--pdfium`
     // is the user's own choice.
     let (lib, _held) = match &ctx.pdfium {

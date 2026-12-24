@@ -4,12 +4,12 @@
 
 use std::io;
 
-use qlite::documents::{
+use quickloop::documents::{
     picture_decoding,
     platform::{Platform, PORTABLE},
     Color, Size,
 };
-use qlite::photo_pipe::FAILED;
+use quickloop::photo_pipe::FAILED;
 
 const IN_PROCESS: &str = "decoded in-process";
 
@@ -27,7 +27,7 @@ fn heic() -> Vec<u8> {
     b
 }
 
-fn decode_file(path: &std::path::Path, max: Size, bg: Color) -> Result<qlite::documents::Bitmap, String> {
+fn decode_file(path: &std::path::Path, max: Size, bg: Color) -> Result<quickloop::documents::Bitmap, String> {
     picture_decoding::open(path, &FAKE)?.decode(max, bg)
 }
 
@@ -42,7 +42,7 @@ fn heic_bytes_go_to_a_decoder_and_other_pictures_stay_in_process() {
 
 #[test]
 fn a_heic_file_goes_to_a_decoder_whatever_its_name() {
-    let dir = std::env::temp_dir().join(format!("qlite-photo-routing-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("quickloop-photo-routing-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let renamed = dir.join("IMG_1.jpg");
     let jpeg = dir.join("real.jpg");

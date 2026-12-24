@@ -6,8 +6,8 @@ use std::sync::{
     Arc, Mutex,
 };
 
-use qlite::documents::later::{self, Answer, Job};
-use qlite::documents::Host;
+use quickloop::documents::later::{self, Answer, Job};
+use quickloop::documents::Host;
 
 #[test]
 fn an_inline_job_has_answered_when_start_returns_and_answers_once() {

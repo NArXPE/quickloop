@@ -44,25 +44,13 @@ pub fn place(saved: Option<WindowRect>, explorer: Option<WindowRect>, monitors: 
         return WindowRect { x: 0, y: 0, width: DEFAULT_SIZE.0, height: DEFAULT_SIZE.1 };
     };
     let monitor = explorer
-        .and_then(|e| {
-            monitors
-                .iter()
-                .map(|m| (overlap(e, m.area), m))
-                .filter(|(a, _)| *a > 0)
-                .max_by_key(|(a, _)| *a)
-                .map(|(_, m)| m)
-        })
+        .and_then(|e| monitors.iter().map(|m| (overlap(e, m.area), m)).filter(|(a, _)| *a > 0).max_by_key(|(a, _)| *a).map(|(_, m)| m))
         .unwrap_or(primary);
     let work = monitor.work;
     let width = ((DEFAULT_SIZE.0 as f32 * monitor.scale).round() as i32).min(work.width);
     let height = ((DEFAULT_SIZE.1 as f32 * monitor.scale).round() as i32).min(work.height);
 
-    let centred = WindowRect {
-        x: work.x + (work.width - width) / 2,
-        y: work.y + (work.height - height) / 2,
-        width,
-        height,
-    };
+    let centred = WindowRect { x: work.x + (work.width - width) / 2, y: work.y + (work.height - height) / 2, width, height };
     let Some(e) = explorer else { return centred };
     let y = e.y.clamp(work.y, work.y + work.height - height);
     let right_room = work.x + work.width - (e.x + e.width);

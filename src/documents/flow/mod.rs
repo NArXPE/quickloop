@@ -22,8 +22,8 @@ pub use document::{FlowDocument, NoPictures, PictureSource};
 pub use style::{family_for, hex_color, placeholder, RunStyle, DEFAULT_COLOR, DEFAULT_PT};
 
 use super::pictures::{Picture, Pictures};
-use super::Host;
 use super::rich::{self, Atom};
+use super::Host;
 use super::{theme::Palette, Align, Color, Frame, Item, Measure, Rect, Size, Steps, Viewport};
 
 /// Table cell padding at 96 dpi.
@@ -58,9 +58,17 @@ pub enum Inline {
     Text(String, RunStyle),
     Break,
     /// A picture, drawn `w` x `h` (96-dpi px). `key` is `None` if the link is broken.
-    Picture { key: Option<String>, w: i32, h: i32 },
+    Picture {
+        key: Option<String>,
+        w: i32,
+        h: i32,
+    },
     /// Something not rendered: a labelled box.
-    Placeholder { label: &'static str, w: i32, h: i32 },
+    Placeholder {
+        label: &'static str,
+        w: i32,
+        h: i32,
+    },
 }
 
 pub struct Table {
@@ -105,9 +113,7 @@ enum Placed {
 impl Placed {
     fn rect(&self) -> Rect {
         match self {
-            Placed::Item(
-                Item::Fill { rect, .. } | Item::Text { rect, .. } | Item::Bitmap { rect, .. } | Item::Shape { rect, .. },
-            ) => *rect,
+            Placed::Item(Item::Fill { rect, .. } | Item::Text { rect, .. } | Item::Bitmap { rect, .. } | Item::Shape { rect, .. }) => *rect,
             Placed::Picture { rect, .. } | Placed::Placeholder { rect, .. } => *rect,
         }
     }

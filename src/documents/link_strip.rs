@@ -7,10 +7,7 @@
 //! The strip wraps the document: the document gets the window less the strip, and every call
 //! outside the strip goes to it unchanged.
 
-use std::{
-    path::Path,
-    sync::Arc,
-};
+use std::{path::Path, sync::Arc};
 
 use super::{
     file_access::Allow,
@@ -162,19 +159,13 @@ impl LinkStrip {
                 format!("Load only if you trust {names} and whoever sent you this file."),
                 "Windows will sign in to that computer as you, handing it your Windows sign-in.".to_string(),
             ),
-            State::Waiting(_) => (
-                format!("Answer qlite's question to load the pictures on {names}"),
-                "It asks in a window of its own.".to_string(),
-            ),
+            State::Waiting(_) => (format!("Answer Quickloop's question to load the pictures on {names}"), "It asks in a window of its own.".to_string()),
             _ if self.failed.is_some() => (format!("Pictures on {names} couldn't be loaded"), self.failed.clone().unwrap_or_default()),
             _ if self.from_internet => (
                 format!("Pictures on {names} weren't loaded"),
                 "This file came from the Internet. Opening them would send your Windows sign-in to that computer.".to_string(),
             ),
-            _ => (
-                format!("Pictures on {names} weren't loaded"),
-                "Opening them sends your Windows sign-in to that computer.".to_string(),
-            ),
+            _ => (format!("Pictures on {names} weren't loaded"), "Opening them sends your Windows sign-in to that computer.".to_string()),
         }
     }
 
@@ -555,7 +546,7 @@ mod tests {
         click_label(&mut doc, &vp, "Load pictures");
         click_label(&mut doc, &vp, "Load anyway");
         let texts = doc.view(&vp, &FixedMeasure).texts().join(" | ");
-        assert!(texts.contains("Answer qlite's question"), "{texts}");
+        assert!(texts.contains("Answer Quickloop's question"), "{texts}");
         assert!(!doc.servers_answered(4, true), "another question's answer is not this strip's");
         assert_eq!(*calls.borrow(), 1);
         assert!(doc.servers_answered(5, true));

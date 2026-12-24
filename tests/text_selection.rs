@@ -3,8 +3,12 @@
 
 mod support;
 
-use qlite::{
-    documents::{self, select::{Kind, COPY_CAP}, FixedMeasure, Frame, Item, Measure, Nav, OpenContext, Viewport},
+use quickloop::{
+    documents::{
+        self,
+        select::{Kind, COPY_CAP},
+        FixedMeasure, Frame, Item, Measure, Nav, OpenContext, Viewport,
+    },
     preview::Preview,
 };
 use support::TempDir;
@@ -245,7 +249,7 @@ fn an_email_copies_its_headers_and_body() {
 #[test]
 fn coloured_json_and_xml_copy_back_exactly() {
     let dir = TempDir::new("sel");
-    let json = "{\n  \"name\": \"qlite\",\n  \"n\": [1, 2.5, true, null]\n}";
+    let json = "{\n  \"name\": \"quickloop\",\n  \"n\": [1, 2.5, true, null]\n}";
     let mut pv = preview(&dir, "a.json", json.as_bytes());
     assert!(pv.select_all());
     assert_eq!(pv.copy(&FixedMeasure).unwrap(), json.replace('\n', "\r\n"));
@@ -290,7 +294,7 @@ fn dragging_cells_past_the_bottom_scrolls_and_keeps_selecting() {
     let mut pv = csv(&dir, 500);
     frame(&mut pv);
     pv.press(50, 25, false, &FixedMeasure); // A1
-    // What the window does on each timer tick while the mouse is below it.
+                                            // What the window does on each timer tick while the mouse is below it.
     for _ in 0..10 {
         pv.scroll_by(40);
         pv.drag(50, H + 30, &FixedMeasure);
@@ -334,7 +338,7 @@ fn pictures_and_file_cards_select_nothing() {
     let dir = TempDir::new("sel");
     // A 1x1 PNG.
     let png: &[u8] = b"\x89\x50\x4e\x47\x0d\x0a\x1a\x0a\x00\x00\x00\x0d\x49\x48\x44\x52\x00\x00\x00\x01\x00\x00\x00\x01\x08\x02\x00\x00\x00\x90\x77\x53\xde\x00\x00\x00\x0c\x49\x44\x41\x54\x78\x9c\x63\xf8\xcf\xc0\x00\x00\x03\x01\x01\x00\xc9\xfe\x92\xef\x00\x00\x00\x00\x49\x45\x4e\x44\xae\x42\x60\x82";
-    for (name, bytes) in [("pic.png", &png[..]), ("blob.unknownext", b"\x00\x01\x02".as_slice())] {
+    for (name, bytes) in [("pic.png", png), ("blob.unknownext", b"\x00\x01\x02".as_slice())] {
         let mut pv = preview(&dir, name, bytes);
         assert_eq!(pv.selects(), Kind::Nothing, "{name}");
         assert!(!pv.press(20, 20, false, &FixedMeasure), "{name}");

@@ -1,48 +1,51 @@
-//! The settings window (`qlite.exe --settings`, the tray's "Settings"): plain Win32 controls
+//! The settings window (`quickloop.exe --settings`, the tray's "Settings"): plain Win32 controls
 //! over the settings file, which stays the one source of truth.
 //!
 //! It runs as a short-lived process of its own, so the resident Helper's memory is the same
 //! whether or not anyone ever opens it. It reads the file, shows it in five tabs, and on OK
-//! or Apply writes only the values the user changed, in place (`qlite::settings::save_edits`),
+//! or Apply writes only the values the user changed, in place (`quickloop::settings::save_edits`),
 //! keeping every comment and line the user wrote. Then it asks the Helper to read the file
-//! again (`qlite::handover::RELOAD_SETTINGS`), so nothing needs a restart.
+//! again (`quickloop::handover::RELOAD_SETTINGS`), so nothing needs a restart.
 //!
-//! `qlite.exe --admin-settings` ([`run_admin`]) is the same window over the administrator's
-//! file, `%ProgramData%\qlite\settings.toml`, opened elevated from the administrator's window.
+//! `quickloop.exe --admin-settings` ([`run_admin`]) is the same window over the administrator's
+//! file, `%ProgramData%\quickloop\settings.toml`, opened elevated from the administrator's window.
 //! There a key the file doesn't set is each user's choice: its checkbox shows the third
 //! (filled) state, its list "Users choose", its number box nothing. Each tab has a "Lock this
 //! tab" box for `[admin] lock`. Saving writes only what changed (`AdminFile::edits_from`), and
-//! every user's running qlite reads the file again by itself (`admin_watch.rs`).
+//! every user's running quickloop reads the file again by itself (`admin_watch.rs`).
 //!
 //! The themed look comes from Common Controls 6, which this window alone turns on through
-//! an activation context (the manifest is resource 2, see assets/qlite.rc) and loads
+//! an activation context (the manifest is resource 2, see assets/quickloop.rc) and loads
 //! comctl32 at run time: the Helper and the Viewers never load it.
 
 use std::{cell::RefCell, path::PathBuf};
 
-use qlite::documents::{theme::Choice, ViewMode};
-use qlite::file_managers::{self, spec, FileManager};
-use qlite::handover::RELOAD_SETTINGS;
-use qlite::helper::{startup_command, Modifiers, ISSUES_URL};
-use qlite::hotkey::Hotkey;
-use qlite::settings::{AdminFile, Settings, PAGE_WHEELS, SWITCHES};
-use qlite::update::{self as upd, Channel, Version};
+use quickloop::documents::{theme::Choice, ViewMode};
+use quickloop::file_managers::{self, spec, FileManager};
+use quickloop::handover::RELOAD_SETTINGS;
+use quickloop::helper::{issues_url, startup_command, Modifiers};
+use quickloop::hotkey::Hotkey;
+use quickloop::settings::{AdminFile, Settings, PAGE_WHEELS, SWITCHES};
+use quickloop::update::{self as upd, Channel, Version};
 use windows::{
     core::{w, PCWSTR},
     Win32::{
         Foundation::{BOOL, COLORREF, HINSTANCE, HWND, LPARAM, LRESULT, POINT, RECT, WPARAM},
         Graphics::Gdi::{
-            CreateFontIndirectW, DeleteObject, GetMonitorInfoW, GetSysColorBrush, MonitorFromPoint, SetBkMode, SetTextColor,
-            InvalidateRect, MapWindowPoints, RedrawWindow, RDW_ALLCHILDREN, RDW_ERASE, RDW_INVALIDATE, COLOR_WINDOW, HDC, HFONT, MONITORINFO, MONITOR_DEFAULTTONEAREST, TRANSPARENT,
+            CreateFontIndirectW, DeleteObject, GetMonitorInfoW, GetSysColorBrush, InvalidateRect, MapWindowPoints, MonitorFromPoint, RedrawWindow, SetBkMode,
+            SetTextColor, COLOR_WINDOW, HDC, HFONT, MONITORINFO, MONITOR_DEFAULTTONEAREST, RDW_ALLCHILDREN, RDW_ERASE, RDW_INVALIDATE, TRANSPARENT,
         },
         System::{
             ApplicationInstallationAndServicing::{ActivateActCtx, CreateActCtxW, ACTCTXW},
             LibraryLoader::{GetModuleHandleW, GetProcAddress, LoadLibraryW},
         },
         UI::{
-            Controls::{INITCOMMONCONTROLSEX, ICC_STANDARD_CLASSES, ICC_TAB_CLASSES, NMHDR, TCIF_TEXT, TCITEMW, TCM_ADJUSTRECT, TCM_GETCURSEL, TCM_INSERTITEMW, TCM_SETCURSEL, TCN_SELCHANGE},
+            Controls::{
+                ICC_STANDARD_CLASSES, ICC_TAB_CLASSES, INITCOMMONCONTROLSEX, NMHDR, TCIF_TEXT, TCITEMW, TCM_ADJUSTRECT, TCM_GETCURSEL, TCM_INSERTITEMW,
+                TCM_SETCURSEL, TCN_SELCHANGE,
+            },
             HiDpi::{AdjustWindowRectExForDpi, GetDpiForWindow, SystemParametersInfoForDpi},
-            Input::KeyboardAndMouse::{EnableWindow, IsWindowEnabled, GetKeyState, SetFocus, VK_CONTROL, VK_LWIN, VK_MENU, VK_RWIN, VK_SHIFT, VK_TAB},
+            Input::KeyboardAndMouse::{EnableWindow, GetKeyState, IsWindowEnabled, SetFocus, VK_CONTROL, VK_LWIN, VK_MENU, VK_RWIN, VK_SHIFT, VK_TAB},
             WindowsAndMessaging::*,
         },
     },
@@ -53,14 +56,14 @@ use super::{instance, theme, tray, update};
 /// `ACTCTX_FLAG_RESOURCE_NAME_VALID | ACTCTX_FLAG_HMODULE_VALID` (winbase.h).
 const ACTCTX_FROM_RESOURCE: u32 = 0x008 | 0x080;
 
-const CLASS: PCWSTR = w!("qlite_settings");
+const CLASS: PCWSTR = w!("quickloop_settings");
 /// The administrator's window has a class of its own, so neither brings the other forward.
-const ADMIN_CLASS: PCWSTR = w!("qlite_admin_settings");
-const PAGE_CLASS: PCWSTR = w!("qlite_settings_page");
+const ADMIN_CLASS: PCWSTR = w!("quickloop_admin_settings");
+const PAGE_CLASS: PCWSTR = w!("quickloop_settings_page");
 
 /// The window's client size, in 96-DPI pixels.
 const CLIENT_W: i32 = 500;
-const CLIENT_H: i32 = 584;
+const CLIENT_H: i32 = 700;
 
 // Control ids.
 const ID_TAB: i32 = 100;
@@ -73,6 +76,18 @@ const ID_VIEW: i32 = 130; // .. +4
 /// "Wheel turns pages", one per [`PAGE_WHEELS`] key.
 const ID_WHEEL: i32 = 135; // .. +3
 const ID_STARTUP: i32 = 140;
+const ID_AUTOCLOSE: i32 = 141;
+const ID_CLOSEFOCUS: i32 = 142;
+const ID_FOCUSOPEN: i32 = 143;
+const ID_TOPMOST: i32 = 144;
+const ID_AUTORELOAD: i32 = 145;
+const ID_WORDWRAP: i32 = 146;
+const ID_LINENUMBERS: i32 = 147;
+const ID_BACKDROP: i32 = 148;
+const ID_FILTERMODE: i32 = 149;
+const ID_ALLOW: i32 = 150;
+const ID_BLOCK: i32 = 151;
+const ID_LANGUAGE: i32 = 152;
 // The type checkboxes have a range of their own, roomy enough for types still to come.
 const ID_TYPE: i32 = 300; // .. ID_TYPE_END
 const ID_TYPE_END: i32 = 360;
@@ -177,7 +192,7 @@ struct State {
     /// Preview saved, a theme picked from the tray) is never written back over.
     saved: Settings,
     startup_saved: bool,
-    /// The administrator starts qlite for everyone (HKLM `Run`) and this user has no entry of
+    /// The administrator starts quickloop for everyone (HKLM `Run`) and this user has no entry of
     /// their own: the box shows ticked and greyed, and Apply never writes a user entry.
     everyone_starts: bool,
     /// The key in the key box.
@@ -185,7 +200,7 @@ struct State {
     /// Debug mode as the user set it; shown ticked regardless while a file manager is on.
     debug: bool,
     /// The window placement to keep (None once "Forget" is pressed).
-    window: Option<qlite::settings::WindowRect>,
+    window: Option<quickloop::settings::WindowRect>,
     main: HWND,
     tab: HWND,
     pages: [HWND; 5],
@@ -230,9 +245,9 @@ struct About {
     busy: Busy,
     /// A Microsoft Store copy: the Store updates it.
     packaged: bool,
-    /// Update now found qlite's folder or name not one it can replace.
+    /// Update now found quickloop's folder or name not one it can replace.
     cant_update: bool,
-    /// The version this window's qlite was just updated from, until the open-time check
+    /// The version this window's quickloop was just updated from, until the open-time check
     /// has reported.
     updated_from: Option<Version>,
     /// The administrator turned update checks off: nothing here goes online.
@@ -291,7 +306,7 @@ pub fn run(updated_from: Option<&str>) {
         common_controls(hinst);
         register(hinst, CLASS);
 
-        let path = qlite::settings::default_path();
+        let path = quickloop::settings::default_path();
         let loaded = super::load_settings();
         let (saved, locked) = (loaded.settings, loaded.locked);
         let managed = locked.contains(&("updates", "check")) && !saved.update_check;
@@ -300,7 +315,7 @@ pub fn run(updated_from: Option<&str>) {
         let check_on_open = saved.update_check;
         let for_everyone = everyone_offer();
 
-        let Some((main, dpi)) = open_main(hinst, CLASS, w!("qlite settings"), saved.theme) else { return };
+        let Some((main, dpi)) = open_main(hinst, CLASS, w!("Quickloop settings"), saved.theme) else { return };
 
         let state = State {
             admin: None,
@@ -353,41 +368,30 @@ pub fn run(updated_from: Option<&str>) {
 /// Creates the main window, centred on the monitor under the pointer (where the tray menu
 /// was), sized for its DPI. Returns it and that DPI.
 unsafe fn open_main(hinst: HINSTANCE, class: PCWSTR, title: PCWSTR, choice: Choice) -> Option<(HWND, u32)> {
-        // Centred on the monitor under the pointer (where the tray menu was).
-        let mut pt = POINT::default();
-        let _ = GetCursorPos(&mut pt);
-        let mut mi = MONITORINFO { cbSize: std::mem::size_of::<MONITORINFO>() as u32, ..Default::default() };
-        let _ = GetMonitorInfoW(MonitorFromPoint(pt, MONITOR_DEFAULTTONEAREST), &mut mi);
-        let style = WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX | WS_CLIPCHILDREN;
-        let Ok(main) = CreateWindowExW(
-            WS_EX_CONTROLPARENT,
-            class,
-            title,
-            style,
-            mi.rcWork.left,
-            mi.rcWork.top,
-            100,
-            100,
-            None,
-            None,
-            hinst,
-            None,
-        ) else {
-            return None;
-        };
-        let dpi = GetDpiForWindow(main).max(96);
-        let mut r = RECT { left: 0, top: 0, right: scale(CLIENT_W, dpi), bottom: scale(CLIENT_H, dpi) };
-        let _ = AdjustWindowRectExForDpi(&mut r, style, false, WS_EX_CONTROLPARENT, dpi);
-        let (w, h) = (r.right - r.left, r.bottom - r.top);
-        let x = (mi.rcWork.left + mi.rcWork.right - w) / 2;
-        let y = (mi.rcWork.top + mi.rcWork.bottom - h) / 2;
-        let _ = SetWindowPos(main, None, x, y, w, h, SWP_NOZORDER | SWP_NOACTIVATE);
-        theme::title_bar(main, theme::resolve(choice));
+    // Centred on the monitor under the pointer (where the tray menu was).
+    let mut pt = POINT::default();
+    let _ = GetCursorPos(&mut pt);
+    let mut mi = MONITORINFO { cbSize: std::mem::size_of::<MONITORINFO>() as u32, ..Default::default() };
+    let _ = GetMonitorInfoW(MonitorFromPoint(pt, MONITOR_DEFAULTTONEAREST), &mut mi);
+    let style = WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX | WS_CLIPCHILDREN;
+    let Ok(main) = CreateWindowExW(WS_EX_CONTROLPARENT, class, title, style, mi.rcWork.left, mi.rcWork.top, 100, 100, None, None, hinst, None) else {
+        return None;
+    };
+    let dpi = GetDpiForWindow(main).max(96);
+    let mut r = RECT { left: 0, top: 0, right: scale(CLIENT_W, dpi), bottom: scale(CLIENT_H, dpi) };
+    let _ = AdjustWindowRectExForDpi(&mut r, style, false, WS_EX_CONTROLPARENT, dpi);
+    let (w, h) = (r.right - r.left, r.bottom - r.top);
+    let x = (mi.rcWork.left + mi.rcWork.right - w) / 2;
+    let y = (mi.rcWork.top + mi.rcWork.bottom - h) / 2;
+    let _ = SetWindowPos(main, None, x, y, w, h, SWP_NOZORDER | SWP_NOACTIVATE);
+    theme::title_bar(main, theme::resolve(choice));
     Some((main, dpi))
 }
 
 /// Turns on Common Controls 6 for this process and registers the tab control. Failing that
 /// (it never should), the window still works with the plain controls.
+// MAKEINTRESOURCE is the integer 2, not a pointer.
+#[allow(clippy::manual_dangling_ptr)]
 pub(super) unsafe fn common_controls(hinst: HINSTANCE) {
     let ctx = ACTCTXW {
         cbSize: std::mem::size_of::<ACTCTXW>() as u32,
@@ -403,10 +407,7 @@ pub(super) unsafe fn common_controls(hinst: HINSTANCE) {
     let Ok(comctl) = LoadLibraryW(w!("comctl32.dll")) else { return };
     let Some(init) = GetProcAddress(comctl, windows::core::s!("InitCommonControlsEx")) else { return };
     let init: unsafe extern "system" fn(*const INITCOMMONCONTROLSEX) -> BOOL = std::mem::transmute(init);
-    let icc = INITCOMMONCONTROLSEX {
-        dwSize: std::mem::size_of::<INITCOMMONCONTROLSEX>() as u32,
-        dwICC: ICC_TAB_CLASSES | ICC_STANDARD_CLASSES,
-    };
+    let icc = INITCOMMONCONTROLSEX { dwSize: std::mem::size_of::<INITCOMMONCONTROLSEX>() as u32, dwICC: ICC_TAB_CLASSES | ICC_STANDARD_CLASSES };
     let _ = init(&icc);
 }
 
@@ -416,8 +417,8 @@ unsafe fn register(hinst: HINSTANCE, class: PCWSTR) {
         cbSize: std::mem::size_of::<WNDCLASSEXW>() as u32,
         lpfnWndProc: Some(main_proc),
         hInstance: hinst,
-        hIcon: super::icon::load(super::icon::big_px(dpi)).unwrap_or_default(),
-        hIconSm: super::icon::load(super::icon::small_px(dpi)).unwrap_or_default(),
+        hIcon: super::icon::load(super::icon::big_px(dpi), super::theme::system_dark()).unwrap_or_default(),
+        hIconSm: super::icon::load(super::icon::small_px(dpi), super::theme::system_dark()).unwrap_or_default(),
         hCursor: LoadCursorW(None, IDC_ARROW).unwrap_or_default(),
         hbrBackground: GetSysColorBrush(COLOR_WINDOW),
         lpszClassName: class,
@@ -441,6 +442,7 @@ fn scale(v: i32, dpi: u32) -> i32 {
 }
 
 /// Creates a control and records where it goes; [`layout`] puts it there.
+#[allow(clippy::too_many_arguments)]
 unsafe fn add(parent: HWND, class: PCWSTR, text: &str, style: u32, ex: WINDOW_EX_STYLE, id: i32, rect: (i32, i32, i32, i32), ink: Ink) -> HWND {
     let text = wide(text);
     let hinst: HINSTANCE = GetModuleHandleW(None).map(Into::into).unwrap_or_default();
@@ -494,10 +496,17 @@ unsafe fn button(p: HWND, id: i32, text: &str, rect: (i32, i32, i32, i32)) -> HW
 /// Every control, on its page. Sizes are 96-DPI pixels; pages are about 470 x 470.
 unsafe fn build(hinst: HINSTANCE) {
     let main = with(|s| s.main).unwrap_or_default();
-    let tab = add(main, w!("SysTabControl32"), "", WS_TABSTOP.0 | WS_CLIPSIBLINGS.0, WINDOW_EX_STYLE(0), ID_TAB, (10, 10, CLIENT_W - 20, CLIENT_H - 64), Ink::Normal);
+    let tab =
+        add(main, w!("SysTabControl32"), "", WS_TABSTOP.0 | WS_CLIPSIBLINGS.0, WINDOW_EX_STYLE(0), ID_TAB, (10, 10, CLIENT_W - 20, CLIENT_H - 64), Ink::Normal);
     let admin = is_admin();
-    for (i, name) in (if admin { ADMIN_TABS } else { TABS }).iter().enumerate() {
-        let mut text = wide(name);
+    let tab_keys: [&str; 5] = if admin {
+        ["settings.tab_general", "settings.tab_types", "settings.tab_apps", "settings.tab_advanced", "settings.tab_updates"]
+    } else {
+        ["settings.tab_general", "settings.tab_types", "settings.tab_apps", "settings.tab_advanced", "settings.tab_about"]
+    };
+    let _ = (TABS, ADMIN_TABS);
+    for (i, key) in tab_keys.iter().enumerate() {
+        let mut text = wide(quickloop::i18n::t(key));
         let item = TCITEMW { mask: TCIF_TEXT, pszText: windows::core::PWSTR(text.as_mut_ptr()), ..Default::default() };
         SendMessageW(tab, TCM_INSERTITEMW, WPARAM(i), LPARAM(&item as *const _ as isize));
     }
@@ -505,8 +514,7 @@ unsafe fn build(hinst: HINSTANCE) {
     for page in pages.iter_mut() {
         // No WS_CLIPCHILDREN: a group box is see-through, and a page that skipped painting
         // under it would leave the last tab's controls showing inside it.
-        *page = CreateWindowExW(WS_EX_CONTROLPARENT, PAGE_CLASS, PCWSTR::null(), WS_CHILD, 0, 0, 0, 0, main, None, hinst, None)
-            .unwrap_or_default();
+        *page = CreateWindowExW(WS_EX_CONTROLPARENT, PAGE_CLASS, PCWSTR::null(), WS_CHILD, 0, 0, 0, 0, main, None, hinst, None).unwrap_or_default();
     }
     with(|s| {
         s.tab = tab;
@@ -532,13 +540,31 @@ unsafe fn build(hinst: HINSTANCE) {
     let step = if admin { 108 } else { 140 };
     for (i, name) in themes.iter().enumerate() {
         let first = if i == 0 { WS_GROUP.0 } else { 0 };
-        add(general, BTN, name, BS_AUTORADIOBUTTON as u32 | WS_TABSTOP.0 | first, WINDOW_EX_STYLE(0), ID_THEME + i as i32, (22 + i as i32 * step, 130, step - 6, 22), Ink::Normal);
+        add(
+            general,
+            BTN,
+            name,
+            BS_AUTORADIOBUTTON as u32 | WS_TABSTOP.0 | first,
+            WINDOW_EX_STYLE(0),
+            ID_THEME + i as i32,
+            (22 + i as i32 * step, 130, step - 6, 22),
+            Ink::Normal,
+        );
     }
     group(general, "How previews open", (8, 170, 452, 200));
     for (i, (key, name)) in VIEW_LABELS.iter().enumerate() {
         let y = 196 + i as i32 * 32;
         label(general, name, (22, y + 3, 124, 20));
-        let combo = add(general, COMBO, "", CBS_DROPDOWNLIST as u32 | WS_TABSTOP.0 | WS_VSCROLL.0 | if i == 0 { WS_GROUP.0 } else { 0 }, WINDOW_EX_STYLE(0), ID_VIEW + i as i32, (150, y, 172, 200), Ink::Normal);
+        let combo = add(
+            general,
+            COMBO,
+            "",
+            CBS_DROPDOWNLIST as u32 | WS_TABSTOP.0 | WS_VSCROLL.0 | if i == 0 { WS_GROUP.0 } else { 0 },
+            WINDOW_EX_STYLE(0),
+            ID_VIEW + i as i32,
+            (150, y, 172, 200),
+            Ink::Normal,
+        );
         for text in ["Fill (window width)", "Fit (whole page in view)", USERS_CHOOSE].iter().take(if admin { 3 } else { 2 }) {
             let t = wide(text);
             SendMessageW(combo, CB_ADDSTRING, WPARAM(0), LPARAM(t.as_ptr() as isize));
@@ -550,13 +576,36 @@ unsafe fn build(hinst: HINSTANCE) {
     }
     note(general, -1, "F, or the Fill / Fit button in a Preview, also changes Fill / Fit.", (22, 322, 420, 20));
     check(general, ID_THUMBS, "Page thumbnails beside PDFs and slides (T hides or shows them)", (22, 342, 430, 22));
+    group(general, "Window and behaviour", (8, 376, 452, 178));
+    check(general, ID_TOPMOST, "Always on top", (22, 398, 210, 22));
+    check(general, ID_AUTOCLOSE, "Close after holding the preview key (750 ms or more)", (236, 398, 216, 22));
+    check(general, ID_CLOSEFOCUS, "Close when it loses focus", (22, 422, 210, 22));
+    check(general, ID_FOCUSOPEN, "Focus the preview when it opens", (236, 422, 216, 22));
+    check(general, ID_AUTORELOAD, "Reload when the file changes on disk", (22, 446, 214, 22));
+    check(general, ID_WORDWRAP, "Wrap long lines in text (Alt+Z)", (236, 446, 216, 22));
+    check(general, ID_LINENUMBERS, "Line numbers in text (Alt+L)", (22, 470, 210, 22));
+    label(general, "Backdrop:", (236, 472, 72, 20));
+    let backdrop =
+        add(general, COMBO, "", CBS_DROPDOWNLIST as u32 | WS_TABSTOP.0 | WS_VSCROLL.0, WINDOW_EX_STYLE(0), ID_BACKDROP, (312, 468, 132, 200), Ink::Normal);
+    for text in ["Opaque", "Mica", "Acrylic", USERS_CHOOSE].iter().take(if admin { 4 } else { 3 }) {
+        let t = wide(text);
+        SendMessageW(backdrop, CB_ADDSTRING, WPARAM(0), LPARAM(t.as_ptr() as isize));
+    }
+    label(general, "Language:", (236, 498, 72, 20));
+    let language =
+        add(general, COMBO, "", CBS_DROPDOWNLIST as u32 | WS_TABSTOP.0 | WS_VSCROLL.0, WINDOW_EX_STYLE(0), ID_LANGUAGE, (312, 494, 132, 200), Ink::Normal);
+    for text in ["Follow Windows", "English", "Español", USERS_CHOOSE].iter().take(if admin { 4 } else { 3 }) {
+        let t = wide(text);
+        SendMessageW(language, CB_ADDSTRING, WPARAM(0), LPARAM(t.as_ptr() as isize));
+    }
+    note(general, -1, "Mica and Acrylic need Windows 11 22H2 or later; older systems stay opaque.", (22, 524, 430, 20));
     if admin {
         // Starting for everyone is the administrator's window's own box.
     } else if super::package::packaged() {
         // A Store install starts through its startup task, switched in Windows' Settings.
-        button(general, ID_STARTUP, "Start with Windows...", (10, 382, 180, 28));
+        button(general, ID_STARTUP, "Start with Windows...", (10, 562, 180, 28));
     } else {
-        check(general, ID_STARTUP, "Start qlite with Windows", (10, 384, 300, 22));
+        check(general, ID_STARTUP, "Start Quickloop with Windows", (10, 564, 300, 22));
     }
 
     // File types. Rows of 22 px keep the buttons and the autoplay box on the page with 16 rows.
@@ -579,7 +628,7 @@ unsafe fn build(hinst: HINSTANCE) {
     let warning = format!(
         "Experimental: not yet tested with these apps. Turning one on also turns on debug logging. \
          If something goes wrong, please open an issue at {}.",
-        ISSUES_URL.trim_start_matches("https://")
+        issues_url().trim_start_matches("https://")
     );
     label(apps, &warning, (10, 8, 450, 48));
     let count = opt_in_apps().count() as i32;
@@ -594,7 +643,7 @@ unsafe fn build(hinst: HINSTANCE) {
     let keepers: Vec<&str> = opt_in_apps().filter(|m| spec(*m).keeps_space).map(|m| spec(m).name).collect();
     let space_y = 64 + group_h + 12;
     check(apps, ID_SPACE, &format!("Let Space reach {} too", keepers.join(" or ")), (10, space_y, 440, 22));
-    note(apps, -1, "Off keeps their own side panel or preview from opening next to qlite's.", (28, space_y + 24, 420, 30));
+    note(apps, -1, "Off keeps their own side panel or preview from opening next to Quickloop's.", (28, space_y + 24, 420, 30));
 
     // Advanced.
     group(advanced, "Spreadsheets and CSV", (8, 6, 452, 64));
@@ -623,23 +672,51 @@ unsafe fn build(hinst: HINSTANCE) {
     group(advanced, "Programs and installers", (8, 368, 452, 112));
     check(advanced, ID_HASH, "Work out each program's SHA-256 (uses some CPU)", (22, 392, 430, 22));
     check(advanced, ID_VIRUSTOTAL, "Add a link to look the hash up on VirusTotal", (40, 416, 410, 22));
-    note(advanced, -1, "The link opens VirusTotal's page in your browser. qlite sends nothing itself.", (58, 440, 392, 34));
+    note(advanced, -1, "The link opens VirusTotal's page in your browser. Quickloop sends nothing itself.", (58, 440, 392, 34));
+    if !admin {
+        group(advanced, "Extension filter", (8, 486, 452, 98));
+        label(advanced, "Mode", (22, 512, 50, 20));
+        let filter = add(
+            advanced,
+            COMBO,
+            "",
+            CBS_DROPDOWNLIST as u32 | WS_TABSTOP.0 | WS_VSCROLL.0,
+            WINDOW_EX_STYLE(0),
+            ID_FILTERMODE,
+            (78, 508, 240, 200),
+            Ink::Normal,
+        );
+        for text in ["Off (use the file types above)", "Only the extensions listed (allow)", "All except the extensions listed (block)"] {
+            let t = wide(text);
+            SendMessageW(filter, CB_ADDSTRING, WPARAM(0), LPARAM(t.as_ptr() as isize));
+        }
+        label(advanced, "Allow:", (22, 538, 52, 20));
+        add(advanced, EDIT, "", ES_AUTOHSCROLL as u32 | WS_TABSTOP.0, WS_EX_CLIENTEDGE, ID_ALLOW, (78, 534, 368, 22), Ink::Normal);
+        label(advanced, "Block:", (22, 564, 52, 20));
+        add(advanced, EDIT, "", ES_AUTOHSCROLL as u32 | WS_TABSTOP.0, WS_EX_CLIENTEDGE, ID_BLOCK, (78, 560, 368, 22), Ink::Normal);
+    }
 
     if admin {
         // Updates: only the two settings. Updating is the administrator's window's job.
         group(about, "Updates", (8, 6, 452, 100));
         check(about, ID_UPDCHECK, "Check for updates when Settings opens", (22, 30, 420, 22));
         label(about, "Get:", (22, 65, 40, 20));
-        let channel = add(about, COMBO, "", CBS_DROPDOWNLIST as u32 | WS_TABSTOP.0 | WS_VSCROLL.0, WINDOW_EX_STYLE(0), ID_CHANNEL, (66, 61, 280, 200), Ink::Normal);
+        let channel =
+            add(about, COMBO, "", CBS_DROPDOWNLIST as u32 | WS_TABSTOP.0 | WS_VSCROLL.0, WINDOW_EX_STYLE(0), ID_CHANNEL, (66, 61, 280, 200), Ink::Normal);
         for name in CHANNEL_LABELS.iter().map(|(_, n)| *n).chain(Some(USERS_CHOOSE)) {
             let t = wide(name);
             SendMessageW(channel, CB_ADDSTRING, WPARAM(0), LPARAM(t.as_ptr() as isize));
         }
-        note(about, -1, "With update checks off for everyone, qlite makes no network requests at all; you update it from the administrator's window.", (22, 116, 430, 40));
         note(
             about,
             -1,
-            "Lock this tab, at the bottom of each tab, takes the whole tab out of users' hands: what you set applies, what you leave to users takes qlite's default, and their own values are ignored.",
+            "With update checks off for everyone, Quickloop makes no network requests at all; you update it from the administrator's window.",
+            (22, 116, 430, 40),
+        );
+        note(
+            about,
+            -1,
+            "Lock this tab, at the bottom of each tab, takes the whole tab out of users' hands: what you set applies, what you leave to users takes Quickloop's default, and their own values are ignored.",
             (22, 166, 430, 58),
         );
     } else {
@@ -652,7 +729,8 @@ unsafe fn build(hinst: HINSTANCE) {
         note(about, ID_UPDNOTE, "Open previews will close.", (22, 152, 424, 20));
         check(about, ID_UPDCHECK, "Check for updates when Settings opens", (22, 180, 420, 22));
         add(about, STATIC, "Get:", 0, WINDOW_EX_STYLE(0), ID_CHANNELLABEL, (22, 211, 40, 20), Ink::Normal);
-        let channel = add(about, COMBO, "", CBS_DROPDOWNLIST as u32 | WS_TABSTOP.0 | WS_VSCROLL.0, WINDOW_EX_STYLE(0), ID_CHANNEL, (66, 207, 280, 200), Ink::Normal);
+        let channel =
+            add(about, COMBO, "", CBS_DROPDOWNLIST as u32 | WS_TABSTOP.0 | WS_VSCROLL.0, WINDOW_EX_STYLE(0), ID_CHANNEL, (66, 207, 280, 200), Ink::Normal);
         for (_, name) in CHANNEL_LABELS {
             let t = wide(name);
             SendMessageW(channel, CB_ADDSTRING, WPARAM(0), LPARAM(t.as_ptr() as isize));
@@ -677,12 +755,12 @@ unsafe fn build(hinst: HINSTANCE) {
         note(
             about,
             ID_NETNOTE,
-            "The only time qlite uses the network is the check above: a plain request to github.com when Settings opens, or when you press Check now. Untick it to switch that off.",
+            "The only time Quickloop uses the network is the check above: a plain request to github.com when Settings opens, or when you press Check now. Untick it to switch that off.",
             (22, 316, 424, 58),
         );
 
         for page in 0..4 {
-            note([general, types, apps, advanced][page], ID_ADMINNOTE + page as i32, "", (10, 434, 440, 20));
+            note([general, types, apps, advanced][page], ID_ADMINNOTE + page as i32, "", (10, 588, 440, 20));
         }
     }
 
@@ -692,11 +770,20 @@ unsafe fn build(hinst: HINSTANCE) {
         // One box for the tab showing: [`show_page`] sets it from that tab's state.
         add(main, BTN, "Lock this tab for users", BS_AUTOCHECKBOX as u32 | WS_TABSTOP.0, WINDOW_EX_STYLE(0), ID_LOCK, (14, y + 4, 196, 22), Ink::Normal);
     } else {
-        button(main, ID_OPENFILE, "Open settings file", (10, y, 140, 30));
+        button(main, ID_OPENFILE, quickloop::i18n::t("settings.open_file"), (10, y, 140, 30));
     }
-    add(main, BTN, "OK", BS_DEFPUSHBUTTON as u32 | WS_TABSTOP.0, WINDOW_EX_STYLE(0), ID_OK, (CLIENT_W - 286, y, 88, 30), Ink::Normal);
-    button(main, ID_CANCEL, "Cancel", (CLIENT_W - 190, y, 88, 30));
-    button(main, ID_APPLY, "Apply", (CLIENT_W - 94, y, 84, 30));
+    add(
+        main,
+        BTN,
+        quickloop::i18n::t("settings.ok"),
+        BS_DEFPUSHBUTTON as u32 | WS_TABSTOP.0,
+        WINDOW_EX_STYLE(0),
+        ID_OK,
+        (CLIENT_W - 286, y, 88, 30),
+        Ink::Normal,
+    );
+    button(main, ID_CANCEL, quickloop::i18n::t("settings.cancel"), (CLIENT_W - 190, y, 88, 30));
+    button(main, ID_APPLY, quickloop::i18n::t("settings.apply"), (CLIENT_W - 94, y, 84, 30));
     let _ = keybox;
 }
 
@@ -757,7 +844,7 @@ fn set_text(hwnd: HWND, text: &str) {
 }
 
 fn text_of(hwnd: HWND) -> String {
-    let mut buf = [0u16; 64];
+    let mut buf = [0u16; 512];
     let n = unsafe { GetWindowTextW(hwnd, &mut buf) };
     String::from_utf16_lossy(&buf[..n.max(0) as usize])
 }
@@ -774,7 +861,7 @@ fn enable(id: i32, on: bool) {
     }
 }
 
-/// Whether there are changes not yet applied (Apply is enabled). Update now restarts qlite and
+/// Whether there are changes not yet applied (Apply is enabled). Update now restarts quickloop and
 /// closes this window, so it waits until they are applied or cancelled.
 fn unapplied() -> bool {
     unsafe { IsWindowEnabled(item(ID_APPLY)).as_bool() }
@@ -796,6 +883,15 @@ fn setting_controls() -> Vec<(i32, usize, &'static str, &'static str)> {
     all.push((ID_AUTOPLAY, 1, "media", "autoplay"));
     all.extend(opt_in_apps().enumerate().filter_map(|(i, m)| spec(m).setting.map(|k| (ID_APP + i as i32, 2, "apps", k))));
     all.extend([
+        (ID_TOPMOST, 0, "general", "topmost"),
+        (ID_AUTOCLOSE, 0, "general", "auto_close_holding"),
+        (ID_CLOSEFOCUS, 0, "general", "close_on_lost_focus"),
+        (ID_FOCUSOPEN, 0, "general", "focus_window_on_open"),
+        (ID_AUTORELOAD, 0, "general", "auto_reload"),
+        (ID_WORDWRAP, 0, "view", "word_wrap"),
+        (ID_LINENUMBERS, 0, "view", "line_numbers"),
+        (ID_BACKDROP, 0, "view", "backdrop"),
+        (ID_LANGUAGE, 0, "general", "language"),
         (ID_SPACE, 2, "apps", "space_to_app"),
         (ID_ROWS, 3, "sheet", "max_rows"),
         (ID_COLS, 3, "sheet", "max_cols"),
@@ -808,6 +904,9 @@ fn setting_controls() -> Vec<(i32, usize, &'static str, &'static str)> {
         (ID_UPDCHECK, 4, "updates", "check"),
         (ID_CHANNEL, 4, "updates", "channel"),
     ]);
+    if !is_admin() {
+        all.extend([(ID_FILTERMODE, 3, "filter", "mode"), (ID_ALLOW, 3, "filter", "allow"), (ID_BLOCK, 3, "filter", "block")]);
+    }
     all
 }
 
@@ -861,7 +960,7 @@ fn fill() {
     }
     set_check(ID_STARTUP, startup || everyone);
     if everyone && !super::package::packaged() {
-        set_text(item(ID_STARTUP), "Start qlite with Windows (on for everyone)");
+        set_text(item(ID_STARTUP), "Start Quickloop with Windows (on for everyone)");
     }
     for (i, t) in SWITCHES.iter().enumerate() {
         set_check(ID_TYPE + i as i32, saved.types.is_on(t.name));
@@ -879,6 +978,20 @@ fn fill() {
     set_check(ID_SHIELD, saved.shield);
     set_check(ID_HASH, saved.program_hash);
     set_check(ID_VIRUSTOTAL, saved.virustotal);
+    set_check(ID_AUTOCLOSE, saved.auto_close_holding);
+    set_check(ID_CLOSEFOCUS, saved.close_on_lost_focus);
+    set_check(ID_FOCUSOPEN, saved.focus_window_on_open);
+    set_check(ID_TOPMOST, saved.topmost);
+    set_check(ID_AUTORELOAD, saved.auto_reload);
+    set_check(ID_WORDWRAP, saved.word_wrap);
+    set_check(ID_LINENUMBERS, saved.line_numbers);
+    select(ID_BACKDROP, quickloop::settings::Backdrop::ALL.iter().position(|b| *b == saved.backdrop).unwrap_or(0));
+    select(ID_LANGUAGE, quickloop::i18n::Language::ALL.iter().position(|l| *l == saved.language).unwrap_or(0));
+    if !is_admin() {
+        select(ID_FILTERMODE, saved.extension_mode as usize);
+        set_text(item(ID_ALLOW), &ext_text(&saved.extension_allowlist));
+        set_text(item(ID_BLOCK), &ext_text(&saved.extension_blocklist));
+    }
     set_check(ID_DEBUG, debug);
     set_check(ID_UPDCHECK, saved.update_check);
     let sel = CHANNEL_LABELS.iter().position(|(c, _)| *c == saved.update_channel).unwrap_or(0);
@@ -909,7 +1022,7 @@ fn refresh() {
     enable(ID_DEBUG, !any_app);
     set_text(
         item(ID_DEBUGNOTE),
-        if any_app { "On while a file manager under File managers is on." } else { "Logs timings, memory and key presses to qlite-debug.log." },
+        if any_app { "On while a file manager under File managers is on." } else { "Logs timings, memory and key presses to quickloop-debug.log." },
     );
     enable(ID_SPACE, copy_path);
     enable(ID_VIRUSTOTAL, checked(ID_HASH));
@@ -1000,6 +1113,18 @@ fn gather() -> Result<(Settings, bool), (usize, &'static str)> {
     s.shield = checked(ID_SHIELD);
     s.program_hash = checked(ID_HASH);
     s.virustotal = checked(ID_VIRUSTOTAL);
+    s.auto_close_holding = checked(ID_AUTOCLOSE);
+    s.close_on_lost_focus = checked(ID_CLOSEFOCUS);
+    s.focus_window_on_open = checked(ID_FOCUSOPEN);
+    s.topmost = checked(ID_TOPMOST);
+    s.auto_reload = checked(ID_AUTORELOAD);
+    s.word_wrap = checked(ID_WORDWRAP);
+    s.line_numbers = checked(ID_LINENUMBERS);
+    s.backdrop = quickloop::settings::Backdrop::ALL.get(selection(ID_BACKDROP)).copied().unwrap_or(s.backdrop);
+    s.language = quickloop::i18n::Language::ALL.get(selection(ID_LANGUAGE)).copied().unwrap_or(s.language);
+    s.extension_mode = quickloop::settings::ExtensionMode::ALL.get(selection(ID_FILTERMODE)).copied().unwrap_or(s.extension_mode);
+    s.extension_allowlist = parse_ext_text(&text_of(item(ID_ALLOW)));
+    s.extension_blocklist = parse_ext_text(&text_of(item(ID_BLOCK)));
     s.update_check = checked(ID_UPDCHECK);
     s.update_channel = shown_channel();
     // Ticked for everyone by the administrator is not an entry of this user's own.
@@ -1025,9 +1150,9 @@ fn apply() -> bool {
     let Some((path, startup_was, before, locked)) = with(|s| (s.path.clone(), s.startup_saved, s.saved.clone(), s.locked.clone())) else { return false };
     if let Some(path) = &path {
         // Never the administrator's values: those aren't the user's to write.
-        let edits = qlite::settings::unlocked(qlite::settings::edits(&before, &new), &locked);
-        if let Err(e) = super::settings_save::locked(|| qlite::settings::save_edits(path, &edits)) {
-            message(main, &format!("qlite couldn't save {}:\n{e}", path.display()));
+        let edits = quickloop::settings::unlocked(quickloop::settings::edits(&before, &new), &locked);
+        if let Err(e) = super::settings_save::locked(|| quickloop::settings::save_edits(path, &edits)) {
+            message(main, &format!("Quickloop couldn't save {}:\n{e}", path.display()));
             return false;
         }
     }
@@ -1042,6 +1167,7 @@ fn apply() -> bool {
     // The controls are the new starting point. The placement is whatever the file says now
     // (a Preview may have saved one meanwhile), so the Forget button follows it.
     let now = super::load_settings().settings;
+    quickloop::i18n::set_language(now.language);
     with(|s| {
         s.window = now.window;
         s.saved = Settings { window: now.window, ..new };
@@ -1052,10 +1178,27 @@ fn apply() -> bool {
     true
 }
 
+/// Extension lists as the Extension filter boxes show them: `.txt, .md`.
+fn ext_text(list: &[String]) -> String {
+    list.join(", ")
+}
+
+/// The extensions typed in an Extension filter box: separated by commas or semicolons,
+/// compared without the leading dot, lower case, no repeats.
+fn parse_ext_text(text: &str) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    for part in text.split([',', ';', ' ']).map(|p| p.trim().trim_start_matches('.').to_ascii_lowercase()) {
+        if !part.is_empty() && !out.contains(&part) {
+            out.push(part);
+        }
+    }
+    out
+}
+
 fn message(owner: HWND, text: &str) {
     let t = wide(text);
     unsafe {
-        MessageBoxW(owner, PCWSTR(t.as_ptr()), w!("qlite settings"), MB_OK | MB_ICONWARNING);
+        MessageBoxW(owner, PCWSTR(t.as_ptr()), w!("Quickloop settings"), MB_OK | MB_ICONWARNING);
     }
 }
 
@@ -1182,7 +1325,7 @@ extern "system" fn main_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARA
                 theme::title_bar(hwnd, theme::resolve(choice));
                 LRESULT(0)
             }
-            // Not while qlite's files are being replaced.
+            // Not while quickloop's files are being replaced.
             WM_CLOSE if updating() => LRESULT(0),
             WM_CLOSE => {
                 let _ = DestroyWindow(hwnd);
@@ -1205,10 +1348,10 @@ fn command(hwnd: HWND, id: i32, code: u32) {
         ID_CHECKNOW => about_check(),
         ID_UPDATENOW => about_update(),
         ID_NOTES => {
-            let url = with(|s| s.about.latest).flatten().map_or_else(|| upd::LATEST_URL.to_string(), Version::release_page);
+            let url = with(|s| s.about.latest).flatten().map_or_else(upd::latest_url, Version::release_page);
             update::open_url(&url);
         }
-        ID_LICENCES => update::open_url(upd::LICENCES_URL),
+        ID_LICENCES => update::open_url(&upd::licences_url()),
         ID_FEEDBACK => update::open_url(&upd::feedback_url()),
         // A new channel asks again at once, so the line says what that channel offers.
         ID_CHANNEL if code == CBN_SELCHANGE => {
@@ -1245,7 +1388,7 @@ fn command(hwnd: HWND, id: i32, code: u32) {
             }
         }
         ID_OPENLOG => {
-            let log = super::log_path("qlite-debug.log");
+            let log = super::log_path("quickloop-debug.log");
             if log.is_file() {
                 tray::open_in_notepad(&log);
             } else {
@@ -1340,7 +1483,9 @@ fn about_refresh() {
     if is_admin() {
         return;
     }
-    let Some((latest, busy, packaged, cant, managed)) = with(|s| (s.about.latest, s.about.busy, s.about.packaged, s.about.cant_update, s.about.managed)) else { return };
+    let Some((latest, busy, packaged, cant, managed)) = with(|s| (s.about.latest, s.about.busy, s.about.packaged, s.about.cant_update, s.about.managed)) else {
+        return;
+    };
     let everyone = with(|s| s.about.for_everyone).unwrap_or(false);
     if managed {
         for id in [ID_CHECKNOW, ID_UPDATENOW, ID_UPDNOTE, ID_UPDCHECK, ID_CHANNEL, ID_CHANNELLABEL] {
@@ -1374,7 +1519,7 @@ fn shown_channel() -> Channel {
 fn about_start(check_on_open: bool, updated_from: Option<Version>) {
     if managed() {
         about_status(MANAGED, false);
-        set_text(item(ID_NETNOTE), "Your administrator has turned update checks off, so qlite doesn't use the network.");
+        set_text(item(ID_NETNOTE), "Your administrator has turned update checks off, so Quickloop doesn't use the network.");
         about_refresh();
     } else if with(|s| s.about.packaged).unwrap_or(false) {
         about_status("Updates come from the Microsoft Store.", false);
@@ -1446,7 +1591,7 @@ fn about_update() {
     about_status("Starting the update...", false);
     about_refresh();
     // The new Helper starts with the flag this window got from the old one.
-    let debug = qlite::cli::debug_flag(&std::env::args().skip(1).collect::<Vec<_>>());
+    let debug = quickloop::cli::debug_flag(&std::env::args().skip(1).collect::<Vec<_>>());
     update::spawn_install(main, version, debug, WM_UPDATE_STATUS, WM_UPDATED);
 }
 
@@ -1461,13 +1606,15 @@ fn about_updated(outcome: update::Outcome, main: HWND) {
             }
             return;
         }
-        NoHelper => (Busy::Done, "Updated. The new version starts the next time you run qlite.exe.".to_string(), false),
-        HelperStuck => (Busy::Done, "Updated, but the old qlite didn't close. Choose Exit in its tray menu, then run qlite.exe again.".to_string(), true),
-        OtherCopy => (Busy::Done, "Updated this copy. The qlite that's running is from another folder, so it keeps its own version.".to_string(), false),
+        NoHelper => (Busy::Done, "Updated. The new version starts the next time you run quickloop.exe.".to_string(), false),
+        HelperStuck => {
+            (Busy::Done, "Updated, but the old Quickloop didn't close. Choose Exit in its tray menu, then run quickloop.exe again.".to_string(), true)
+        }
+        OtherCopy => (Busy::Done, "Updated this copy. The Quickloop that's running is from another folder, so it keeps its own version.".to_string(), false),
         Nothing(text) => (Busy::Idle, text, false),
         CantUpdateHere => {
             with(|s| s.about.cant_update = true);
-            let from = latest.map_or_else(|| upd::LATEST_URL.trim_start_matches("https://").to_string(), upd::release_text);
+            let from = latest.map_or_else(|| upd::latest_url().trim_start_matches("https://").to_string(), upd::release_text);
             (Busy::Idle, format!("Can't update here. Download it from {from}"), true)
         }
         Failed(why) => (Busy::Idle, format!("The update didn't finish: {why}"), true),
@@ -1479,12 +1626,7 @@ fn about_updated(outcome: update::Outcome, main: HWND) {
 
 fn held_mods() -> Modifiers {
     let down = |vk: u16| unsafe { GetKeyState(vk as i32) } < 0;
-    Modifiers {
-        ctrl: down(VK_CONTROL.0),
-        shift: down(VK_SHIFT.0),
-        alt: down(VK_MENU.0),
-        win: down(VK_LWIN.0) || down(VK_RWIN.0),
-    }
+    Modifiers { ctrl: down(VK_CONTROL.0), shift: down(VK_SHIFT.0), alt: down(VK_MENU.0), win: down(VK_LWIN.0) || down(VK_RWIN.0) }
 }
 
 /// The key box: takes the next key press (with its modifiers) as the preview key instead
@@ -1579,7 +1721,7 @@ extern "system" fn keybox_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPA
     }
 }
 
-/// The settings window over the administrator's file (`qlite.exe --admin-settings`), opened
+/// The settings window over the administrator's file (`quickloop.exe --admin-settings`), opened
 /// elevated from the administrator's window.
 pub fn run_admin() {
     unsafe {
@@ -1590,17 +1732,17 @@ pub fn run_admin() {
                 return;
             }
         }
-        let Some(path) = qlite::settings::admin_path() else { return };
+        let Some(path) = quickloop::settings::admin_path() else { return };
         if !super::trust::elevated() {
-            message(HWND::default(), "Settings for everyone can only be changed as administrator. Open qlite.exe with Run as administrator.");
+            message(HWND::default(), "Settings for everyone can only be changed as administrator. Open quickloop.exe with Run as administrator.");
             return;
         }
-        // The file as every user's qlite reads it; one an administrator doesn't own can't be
+        // The file as every user's quickloop reads it; one an administrator doesn't own can't be
         // built on, since users ignore it.
         let text = match super::trust::read_admin_file() {
-            qlite::settings::AdminFileState::Missing => String::new(),
-            qlite::settings::AdminFileState::Honoured(text) => text,
-            qlite::settings::AdminFileState::Ignored(why) => {
+            quickloop::settings::AdminFileState::Missing => String::new(),
+            quickloop::settings::AdminFileState::Honoured(text) => text,
+            quickloop::settings::AdminFileState::Ignored(why) => {
                 message(HWND::default(), &not_honoured(&path, &why));
                 return;
             }
@@ -1611,7 +1753,7 @@ pub fn run_admin() {
         common_controls(hinst);
         register(hinst, ADMIN_CLASS);
         let saved = before.settings.clone();
-        let Some((main, dpi)) = open_main(hinst, ADMIN_CLASS, w!("qlite settings for everyone"), saved.theme) else { return };
+        let Some((main, dpi)) = open_main(hinst, ADMIN_CLASS, w!("Quickloop settings for everyone"), saved.theme) else { return };
         let state = State {
             path: Some(path),
             key: saved.preview_key,
@@ -1654,8 +1796,8 @@ pub fn run_admin() {
     }
 }
 
-fn not_honoured(path: &std::path::Path, why: &qlite::settings::Ignored) -> String {
-    format!("qlite ignores {} because {}, so settings saved there would reach no one.\n\n{}", path.display(), why.reason(), why.fix())
+fn not_honoured(path: &std::path::Path, why: &quickloop::settings::Ignored) -> String {
+    format!("Quickloop ignores {} because {}, so settings saved there would reach no one.\n\n{}", path.display(), why.reason(), why.fix())
 }
 
 /// The tab each setting's section is on, by the controls that show it.
@@ -1729,9 +1871,19 @@ fn admin_fill() {
     set_tri(ID_SHIELD, on("security", "shield", v.shield));
     set_tri(ID_HASH, on("program", "hash", v.program_hash));
     set_tri(ID_VIRUSTOTAL, on("program", "virustotal", v.virustotal));
+    set_tri(ID_AUTOCLOSE, on("general", "auto_close_holding", v.auto_close_holding));
+    set_tri(ID_CLOSEFOCUS, on("general", "close_on_lost_focus", v.close_on_lost_focus));
+    set_tri(ID_FOCUSOPEN, on("general", "focus_window_on_open", v.focus_window_on_open));
+    set_tri(ID_TOPMOST, on("general", "topmost", v.topmost));
+    set_tri(ID_AUTORELOAD, on("general", "auto_reload", v.auto_reload));
+    set_tri(ID_WORDWRAP, on("view", "word_wrap", v.word_wrap));
+    set_tri(ID_LINENUMBERS, on("view", "line_numbers", v.line_numbers));
+    let backdrop = if before.sets("view", "backdrop") { quickloop::settings::Backdrop::ALL.iter().position(|b| *b == v.backdrop).unwrap_or(0) } else { 3 };
+    select(ID_BACKDROP, backdrop);
     set_tri(ID_DEBUG, on("debug", "enabled", v.debug));
     set_tri(ID_UPDCHECK, on("updates", "check", v.update_check));
-    let channel = if before.sets("updates", "channel") { CHANNEL_LABELS.iter().position(|(c, _)| *c == v.update_channel).unwrap_or(0) } else { CHANNEL_LABELS.len() };
+    let channel =
+        if before.sets("updates", "channel") { CHANNEL_LABELS.iter().position(|(c, _)| *c == v.update_channel).unwrap_or(0) } else { CHANNEL_LABELS.len() };
     select(ID_CHANNEL, channel);
     let mut shown = [false; 5];
     for (page, slot) in shown.iter_mut().enumerate() {
@@ -1760,7 +1912,7 @@ fn admin_refresh() {
         None => ("Each user chooses (on unless they turn it off).", Ink::Note),
     };
     set_text(item(ID_SANDBOXNOTE), text);
-    set_text(item(ID_DEBUGNOTE), "Each user's log goes to their own %LOCALAPPDATA%\\qlite.");
+    set_text(item(ID_DEBUGNOTE), "Each user's log goes to their own %LOCALAPPDATA%\\quickloop.");
     with(|s| {
         if let Some(i) = s.inks.iter_mut().find(|(h, _)| ctrl_id(*h) == ID_SANDBOXNOTE) {
             i.1 = ink;
@@ -1819,7 +1971,8 @@ fn admin_gather() -> Result<AdminFile, (usize, &'static str)> {
             take(("apps", key), true);
         }
     }
-    let bools: [(i32, &'static str, &'static str, fn(&mut Settings, bool)); 10] = [
+    #[allow(clippy::type_complexity)]
+    let bools: [(i32, &'static str, &'static str, fn(&mut Settings, bool)); 17] = [
         (ID_SPACE, "apps", "space_to_app", |s, v| s.space_to_app = v),
         (ID_AUTOPLAY, "media", "autoplay", |s, v| s.autoplay = v),
         (ID_THUMBS, "view", "thumbnails", |s, v| s.thumbnails = v),
@@ -1828,6 +1981,13 @@ fn admin_gather() -> Result<AdminFile, (usize, &'static str)> {
         (ID_SHIELD, "security", "shield", |s, v| s.shield = v),
         (ID_HASH, "program", "hash", |s, v| s.program_hash = v),
         (ID_VIRUSTOTAL, "program", "virustotal", |s, v| s.virustotal = v),
+        (ID_AUTOCLOSE, "general", "auto_close_holding", |s, v| s.auto_close_holding = v),
+        (ID_CLOSEFOCUS, "general", "close_on_lost_focus", |s, v| s.close_on_lost_focus = v),
+        (ID_FOCUSOPEN, "general", "focus_window_on_open", |s, v| s.focus_window_on_open = v),
+        (ID_TOPMOST, "general", "topmost", |s, v| s.topmost = v),
+        (ID_AUTORELOAD, "general", "auto_reload", |s, v| s.auto_reload = v),
+        (ID_WORDWRAP, "view", "word_wrap", |s, v| s.word_wrap = v),
+        (ID_LINENUMBERS, "view", "line_numbers", |s, v| s.line_numbers = v),
         (ID_DEBUG, "debug", "enabled", |s, v| s.debug = v),
         (ID_UPDCHECK, "updates", "check", |s, v| s.update_check = v),
     ];
@@ -1837,12 +1997,35 @@ fn admin_gather() -> Result<AdminFile, (usize, &'static str)> {
             take((section, key), true);
         }
     }
+    match selection(ID_BACKDROP) {
+        3 => {}
+        sel => {
+            if let Some(backdrop) = quickloop::settings::Backdrop::ALL.get(sel).copied() {
+                s.backdrop = backdrop;
+                take(("view", "backdrop"), true);
+            }
+        }
+    }
+    match selection(ID_LANGUAGE) {
+        3 => {}
+        sel => {
+            if let Some(language) = quickloop::i18n::Language::ALL.get(sel).copied() {
+                s.language = language;
+                take(("general", "language"), true);
+            }
+        }
+    }
     for (id, key) in [(ID_ROWS, "max_rows"), (ID_COLS, "max_cols")] {
         let text = text_of(item(id));
         if text.trim().is_empty() {
             continue;
         }
-        let n = text.trim().parse::<usize>().ok().filter(|&n| n > 0).ok_or((3, "Rows and columns need to be whole numbers above 0, or empty for users to choose."))?;
+        let n = text
+            .trim()
+            .parse::<usize>()
+            .ok()
+            .filter(|&n| n > 0)
+            .ok_or((3, "Rows and columns need to be whole numbers above 0, or empty for users to choose."))?;
         if key == "max_rows" {
             s.max_rows = n;
         } else {
@@ -1890,7 +2073,7 @@ fn admin_apply() -> bool {
             message(main, &why);
             return false;
         }
-        // This session's qlite at once; every other user's follows the file by itself.
+        // This session's quickloop at once; every other user's follows the file by itself.
         if let Some(helper) = instance::helper_window() {
             instance::send(helper, RELOAD_SETTINGS, None);
         }

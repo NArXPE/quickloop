@@ -1,19 +1,18 @@
-//! The Win32 side of [`qlite::file_managers`]: which file manager the window in front is,
+//! The Win32 side of [`quickloop::file_managers`]: which file manager the window in front is,
 //! where its focus is, and the selection read the ways that need no shell (Everything's
 //! hidden window, the copy-path keys). The shell and dialog reads live in `helper.rs`.
 
 use std::sync::atomic::{AtomicU16, AtomicU64, Ordering};
 
-use qlite::file_managers::{by_class, by_exe, window_text_path, ExeCache, FileManager, Switches, XAML_ITEMS_VIEW};
-use qlite::helper::{Focus, Selection};
+use quickloop::file_managers::{by_class, by_exe, window_text_path, ExeCache, FileManager, Switches, XAML_ITEMS_VIEW};
+use quickloop::helper::{Focus, Selection};
 use windows::{
     core::{PCWSTR, PWSTR},
     Win32::{
         Foundation::{CloseHandle, HWND, LPARAM, WPARAM},
         System::Threading::{OpenProcess, QueryFullProcessImageNameW, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION},
         UI::WindowsAndMessaging::{
-            FindWindowExW, GetClassNameW, GetParent, GetWindowTextW, GetWindowThreadProcessId, SendMessageTimeoutW, SMTO_ABORTIFHUNG,
-            WM_COMMAND,
+            FindWindowExW, GetClassNameW, GetParent, GetWindowTextW, GetWindowThreadProcessId, SendMessageTimeoutW, SMTO_ABORTIFHUNG, WM_COMMAND,
         },
     },
 };
@@ -51,7 +50,7 @@ pub fn class_of(hwnd: HWND) -> String {
 
 /// The file manager this top-level window belongs to, if it's one that is on.
 pub fn manager(fg: HWND, fg_class: &str) -> Option<FileManager> {
-    // A dialog owned by a Preview is qlite's own "Copy to..." folder dialog: the Preview
+    // A dialog owned by a Preview is quickloop's own "Copy to..." folder dialog: the Preview
     // stays on its archive, whatever is clicked or selected there.
     if fg_class == "#32770" && owned_by_preview(fg) {
         return None;
@@ -68,7 +67,7 @@ pub fn manager(fg: HWND, fg_class: &str) -> Option<FileManager> {
 /// Whether `dialog`'s owner window is a Preview (a window of the Viewer's class).
 fn owned_by_preview(dialog: HWND) -> bool {
     use windows::Win32::UI::WindowsAndMessaging::{GetWindow, GW_OWNER};
-    unsafe { GetWindow(dialog, GW_OWNER) }.is_ok_and(|owner| !owner.0.is_null() && class_of(owner) == qlite::handover::VIEWER_WINDOW_CLASS)
+    unsafe { GetWindow(dialog, GW_OWNER) }.is_ok_and(|owner| !owner.0.is_null() && class_of(owner) == quickloop::handover::VIEWER_WINDOW_CLASS)
 }
 
 fn by_process(hwnd: HWND, on: Switches) -> Option<FileManager> {
@@ -87,7 +86,7 @@ fn by_process(hwnd: HWND, on: Switches) -> Option<FileManager> {
 
 /// Whether the process that owns `hwnd` runs elevated while this one doesn't. Windows then
 /// keeps this process's keys, messages and window reads from it without a word (UIPI), so
-/// qlite can't preview from it. A process that opens but whose token doesn't is taken as
+/// quickloop can't preview from it. A process that opens but whose token doesn't is taken as
 /// elevated: that is what a higher integrity level looks like from here.
 pub fn elevated_beyond_us(hwnd: HWND) -> bool {
     use windows::Win32::{
@@ -113,13 +112,8 @@ pub fn elevated_beyond_us(hwnd: HWND) -> bool {
         }
         let mut info = TOKEN_ELEVATION::default();
         let mut len = 0u32;
-        let got = GetTokenInformation(
-            token,
-            TokenElevation,
-            Some(std::ptr::from_mut(&mut info).cast()),
-            std::mem::size_of::<TOKEN_ELEVATION>() as u32,
-            &mut len,
-        );
+        let got =
+            GetTokenInformation(token, TokenElevation, Some(std::ptr::from_mut(&mut info).cast()), std::mem::size_of::<TOKEN_ELEVATION>() as u32, &mut len);
         let _ = CloseHandle(token);
         got.is_ok() && info.TokenIsElevated != 0
     }
@@ -177,7 +171,7 @@ fn everything_results(everything: HWND) -> Option<HWND> {
 /// The selection in a window whose hidden child holds the focused item's path (Everything
 /// 1.5): no clipboard, no COM. Everything 1.4 has no such window, so it is asked to copy
 /// the selected path, and the clipboard is put back after (Space only: see
-/// [`qlite::file_managers::FocusOn::ItemsSpaceOnly`]). `owner` is the clipboard owner for that.
+/// [`quickloop::file_managers::FocusOn::ItemsSpaceOnly`]). `owner` is the clipboard owner for that.
 pub fn window_text_selection(fg: HWND, owner: Option<HWND>) -> Selection {
     let Some(results) = everything_results(fg) else {
         let Some(owner) = owner else { return Selection::Unknown };

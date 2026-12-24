@@ -1,5 +1,5 @@
 //! Builds DER for certificate tests: certificates, PKCS#7 SignedData and PKCS#12 stores, with
-//! junk where signatures go (qlite reads these, it never verifies them).
+//! junk where signatures go (quickloop reads these, it never verifies them).
 
 pub fn tlv(tag: u8, body: &[u8]) -> Vec<u8> {
     let mut out = vec![tag];
@@ -98,7 +98,15 @@ pub fn cert(s: &CertSpec) -> Vec<u8> {
     if s.code_signing {
         exts.push(seq(&[oid("2.5.29.37"), octets(&seq(&[oid("1.3.6.1.5.5.7.3.3")]))]));
     }
-    let mut tbs = vec![explicit(0, &int(&[2])), int(s.serial), alg.clone(), name(s.issuer), seq(&[tlv(0x17, s.from.as_bytes()), tlv(0x17, s.until.as_bytes())]), name(s.subject), spki];
+    let mut tbs = vec![
+        explicit(0, &int(&[2])),
+        int(s.serial),
+        alg.clone(),
+        name(s.issuer),
+        seq(&[tlv(0x17, s.from.as_bytes()), tlv(0x17, s.until.as_bytes())]),
+        name(s.subject),
+        spki,
+    ];
     if !exts.is_empty() {
         tbs.push(explicit(3, &seq(&exts)));
     }
@@ -107,6 +115,7 @@ pub fn cert(s: &CertSpec) -> Vec<u8> {
 
 /// A PKCS#7 ContentInfo holding SignedData with `certs`, signed by the one issued by
 /// `signer_issuer` with serial `signer_serial` (or no signer).
+#[allow(clippy::type_complexity)]
 pub fn signed_data(certs: &[Vec<u8>], signer: Option<(&[(&str, &str)], &[u8])>) -> Vec<u8> {
     let sha256 = seq(&[oid("2.16.840.1.101.3.4.2.1")]);
     let infos: Vec<Vec<u8>> = signer

@@ -18,26 +18,26 @@ use crate::settings::{Change, WindowRect, PAGE_WHEELS, VIEWS};
 
 /// Named objects under `Local\` live in the session's own namespace, so each user on a
 /// Shared host gets their own Viewer and never blocks anyone else's.
-pub const VIEWER_MUTEX: &str = "Local\\qlite-viewer";
+pub const VIEWER_MUTEX: &str = "Local\\quickloop-viewer";
 
 /// Set (auto-reset) by a Viewer once its Preview window exists and can take a hand-over.
 /// The Helper creates it; a Viewer started with no Helper running finds none and skips it.
-pub const VIEWER_READY_EVENT: &str = "Local\\qlite-viewer-ready";
+pub const VIEWER_READY_EVENT: &str = "Local\\quickloop-viewer-ready";
 
 /// Window class of the Preview window. The Helper finds the Viewer by it, and a second
 /// Viewer hands its path to the first through it.
-pub const VIEWER_WINDOW_CLASS: &str = "qlite_window";
+pub const VIEWER_WINDOW_CLASS: &str = "quickloop_window";
 
 /// `COPYDATASTRUCT::dwData` tag for "show this path" (the bytes are the UTF-16 path).
 pub const SHOW_PATH: usize = 0x716c_7368; // "qlsh"
 
 /// `COPYDATASTRUCT::dwData` tag for "close if you show this path, else show it" (the bytes
-/// are the UTF-16 path): `qlite.exe --toggle <path>`, which other file managers bind to a
+/// are the UTF-16 path): `quickloop.exe --toggle <path>`, which other file managers bind to a
 /// key, so the same key opens and closes the Preview.
 pub const TOGGLE_PATH: usize = 0x716c_7467; // "qltg"
 
 /// `COPYDATASTRUCT::dwData` tag for "show this path if you are showing something" (the bytes
-/// are the UTF-16 path): `qlite.exe --switch <path>`, sent as an app's selection changes. A
+/// are the UTF-16 path): `quickloop.exe --switch <path>`, sent as an app's selection changes. A
 /// closed Preview whose Viewer still lingers stays closed. (`--close` sends WM_CLOSE, as the
 /// Helper does.)
 pub const SWITCH_PATH: usize = 0x716c_7377; // "qlsw"
@@ -107,14 +107,14 @@ pub const PLAYER_MEMORY_CAP: usize = VIEWER_MEMORY_CAP;
 // property; the live Preview is the one window of that class without it.
 
 /// Window property set on a pinned Preview's window.
-pub const PINNED_PROP: &str = "qlite_pinned";
+pub const PINNED_PROP: &str = "quickloop_pinned";
 
 /// At most this many pinned windows per session: each is a whole Viewer (6-8 MB private,
 /// more at peak), and on a Shared host that is per user.
 pub const MAX_PINNED: usize = 3;
 
 /// Class of the Helper's message-only window, where Viewers report pin changes.
-pub const HELPER_WINDOW_CLASS: &str = "qlite_helper";
+pub const HELPER_WINDOW_CLASS: &str = "quickloop_helper";
 
 /// `COPYDATASTRUCT::dwData` tags. To the Helper's window:
 /// - [`PINNED`]: the live Preview was pinned (no payload).
@@ -147,7 +147,7 @@ pub const PREVIEW_KEY_CHANGED: usize = 0x716c_706b; // "qlpk"
 pub const VIEW: usize = 0x716c_7677; // "qlvw"
 
 /// Viewer -> Helper: make a [`Change`] in the settings file ([`save_message`]). The Helper
-/// writes qlite's own changes: a sandboxed Viewer can't write the file. The settings window
+/// writes quickloop's own changes: a sandboxed Viewer can't write the file. The settings window
 /// writes the user's edits itself; both hold the settings lock while they save.
 pub const SAVE_SETTING: usize = 0x716c_7373; // "qlss"
 
@@ -158,11 +158,10 @@ pub const SAVE_SETTING: usize = 0x716c_7373; // "qlss"
 pub const LOOK_UP_HASH: usize = 0x716c_7674; // "qlvt"
 
 /// VirusTotal's page for a SHA-256 given as 64 hex digits, or `None` for anything else. Only
-/// opens a page in the browser: qlite itself never sends VirusTotal (or anyone) anything.
+/// opens a page in the browser: quickloop itself never sends VirusTotal (or anyone) anything.
 pub fn virustotal_url(hex: &str) -> Option<String> {
     let hex = hex.trim();
-    (hex.len() == 64 && hex.bytes().all(|b| b.is_ascii_hexdigit()))
-        .then(|| format!("https://www.virustotal.com/gui/file/{}", hex.to_ascii_lowercase()))
+    (hex.len() == 64 && hex.bytes().all(|b| b.is_ascii_hexdigit())).then(|| format!("https://www.virustotal.com/gui/file/{}", hex.to_ascii_lowercase()))
 }
 
 /// Viewer -> Helper: "Copy to..." in an archive's listing. The Viewer has unpacked the
@@ -246,7 +245,7 @@ pub const RELOAD_SETTINGS: usize = 0x716c_726c; // "qlrl"
 
 /// Class of the Helper's message-only window that starts photo decoders for sandboxed
 /// Viewers, which may start no process themselves (`win::decoder_broker`).
-pub const DECODER_BROKER_CLASS: &str = "qlite_decoder_broker";
+pub const DECODER_BROKER_CLASS: &str = "quickloop_decoder_broker";
 
 /// Viewer -> the decoder broker: start a photo decoder on these pipe ends. The data is
 /// [`decoder_request`]; the answer is the decoder's process handle in the Viewer, or 0.
@@ -270,7 +269,7 @@ pub fn decoder_request(pid: u32, stdin: isize, stdout: isize, path: Option<&Path
     format!("{pid}|{stdin}|{stdout}|{path}")
 }
 
-/// Viewer -> the decoder broker: start a throwaway media player (`qlite.exe --play-media`, see
+/// Viewer -> the decoder broker: start a throwaway media player (`quickloop.exe --play-media`, see
 /// `media_pipe`) on these pipe ends. The data is [`player_request`]; the answer is the
 /// player's process handle in the Viewer, or 0. The player is given no path: it reads the
 /// file through the pipe.
@@ -407,9 +406,8 @@ pub fn allow_servers_text(ask: u32, servers: &[String]) -> String {
 pub fn parse_allow_servers(text: &str) -> Option<(u32, Vec<String>)> {
     let (ask, servers) = text.split_once(':')?;
     let ask: u32 = ask.parse().ok()?;
-    let server = |s: &str| {
-        s.strip_prefix(r"\\").is_some_and(|h| !h.is_empty() && h.len() <= 255 && h.chars().all(|c| c.is_alphanumeric() || "-._@".contains(c)))
-    };
+    let server =
+        |s: &str| s.strip_prefix(r"\\").is_some_and(|h| !h.is_empty() && h.len() <= 255 && h.chars().all(|c| c.is_alphanumeric() || "-._@".contains(c)));
     (!servers.is_empty() && servers.split(';').all(server)).then(|| (ask, servers.split(';').map(str::to_string).collect()))
 }
 
@@ -511,6 +509,8 @@ pub fn save_message(change: &Change) -> Option<String> {
         Change::View(key, mode) => Some(format!("view:{key}={}", mode.name())),
         Change::Volume(v) => Some(format!("volume:{v}")),
         Change::Thumbnails(on) => Some(format!("thumbnails:{on}")),
+        Change::WordWrap(on) => Some(format!("word_wrap:{on}")),
+        Change::LineNumbers(on) => Some(format!("line_numbers:{on}")),
         Change::Theme(_) => None,
     }
 }
@@ -525,6 +525,10 @@ pub fn parse_save(data: &str) -> Option<Change> {
         ("volume", v) => crate::settings::parse_volume(v).map(Change::Volume),
         ("thumbnails", "true") => Some(Change::Thumbnails(true)),
         ("thumbnails", "false") => Some(Change::Thumbnails(false)),
+        ("word_wrap", "true") => Some(Change::WordWrap(true)),
+        ("word_wrap", "false") => Some(Change::WordWrap(false)),
+        ("line_numbers", "true") => Some(Change::LineNumbers(true)),
+        ("line_numbers", "false") => Some(Change::LineNumbers(false)),
         _ => None,
     }
 }
@@ -618,10 +622,7 @@ mod decoder_request_tests {
     fn round_trips() {
         let path = Path::new(r"C:\Photos\IMG 1.heic");
         let data = decoder_request(42, 0x1a4, 0x1b0, Some(path));
-        assert_eq!(
-            parse_decoder_request(&data),
-            Some(DecoderRequest { pid: 42, stdin: 0x1a4, stdout: 0x1b0, path: Some(path.to_path_buf()) })
-        );
+        assert_eq!(parse_decoder_request(&data), Some(DecoderRequest { pid: 42, stdin: 0x1a4, stdout: 0x1b0, path: Some(path.to_path_buf()) }));
         assert_eq!(parse_decoder_request(&decoder_request(7, 4, 8, None)).unwrap().path, None);
     }
 

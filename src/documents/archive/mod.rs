@@ -41,13 +41,41 @@ pub const EXTENSIONS: &[&str] = &[
     "zip",
     // Zips under other names: Java, Android/iOS apps, NuGet, VS Code/Visual Studio extensions,
     // Python wheels and zipapps, browser extensions, comic books, Windows app packages.
-    "jar", "war", "ear", "apk", "aab", "xapk", "ipa", "nupkg", "snupkg", "vsix", "whl", "egg", "pyz", "crx", "xpi",
-    "cbz", "appx", "appxbundle", "msix", "msixbundle",
-    "7z", "cb7",
-    "rar", "cbr",
-    "tar", "cbt", "gz", "tgz", "xz", "txz", "bz2", "tbz", "tbz2",
+    "jar",
+    "war",
+    "ear",
+    "apk",
+    "aab",
+    "xapk",
+    "nupkg",
+    "snupkg",
+    "vsix",
+    "whl",
+    "egg",
+    "pyz",
+    "crx",
+    "xpi",
+    "cbz",
+    "appx",
+    "appxbundle",
+    "msix",
+    "msixbundle",
+    "7z",
+    "cb7",
+    "rar",
+    "cbr",
+    "tar",
+    "cbt",
+    "gz",
+    "tgz",
+    "xz",
+    "txz",
+    "bz2",
+    "tbz",
+    "tbz2",
     // Disc images; a .img is listed only if it holds one.
-    "iso", "img",
+    "iso",
+    "img",
 ];
 
 /// The settings switch keeps the name it had when only zips were listed.
@@ -151,7 +179,7 @@ fn open(path: &Path, ctx: &OpenContext) -> Result<Box<dyn Document>, String> {
             Ok(listing::new_with(iso::entries(map)?, Cost::Cheap, "iso", "This disc image is empty", ctx, Some(extract), Some(again)))
         }
         Some(k @ (Kind::Gzip | Kind::Xz | Kind::Bzip2)) => stream::open(map, k, path, ctx),
-        None => Err("This isn't an archive qlite can list, or it is damaged".to_string()),
+        None => Err("This isn't an archive Quickloop can list, or it is damaged".to_string()),
     }
 }
 
@@ -210,7 +238,7 @@ fn directory(b: &[u8]) -> Option<(usize, usize, usize)> {
     // record begins.
     if u32_at(b, start) != Some(CENTRAL) && !zip64 {
         let corrected = at.checked_sub(size)?;
-        shift = corrected.checked_sub(start).unwrap_or(0);
+        shift = corrected.saturating_sub(start);
         start = corrected;
     }
     let end = start.checked_add(size)?.min(b.len());
@@ -227,13 +255,7 @@ pub(super) fn dos_time(date: u16, time: u16) -> Option<CivilTime> {
     if date == 0 || !(1..=12).contains(&month) || day == 0 {
         return None;
     }
-    Some(CivilTime {
-        year: 1980 + i64::from(date >> 9),
-        month,
-        day,
-        hour: u32::from(time >> 11).min(23),
-        minute: u32::from((time >> 5) & 0x3F).min(59),
-    })
+    Some(CivilTime { year: 1980 + i64::from(date >> 9), month, day, hour: u32::from(time >> 11).min(23), minute: u32::from((time >> 5) & 0x3F).min(59) })
 }
 
 /// A name as stored: UTF-8 when the entry says so (or it is plain ASCII), else code page 437.
@@ -376,7 +398,7 @@ fn extract_zip(path: &Path, wanted: &[String], limit: u64, sink: listing::Sink<'
         match r.method {
             0 => sink(w, Ok(&mut data))?,
             8 => sink(w, Ok(&mut flate2::read::DeflateDecoder::new(data)))?,
-            m => sink(w, Err(format!("This file is packed in a way qlite can't unpack (zip method {m})")))?,
+            m => sink(w, Err(format!("This file is packed in a way Quickloop can't unpack (zip method {m})")))?,
         }
     }
     Ok(())

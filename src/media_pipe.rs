@@ -1,4 +1,4 @@
-//! The pipe between a Viewer and a media player in a process of its own: `qlite.exe
+//! The pipe between a Viewer and a media player in a process of its own: `quickloop.exe
 //! --play-media`, for files whose decoders a sandboxed Viewer can't run.
 //!
 //! Some of Windows' decoders write machine code as they run (the Windows Media Video ones:
@@ -115,12 +115,22 @@ pub enum ToChild {
 /// What the child says.
 #[derive(Debug, PartialEq)]
 pub enum FromChild {
-    Opened { info: MediaInfo, caps: Caps },
+    Opened {
+        info: MediaInfo,
+        caps: Caps,
+    },
     NotOpened(String),
     Event(Event),
-    Frame { bitmap: Bitmap, clock: Duration },
+    Frame {
+        bitmap: Bitmap,
+        clock: Duration,
+    },
     Clock(Duration),
-    Read { id: u32, pos: u64, len: u32 },
+    Read {
+        id: u32,
+        pos: u64,
+        len: u32,
+    },
     /// A line for the Viewer's trace.
     Note(String),
 }
@@ -459,10 +469,8 @@ impl<W: Write + Send> ReadAt for PipeFile<W> {
             let id = self.next_id.fetch_add(1, Ordering::Relaxed);
             let (tx, rx) = mpsc::channel();
             self.waiting.lock().unwrap_or_else(|p| p.into_inner()).insert(id, tx);
-            let sent = write_from_child(
-                &mut *self.out.lock().unwrap_or_else(|p| p.into_inner()),
-                &FromChild::Read { id, pos: pos + done as u64, len: want as u32 },
-            );
+            let sent =
+                write_from_child(&mut *self.out.lock().unwrap_or_else(|p| p.into_inner()), &FromChild::Read { id, pos: pos + done as u64, len: want as u32 });
             if let Err(e) = sent {
                 self.waiting.lock().unwrap_or_else(|p| p.into_inner()).remove(&id);
                 return Err(e);
@@ -742,7 +750,7 @@ fn reader(
 
 impl ChildEngine {
     /// Has the transport mute before the first start where the file has sound: the Viewer's
-    /// test mode (`QLITE_MUTE`), which the player, started by the Helper, doesn't inherit.
+    /// test mode (`QUICKLOOP_MUTE`), which the player, started by the Helper, doesn't inherit.
     pub fn mute_first(mut self, on: bool) -> Self {
         self.caps.mute_first |= on && self.caps.sound;
         self

@@ -5,11 +5,11 @@ use std::{
     io::{Read, Seek, SeekFrom},
 };
 
-use qlite::documents::file_access::Opened;
+use quickloop::documents::file_access::Opened;
 
 #[test]
 fn shared_copies_keep_their_own_positions() {
-    let path = std::env::temp_dir().join(format!("qlite-opened-{}.bin", std::process::id()));
+    let path = std::env::temp_dir().join(format!("quickloop-opened-{}.bin", std::process::id()));
     std::fs::write(&path, b"0123456789").unwrap();
     let first = File::open(&path).unwrap();
     let mut a = Opened::Shared { file: first.try_clone().unwrap(), pos: 0 };

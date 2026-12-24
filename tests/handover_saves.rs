@@ -1,8 +1,8 @@
 //! What a Viewer may ask the Helper to save in the settings file, and what the Helper refuses.
 
-use qlite::documents::{theme::Choice, ViewMode};
-use qlite::handover::{parse_save, save_message};
-use qlite::settings::{Change, WindowRect, VIEWS};
+use quickloop::documents::{theme::Choice, ViewMode};
+use quickloop::handover::{parse_save, save_message};
+use quickloop::settings::{Change, WindowRect, VIEWS};
 
 #[test]
 fn a_placement_survives_the_trip() {
@@ -62,13 +62,13 @@ fn a_volume_that_is_not_0_to_100_is_refused() {
 
 #[test]
 fn every_pushed_view_setting_survives_the_trip() {
-    use qlite::handover::{parse_push, push_message, Pushed};
+    use quickloop::handover::{parse_push, push_message, Pushed};
     for (key, _) in VIEWS {
         for mode in [ViewMode::Fill, ViewMode::Fit] {
             assert_eq!(parse_push(&push_message(Pushed::View(key, mode))), Some(Pushed::View(key, mode)));
         }
     }
-    for key in qlite::settings::PAGE_WHEELS {
+    for key in quickloop::settings::PAGE_WHEELS {
         for on in [true, false] {
             assert_eq!(parse_push(&push_message(Pushed::PageWheel(key, on))), Some(Pushed::PageWheel(key, on)));
         }
@@ -81,4 +81,14 @@ fn every_pushed_view_setting_survives_the_trip() {
 #[test]
 fn a_viewer_never_saves_a_page_wheel_switch() {
     assert_eq!(parse_save("wheel:pdf=true"), None);
+}
+
+#[test]
+fn word_wrap_and_line_numbers_survive_the_trip() {
+    for change in [Change::WordWrap(true), Change::WordWrap(false), Change::LineNumbers(true), Change::LineNumbers(false)] {
+        assert_eq!(parse_save(&save_message(&change).unwrap()), Some(change));
+    }
+    for bad in ["word_wrap:yes", "line_numbers:1", "word_wrap:", "line_numbers:on"] {
+        assert_eq!(parse_save(bad), None, "{bad:?}");
+    }
 }

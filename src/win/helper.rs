@@ -1,7 +1,7 @@
-//! The Helper (formerly qlited.exe), Win32 side: Space on a file in Explorer, the desktop or an Open/Save dialog previews it.
+//! The Helper (formerly quickloopd.exe), Win32 side: Space on a file in Explorer, the desktop or an Open/Save dialog previews it.
 //!
-//! Every decision is in `qlite::helper`, and its loop, settle timer, Viewer watch and
-//! hand-over are in `qlite::helper::runtime`. This file only implements the runtime's ports:
+//! Every decision is in `quickloop::helper`, and its loop, settle timer, Viewer watch and
+//! hand-over are in `quickloop::helper::runtime`. This file only implements the runtime's ports:
 //! - a low-level keyboard hook runs `hook_wants` (cheap, never blocks, never swallows a key)
 //!   and posts the key to the worker thread's inbox;
 //! - the worker thread (COM apartment) runs the runtime. Its one wait is a
@@ -23,18 +23,19 @@ use std::{
     time::{Duration, Instant},
 };
 
-use qlite::file_dialog::{address, item_in_any, Address};
-use qlite::debug::{Event as DebugEvent, KeyFocus};
-use qlite::documents::theme::Choice;
-use qlite::handover::{How, SHOW_PATH};
 use super::container::Delivered;
-use qlite::launch::{self, Kind, Launch, Plan, Reason, Security};
-use qlite::handover::{ViewerExit, HELPER_WINDOW_CLASS, PREVIEW_KEY_CHANGED, RAISE_IF_SHOWING, THEME, VIEW, VIEWER_MUTEX};
-use qlite::helper::intake::{self, Request};
-use qlite::helper::runtime::{Apply, Clock, Delivery, Inbox, Log, Logged, Runtime, Shell, Tray, ViewerProcess, Wake};
-use qlite::file_managers::{spec, FileManager, Read};
-use qlite::helper::{hook_check, keep_from_app, Event, HookCheck, Key, Modifiers, PinCheck, SeenModifiers, Selection, TrayCommand, HELPER_MUTEX};
-use qlite::hotkey::Hotkey;
+use quickloop::debug::{Event as DebugEvent, KeyFocus};
+use quickloop::documents::theme::Choice;
+use quickloop::file_dialog::{address, item_in_any, Address};
+use quickloop::file_managers::{spec, FileManager, Read};
+use quickloop::handover::{How, SHOW_PATH};
+use quickloop::handover::{ViewerExit, HELPER_WINDOW_CLASS, PREVIEW_KEY_CHANGED, RAISE_IF_SHOWING, THEME, VIEW, VIEWER_MUTEX};
+use quickloop::helper::intake::{self, Request};
+use quickloop::helper::runtime::{Apply, Clock, Delivery, Inbox, Log, Logged, Runtime, Shell, Tray, ViewerProcess, Wake};
+use quickloop::helper::{hook_check, keep_from_app, Event, HookCheck, Key, Modifiers, PinCheck, SeenModifiers, Selection, TrayCommand, HELPER_MUTEX};
+use quickloop::hotkey::Hotkey;
+use quickloop::launch::{self, Kind, Launch, Plan, Reason, Security};
+use windows::Win32::System::Ole::{ReleaseStgMedium, CF_HDROP};
 use windows::{
     core::{Interface, GUID, VARIANT},
     Win32::{
@@ -43,14 +44,13 @@ use windows::{
             Com::*,
             LibraryLoader::GetModuleHandleW,
             Threading::{
-                CreateEventW, GetExitCodeProcess, OpenProcess, SetEvent, TerminateProcess, WaitForMultipleObjects,
-                WaitForSingleObject, INFINITE, PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_SYNCHRONIZE, PROCESS_TERMINATE,
+                CreateEventW, GetExitCodeProcess, OpenProcess, SetEvent, TerminateProcess, WaitForMultipleObjects, WaitForSingleObject, INFINITE,
+                PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_SYNCHRONIZE, PROCESS_TERMINATE,
             },
         },
         UI::{Accessibility::*, Input::KeyboardAndMouse::*, Shell::*, WindowsAndMessaging::*},
     },
 };
-use windows::Win32::System::Ole::{ReleaseStgMedium, CF_HDROP};
 
 use super::{copy_path, debug, file_managers, instance as win_instance, quicklook_pipe, self_watch, tray};
 
@@ -68,15 +68,18 @@ static MOUSE_HOOK: AtomicIsize = AtomicIsize::new(0);
 static PREVIEW_KEY: AtomicU32 = AtomicU32::new(vk_space_packed());
 /// `[apps] space_to_app`: plain Space also reaches File Pilot and One Commander.
 static SPACE_TO_APP: AtomicBool = AtomicBool::new(false);
+/// When the preview key went down on a file manager view (tick count; 0 when not down),
+/// for AutoCloseHolding's release test.
+static PREVIEW_DOWN_AT: AtomicU32 = AtomicU32::new(0);
 /// Posted to [`PIN_WINDOW`]: WPARAM 1 hooks the mouse, 0 unhooks it.
 const WM_WATCH_CLICKS: u32 = WM_APP + 2;
 
 const fn vk_space_packed() -> u32 {
-    qlite::hotkey::vk::SPACE as u32
+    quickloop::hotkey::vk::SPACE as u32
 }
 
 /// The `[keys]` and `[apps]` values the hook and the shell side go by.
-fn apply_hook_settings(k: &qlite::settings::HookKeys) {
+fn apply_hook_settings(k: &quickloop::settings::HookKeys) {
     PREVIEW_KEY.store(k.preview_key.pack(), Ordering::Relaxed);
     SPACE_TO_APP.store(k.space_to_app, Ordering::Relaxed);
     file_managers::enable(k.apps);
@@ -85,10 +88,11 @@ fn apply_hook_settings(k: &qlite::settings::HookKeys) {
 
 /// The settings window saved: read the file again, off the hook thread (a slow profile
 /// folder must never hold up a key press). The worker then applies what changed (see
-/// `qlite::helper`'s `SettingsLoaded`); each Preview reads the rest when it opens.
+/// `quickloop::helper`'s `SettingsLoaded`); each Preview reads the rest when it opens.
 fn reload_settings() {
     std::thread::spawn(|| {
         let loaded = super::load_settings();
+        quickloop::i18n::set_language(loaded.settings.language);
         set_sandbox(&loaded.settings);
         super::container::set_trusted(loaded.settings.trusted_servers.clone());
         post(Event::SettingsLoaded(loaded));
@@ -103,7 +107,7 @@ static CONTAINER: AtomicBool = AtomicBool::new(false);
 /// `[security] container_only`, as last read: the container or nothing.
 static CONTAINER_ONLY: AtomicBool = AtomicBool::new(false);
 
-fn set_sandbox(settings: &qlite::settings::Settings) {
+fn set_sandbox(settings: &quickloop::settings::Settings) {
     let (on, container, only) = (settings.sandbox, settings.container, settings.container_only);
     SANDBOX.store(on, Ordering::Relaxed);
     CONTAINER.store(container, Ordering::Relaxed);
@@ -216,11 +220,11 @@ fn exit_for_restart() {
 
 pub fn run() {
     let args: Vec<String> = std::env::args().skip(1).collect();
-    let restarted = qlite::cli::restart_flag(&args);
+    let restarted = quickloop::cli::restart_flag(&args);
     // The file this Helper started from, looked at before anything else can change it.
     let started_from = self_watch::started_from();
-    // One Helper per user session: a second qlite.exe just exits.
-    let (_mutex, already_running) = claim_helper(restarted.then(|| qlite::cli::restart_pid(&args)));
+    // One Helper per user session: a second quickloop.exe just exits.
+    let (_mutex, already_running) = claim_helper(restarted.then(|| quickloop::cli::restart_pid(&args)));
     if already_running {
         if restarted {
             debug::emit(|| DebugEvent::RestartGaveUp);
@@ -230,7 +234,7 @@ pub fn run() {
     // Update now's sign that this is the user's own update, whose `.old` files go once this
     // Helper is up: read now, while the settings window is still waiting for the Helper's
     // window (made below).
-    let clean_old = restarted && win_instance::held(qlite::update_cleanup::INTENT);
+    let clean_old = restarted && win_instance::held(quickloop::update_cleanup::INTENT);
 
     let Ok(inbox_event) = (unsafe { CreateEventW(None, false, false, None) }) else {
         debug::emit(|| DebugEvent::InboxEventFailed);
@@ -250,6 +254,7 @@ pub fn run() {
     // Settings are read at start, and again when the settings window saves (a Viewer reads
     // its own on open). The key is needed before the hook goes in.
     let loaded = super::load_settings();
+    quickloop::i18n::set_language(loaded.settings.language);
     set_sandbox(&loaded.settings);
     super::container::set_trusted(loaded.settings.trusted_servers.clone());
     // Older versions left the log folder writable at low integrity; one check once it isn't.
@@ -263,12 +268,7 @@ pub fn run() {
     let inbox_event = inbox_event.0 as isize;
     std::thread::spawn(move || unsafe {
         let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
-        let ports = Win32 {
-            rx,
-            inbox_event: HANDLE(inbox_event as *mut _),
-            ready_event: win_instance::ready_event(),
-            viewer: None,
-        };
+        let ports = Win32 { rx, inbox_event: HANDLE(inbox_event as *mut _), ready_event: win_instance::ready_event(), viewer: None };
         let mut runtime = Runtime::new(ports);
         tray::set_theme(loaded.settings.theme);
         runtime.handle(Event::SettingsLoaded(loaded));
@@ -300,9 +300,9 @@ pub fn run() {
                 // Up and running: after the user's own update its `.old` files can go now.
                 if clean_old {
                     // (`start` ignores an exe folder that couldn't be found.)
-                    qlite::update_cleanup::start(super::exe_dir());
+                    quickloop::update_cleanup::start(super::exe_dir());
                 }
-                // And from now on, follow qlite.exe if it is replaced.
+                // And from now on, follow quickloop.exe if it is replaced.
                 self_watch::start(exit_for_restart, started_from);
                 // On a shared host with a test copy: move to the copy this user belongs on.
                 super::test_copy::check(exit_for_restart);
@@ -341,7 +341,7 @@ fn check_elevated(fg: HWND) {
     }
 }
 
-/// The message-only window Viewers send their pin reports to (`qlite::handover`). It lives on
+/// The message-only window Viewers send their pin reports to (`quickloop::handover`). It lives on
 /// the hook thread, whose message loop already runs, and only forwards to the inbox.
 unsafe fn create_pin_window(hinst: HINSTANCE) {
     let class: Vec<u16> = HELPER_WINDOW_CLASS.encode_utf16().chain(Some(0)).collect();
@@ -371,12 +371,8 @@ unsafe fn create_pin_window(hinst: HINSTANCE) {
         let _ = PIN_WINDOW.set(h.0 as isize);
         // Viewers run at low integrity when sandboxed, and Windows drops WM_COPYDATA sent
         // to a window of a higher-integrity process unless that window allows it.
-        let _ = windows::Win32::UI::WindowsAndMessaging::ChangeWindowMessageFilterEx(
-            h,
-            WM_COPYDATA,
-            windows::Win32::UI::WindowsAndMessaging::MSGFLT_ALLOW,
-            None,
-        );
+        let _ =
+            windows::Win32::UI::WindowsAndMessaging::ChangeWindowMessageFilterEx(h, WM_COPYDATA, windows::Win32::UI::WindowsAndMessaging::MSGFLT_ALLOW, None);
     }
 }
 
@@ -387,7 +383,7 @@ extern "system" fn pin_window_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam:
     }
     if msg == WM_COPYDATA {
         // A sandboxed Viewer, or anything else at low integrity, may have sent it: the inbox
-        // decides what it may cause (`qlite::helper::intake`).
+        // decides what it may cause (`quickloop::helper::intake`).
         let Some((tag, data)) = (unsafe { win_instance::received(lparam) }) else { return LRESULT(0) };
         let data = data.map(|d| d.to_string_lossy().into_owned());
         let handled = match intake::read(intake::Window::Helper, tag, data.as_deref()) {
@@ -419,6 +415,8 @@ extern "system" fn pin_window_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam:
             Some(Request::CopyText(text)) => super::viewer::clipboard(hwnd, &text),
             // The title bar's Open: only the file this Helper handed that Preview.
             Some(Request::OpenFile(req)) => super::open_file::requested(req),
+            // The Preview's context menu: the same rule, for "Open with..." and "Run".
+            Some(Request::ShellOpen(req)) => super::open_file::shell_requested(req),
             Some(Request::SpawnDecoder(_) | Request::SpawnPlayer(_) | Request::File(_)) | None => false,
         };
         return LRESULT(handled as isize);
@@ -583,11 +581,9 @@ impl Win32 {
                     }
                 } else {
                     match launch.encode() {
-                        Some(value) => {
-                            super::low_spawn::start(exe, args, &[(launch::ENV, value.as_os_str())], None, log, false)
-                                .map(|child| (child, Ran::Unknown))
-                                .map_err(|e| (Reason::LowStartFailed, e))
-                        }
+                        Some(value) => super::low_spawn::start(exe, args, &[(launch::ENV, value.as_os_str())], None, log, false)
+                            .map(|child| (child, Ran::Unknown))
+                            .map_err(|e| (Reason::LowStartFailed, e)),
                         None => Err((Reason::LowStartFailed, "launch value too long".to_string())),
                     }
                 };
@@ -633,11 +629,7 @@ impl Win32 {
                 debug::emit(|| DebugEvent::ContainerError { step: "exit", error: &error });
             }
         }
-        debug::emit(|| DebugEvent::ViewerExit {
-            viewer_pid: pid,
-            code: code.map(|c| c as i32),
-            how: ViewerExit::from_code(code),
-        });
+        debug::emit(|| DebugEvent::ViewerExit { viewer_pid: pid, code: code.map(|c| c as i32), how: ViewerExit::from_code(code) });
         code
     }
 }
@@ -819,7 +811,7 @@ impl ViewerProcess for Win32 {
             None if win_instance::held(VIEWER_MUTEX) || super::container::held_in_container(VIEWER_MUTEX) => Delivery::Starting,
             None => {
                 if debug::on() {
-                    // Preview windows that aren't ours to hand to (pinned, or another qlite.exe).
+                    // Preview windows that aren't ours to hand to (pinned, or another quickloop.exe).
                     let others = win_instance::preview_windows().len();
                     let step = format!("handover: no Viewer to take it ({others} other preview windows)");
                     debug::emit(|| DebugEvent::Trace { step: &step });
@@ -831,9 +823,9 @@ impl ViewerProcess for Win32 {
 
     fn start(&mut self, path: &Path, failed: bool) {
         let Ok(exe) = std::env::current_exe() else { return };
-        let line = qlite::cli::viewer_args(path, failed, debug::on());
+        let line = quickloop::cli::viewer_args(path, failed, debug::on());
         let args: Vec<&std::ffi::OsStr> = line.iter().map(|a| a.as_os_str()).collect();
-        let base = Launch { settings_path: qlite::settings::default_path(), ..Launch::default() };
+        let base = Launch { settings_path: quickloop::settings::default_path(), ..Launch::default() };
         let started = Instant::now();
         let mut plan = Some(launch_plan());
         // Read before the spawn lock is taken (a roaming profile can be slow).
@@ -845,7 +837,7 @@ impl ViewerProcess for Win32 {
             let refused_args: Vec<&std::ffi::OsStr>;
             let args: &[&std::ffi::OsStr] = if p.kind == Kind::Refused {
                 let why = last_error.clone().or_else(super::container::why_not).unwrap_or_default();
-                refused_line = qlite::cli::viewer_args_refused(path, false, Some(&why), debug::on());
+                refused_line = quickloop::cli::viewer_args_refused(path, false, Some(&why), debug::on());
                 refused_args = refused_line.iter().map(|a| a.as_os_str()).collect();
                 &refused_args
             } else {
@@ -872,7 +864,7 @@ impl ViewerProcess for Win32 {
                 }
                 Err((why, error)) => {
                     last_error = Some(match why {
-                        Reason::SettingsNotPassed => format!("qlite's settings couldn't be handed to the Viewer ({error})"),
+                        Reason::SettingsNotPassed => format!("Quickloop's settings couldn't be handed to the Viewer ({error})"),
                         _ => error.clone(),
                     });
                     let error = format!("{}: {error}", why.name());
@@ -939,10 +931,10 @@ impl Tray for Win32 {
             let mut cmd = Command::new(exe);
             cmd.arg("--settings");
             // The new settings window after an update gets the flag this one has: only `--debug`.
-            if qlite::cli::debug_flag(&std::env::args().skip(1).collect::<Vec<_>>()) {
+            if quickloop::cli::debug_flag(&std::env::args().skip(1).collect::<Vec<_>>()) {
                 cmd.arg("--debug");
             }
-            let given = Launch { settings_path: qlite::settings::default_path(), ..Launch::default() };
+            let given = Launch { settings_path: quickloop::settings::default_path(), ..Launch::default() };
             if let Some(value) = given.encode() {
                 cmd.env(launch::ENV, value);
             }
@@ -954,30 +946,30 @@ impl Tray for Win32 {
             cmd.spawn()
         });
         if started.is_err() {
-            if let Some(path) = qlite::settings::default_path() {
+            if let Some(path) = quickloop::settings::default_path() {
                 tray::open_in_notepad(&path);
             }
         }
     }
-    fn save_setting(&mut self, change: &qlite::settings::Change) {
-        if let Some(path) = qlite::settings::default_path() {
+    fn save_setting(&mut self, change: &quickloop::settings::Change) {
+        if let Some(path) = quickloop::settings::default_path() {
             // Never a value the administrator's file sets.
-            let edits = qlite::settings::unlocked(change.edits(), &super::locked_keys());
-            let _ = super::settings_save::locked(|| qlite::settings::save_edits(&path, &edits));
+            let edits = quickloop::settings::unlocked(change.edits(), &super::locked_keys());
+            let _ = super::settings_save::locked(|| quickloop::settings::save_edits(&path, &edits));
         }
     }
-    fn push_view(&mut self, key: &'static str, mode: qlite::documents::ViewMode) {
-        push(qlite::handover::Pushed::View(key, mode));
+    fn push_view(&mut self, key: &'static str, mode: quickloop::documents::ViewMode) {
+        push(quickloop::handover::Pushed::View(key, mode));
     }
     fn push_page_wheel(&mut self, key: &'static str, on: bool) {
-        push(qlite::handover::Pushed::PageWheel(key, on));
+        push(quickloop::handover::Pushed::PageWheel(key, on));
     }
     fn set_theme(&mut self, choice: Choice) {
         // The administrator's theme stays.
         if super::locked_keys().contains(&("view", "theme")) {
             return;
         }
-        self.save_setting(&qlite::settings::Change::Theme(choice));
+        self.save_setting(&quickloop::settings::Change::Theme(choice));
         self.show_theme(choice);
     }
     fn exit(&mut self) {
@@ -986,8 +978,8 @@ impl Tray for Win32 {
 }
 
 /// Tells every open Preview about a changed view setting.
-fn push(pushed: qlite::handover::Pushed) {
-    let data = qlite::handover::push_message(pushed);
+fn push(pushed: quickloop::handover::Pushed) {
+    let data = quickloop::handover::push_message(pushed);
     let data = std::path::Path::new(&data);
     for hwnd in open_previews() {
         win_instance::send(hwnd, VIEW, Some(data));
@@ -1000,7 +992,7 @@ fn open_previews() -> impl Iterator<Item = HWND> {
 }
 
 impl Apply for Win32 {
-    fn apply_keys(&mut self, keys: &qlite::settings::HookKeys) {
+    fn apply_keys(&mut self, keys: &quickloop::settings::HookKeys) {
         apply_hook_settings(keys);
         let key_name = keys.preview_key.name();
         debug::emit(|| DebugEvent::PreviewKey { name: &key_name });
@@ -1012,8 +1004,8 @@ impl Apply for Win32 {
         }
     }
     fn set_debug(&mut self, on: bool) {
-        let cli = qlite::cli::debug_flag(&std::env::args().skip(1).collect::<Vec<_>>());
-        debug::set_on(qlite::debug::enabled(cli, on));
+        let cli = quickloop::cli::debug_flag(&std::env::args().skip(1).collect::<Vec<_>>());
+        debug::set_on(quickloop::debug::enabled(cli, on));
     }
     fn show_theme(&mut self, choice: Choice) {
         tray::set_theme(choice);
@@ -1057,6 +1049,14 @@ extern "system" fn hook_proc(code: i32, wparam: WPARAM, lparam: LPARAM) -> LRESU
         // A held arrow, let go: the Preview follows where it stopped. A tap sends nothing here.
         if code >= 0 && matches!(wparam.0 as u32, WM_KEYUP | WM_SYSKEYUP) {
             let k = &*(lparam.0 as *const KBDLLHOOKSTRUCT);
+            let preview_key = Hotkey::unpack(PREVIEW_KEY.load(Ordering::Relaxed));
+            if k.vkCode as u16 == preview_key.vk {
+                let down = PREVIEW_DOWN_AT.swap(0, Ordering::Relaxed);
+                if down != 0 {
+                    let held_ms = windows::Win32::System::SystemInformation::GetTickCount().wrapping_sub(down);
+                    post(Event::PreviewKeyReleased { held_ms });
+                }
+            }
             if matches!(VIRTUAL_KEY(k.vkCode as u16), VK_UP | VK_DOWN | VK_LEFT | VK_RIGHT)
                 && ARROW_HELD.swap(false, Ordering::Relaxed)
                 && ARROW_REPEATED.swap(false, Ordering::Relaxed)
@@ -1097,11 +1097,19 @@ extern "system" fn hook_proc(code: i32, wparam: WPARAM, lparam: LPARAM) -> LRESU
                         focus: Some(KeyFocus { check, foreground: &fg, focus: &focused, modifier: mods.any() }),
                     });
                     if check == HookCheck::Wanted {
-                        if key == Key::Arrow && ARROW_HELD.swap(true, Ordering::Relaxed) {
-                            ARROW_REPEATED.store(true, Ordering::Relaxed);
-                            post(Event::ArrowRepeat);
-                        } else {
-                            post(Event::Key(key));
+                        // Auto-repeat while the preview key is held: ignore the repeats, so a
+                        // hold doesn't toggle the Preview and its release time stays the first press.
+                        let repeat = key == Key::Space
+                            && PREVIEW_DOWN_AT
+                                .compare_exchange(0, windows::Win32::System::SystemInformation::GetTickCount(), Ordering::Relaxed, Ordering::Relaxed)
+                                .is_err();
+                        if !repeat {
+                            if key == Key::Arrow && ARROW_HELD.swap(true, Ordering::Relaxed) {
+                                ARROW_REPEATED.store(true, Ordering::Relaxed);
+                                post(Event::ArrowRepeat);
+                            } else {
+                                post(Event::Key(key));
+                            }
                         }
                         if keep_from_app(key, preview_key.is_plain_space(), SPACE_TO_APP.load(Ordering::Relaxed), focus) {
                             return LRESULT(1);
@@ -1130,12 +1138,7 @@ thread_local! {
 /// The modifiers Windows says are held.
 unsafe fn modifiers() -> Modifiers {
     let down = |k: VIRTUAL_KEY| GetAsyncKeyState(k.0 as i32) as u16 & 0x8000 != 0;
-    Modifiers {
-        ctrl: down(VK_CONTROL),
-        shift: down(VK_SHIFT),
-        alt: down(VK_MENU),
-        win: down(VK_LWIN) || down(VK_RWIN),
-    }
+    Modifiers { ctrl: down(VK_CONTROL), shift: down(VK_SHIFT), alt: down(VK_MENU), win: down(VK_LWIN) || down(VK_RWIN) }
 }
 
 /// The modifiers held as key `k` went down: Windows' key state, the hook's own Alt flag,
@@ -1265,12 +1268,7 @@ unsafe fn selection_if_focused(disp: &IDispatch, focus: HWND) -> Option<Selectio
     };
     Some(match items.GetCount().unwrap_or(0) {
         0 => Selection::Nothing,
-        1 => items
-            .GetItemAt(0)
-            .ok()
-            .and_then(|i| file_path(&i))
-            .or_else(|| dropped_file(&fv))
-            .map_or(Selection::Nothing, Selection::One),
+        1 => items.GetItemAt(0).ok().and_then(|i| file_path(&i)).or_else(|| dropped_file(&fv)).map_or(Selection::Nothing, Selection::One),
         _ => Selection::Many,
     })
 }
@@ -1282,13 +1280,7 @@ unsafe fn selection_if_focused(disp: &IDispatch, focus: HWND) -> Option<Selectio
 /// gives the path the same way. Only asked when the plain path lookup found nothing.
 unsafe fn dropped_file(fv: &IFolderView2) -> Option<PathBuf> {
     let data: IDataObject = fv.Items(SVGIO_SELECTION).ok()?;
-    let format = FORMATETC {
-        cfFormat: CF_HDROP.0,
-        ptd: std::ptr::null_mut(),
-        dwAspect: DVASPECT_CONTENT.0,
-        lindex: -1,
-        tymed: TYMED_HGLOBAL.0 as u32,
-    };
+    let format = FORMATETC { cfFormat: CF_HDROP.0, ptd: std::ptr::null_mut(), dwAspect: DVASPECT_CONTENT.0, lindex: -1, tymed: TYMED_HGLOBAL.0 as u32 };
     let mut medium = data.GetData(&format).ok()?;
     let drop = HDROP(medium.u.hGlobal.0);
     let path = (DragQueryFileW(drop, u32::MAX, None) == 1).then(|| {
@@ -1408,9 +1400,7 @@ const NAMED_FOLDERS: &[(GUID, Option<GUID>)] = &[
 unsafe fn named_folders(name: &str) -> Vec<PathBuf> {
     let mut folders: Vec<PathBuf> = NAMED_FOLDERS
         .iter()
-        .filter(|(id, _)| {
-            known_path(id).is_some_and(|p| p.file_name().is_some_and(|l| l.to_string_lossy().eq_ignore_ascii_case(name)))
-        })
+        .filter(|(id, _)| known_path(id).is_some_and(|p| p.file_name().is_some_and(|l| l.to_string_lossy().eq_ignore_ascii_case(name))))
         .flat_map(with_public)
         .collect();
     if looks_like_onedrive_root(name) {

@@ -7,3 +7,5 @@ dist/*.csv
 *.exe.txt
 DM Samples/
 __pycache__/
+bench/corpus-local/
+

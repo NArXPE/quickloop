@@ -23,13 +23,12 @@ pub mod intake;
 pub mod runtime;
 
 /// What [`Event::PipeHeldElsewhere`] tells the user.
-pub const PIPE_ELSEWHERE_NOTICE: &str =
-    "Another account holds your QuickLook pipe, so RustyFiles, Arke and other apps that use it won't reach qlite.";
+pub const PIPE_ELSEWHERE_NOTICE: &str = "Another account holds your QuickLook pipe, so RustyFiles, Arke and other apps that use it won't reach quickloop.";
 
 /// One Helper per user session. Named objects under `Local\` live in the
 /// session's own namespace, so each user on a Shared host gets their own Helper. The
 /// Viewer's names are in [`crate::handover`].
-pub const HELPER_MUTEX: &str = "Local\\qlite-helper";
+pub const HELPER_MUTEX: &str = "Local\\quickloop-helper";
 
 /// A key the keyboard hook passed on (see [`hook_wants`] for the hook's check).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -157,7 +156,7 @@ pub enum HookCheck {
     Wanted,
     /// Ctrl, Shift, Alt or Win was held.
     Modifier,
-    /// The foreground window is not a file manager qlite previews from (or its support is off).
+    /// The foreground window is not a file manager quickloop previews from (or its support is off).
     NotABrowser,
     /// Esc in the rename box, the Win10 address bar or another text box.
     RenameBox,
@@ -190,20 +189,18 @@ pub fn hook_check(key: Key, mods: Modifiers, focus: Focus) -> HookCheck {
         (Key::Space | Key::Arrow | Key::Click, FocusOn::TextBox | FocusOn::Other) => HookCheck::NotItemsView,
         (Key::Arrow | Key::Click, FocusOn::Items) if !spec(manager).follows_selection => HookCheck::NotItemsView,
         (Key::Arrow | Key::Click, FocusOn::ItemsSpaceOnly) => HookCheck::NotItemsView,
-        (Key::Space, FocusOn::ItemsSpaceOnly) | (Key::Space | Key::Arrow | Key::Click, FocusOn::Items | FocusOn::XamlItems) => {
-            HookCheck::Wanted
-        }
+        (Key::Space, FocusOn::ItemsSpaceOnly) | (Key::Space | Key::Arrow | Key::Click, FocusOn::Items | FocusOn::XamlItems) => HookCheck::Wanted,
     }
 }
 
 /// Whether a key the hook passed on is also kept from the app. Only the preview key ever is:
-/// when it isn't plain Space (the user picked it for qlite, and Ctrl+Space would change
+/// when it isn't plain Space (the user picked it for quickloop, and Ctrl+Space would change
 /// Explorer's selection), and in file managers whose own use of Space (File Pilot's side
-/// panel, One Commander's preview) would open alongside qlite's
+/// panel, One Commander's preview) would open alongside quickloop's
 /// ([`crate::file_managers::Spec::keeps_space`]). Plain Space in Explorer goes on as it
 /// always has, and so does plain Space in those apps when the user asked for it
 /// (`space_to_app`). Explorer's XAML list (Home) always keeps it: there Space drops the
-/// selection before qlite can read it.
+/// selection before quickloop can read it.
 pub fn keep_from_app(key: Key, plain_space: bool, space_to_app: bool, focus: Focus) -> bool {
     let keeps = focus.manager.is_some_and(|m| spec(m).keeps_space);
     key == Key::Space && (!plain_space || focus.on == FocusOn::XamlItems || (keeps && !space_to_app))
@@ -223,6 +220,7 @@ pub enum Selection {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
+#[allow(clippy::large_enum_variant)]
 pub enum Event {
     Key(Key),
     /// An arrow key repeated: it is being held down.
@@ -231,6 +229,10 @@ pub enum Event {
     ArrowReleased,
     /// The shell's answer to [`Action::ReadSelection`].
     Selected(Selection),
+    /// The preview key was let go after being held for `held_ms` milliseconds.
+    PreviewKeyReleased {
+        held_ms: u32,
+    },
     /// The Viewer is no longer running: it closed itself, or was ended from outside
     /// ([`crate::handover::ViewerExit::Closed`] or `Killed`). Reported the moment its
     /// process ends.
@@ -266,7 +268,7 @@ pub enum Event {
     /// copy, which changes no decision.
     CopyOut(crate::handover::CopyOutRequest),
     /// QuickLook's pipe for this user is held by a process in another session (another
-    /// account on a Shared host, most likely), so apps that use it won't reach qlite.
+    /// account on a Shared host, most likely), so apps that use it won't reach quickloop.
     PipeHeldElsewhere,
     /// An app sent this on QuickLook's pipe ([`crate::quicklook_pipe`], `[apps] quicklook_apps`):
     /// Toggle is that app's Space, Switch its selection moving.
@@ -315,34 +317,26 @@ fn applied(before: &Settings, after: &Settings) -> Vec<Action> {
     actions
 }
 
-/// Where people report problems with qlite.
-pub const ISSUES_URL: &str = "https://github.com/davidmoffatt-web/qlite/issues";
+/// Where people report problems with quickloop.
+pub fn issues_url() -> String {
+    format!("https://github.com/{}/issues", crate::update::REPO)
+}
 
 /// The notice when an experimental file manager support is on (see `[apps]` in the settings).
 pub fn experimental_notice(apps: &[&str]) -> String {
-    format!(
-        "{} support is experimental and hasn't been tested with the real app yet. Debug mode is on, \
-         logging to %LOCALAPPDATA%\\qlite\\qlite-debug.log. If something goes wrong, please open an \
-         issue at {ISSUES_URL}.",
-        match apps {
-            [one] => one.to_string(),
-            [rest @ .., last] => format!("{} and {last}", rest.join(", ")),
-            [] => String::new(),
-        }
-    )
+    let joined = match apps {
+        [one] => one.to_string(),
+        [rest @ .., last] => format!("{} and {last}", rest.join(", ")),
+        [] => String::new(),
+    };
+    crate::i18n::tf("helper.experimental", &[&joined, &issues_url()])
 }
 
-/// The notice when a file manager qlite previews from runs as administrator.
+/// The notice when a file manager quickloop previews from runs as administrator.
 pub fn elevated_notice(m: FileManager) -> String {
     let name = spec(m).name;
-    let how = match m {
-        FileManager::Everything => {
-            "Run Everything normally, not as administrator. To index your drives, install the Everything \
-             Service (Tools > Options > General)."
-        }
-        _ => "Run it normally, not as administrator.",
-    };
-    format!("{name} is running as administrator, so qlite can't preview from it. {how}")
+    let how = if m == FileManager::Everything { crate::i18n::t("helper.elevated_how_everything") } else { crate::i18n::t("helper.elevated_how") };
+    crate::i18n::tf("helper.elevated", &[name, how])
 }
 
 /// The notice for a refused pin.
@@ -354,9 +348,9 @@ pub enum TrayCommand {
     /// Pause or resume: while paused, Space opens no Preview.
     Pause,
     /// Switch the per-user startup entry (standing in for an installer) on or off.
-    /// `on_now`: whether the entry exists now; `exe`: this qlite.exe.
+    /// `on_now`: whether the entry exists now; `exe`: this quickloop.exe.
     StartWithWindows { on_now: bool, exe: PathBuf },
-    /// Open the settings window (`qlite.exe --settings`).
+    /// Open the settings window (`quickloop.exe --settings`).
     OpenSettings,
     /// Draw previews light, dark, or as Windows is.
     Theme(Choice),
@@ -365,7 +359,7 @@ pub enum TrayCommand {
 }
 
 /// The name of the per-user startup entry (a value under the user's `Run` key).
-pub const STARTUP_ENTRY_NAME: &str = "qlite";
+pub const STARTUP_ENTRY_NAME: &str = "Quickloop";
 
 /// The command the startup entry runs: this exe, quoted, as the Helper.
 pub fn startup_command(exe: &Path) -> String {
@@ -374,7 +368,7 @@ pub fn startup_command(exe: &Path) -> String {
 
 /// The program a startup entry's `command` runs: the quoted path at its start, or the whole
 /// command up to its first ` --` flag when it isn't quoted (an entry typed by hand, such as
-/// `C:\qlite\qlite.exe`).
+/// `C:\quickloop\quickloop.exe`).
 pub fn startup_program(command: &str) -> Option<PathBuf> {
     let command = command.trim();
     let path = match command.strip_prefix('"') {
@@ -405,7 +399,7 @@ pub enum Action {
     Paused(bool),
     /// Write the startup entry with this command, or remove it (`None`).
     SetStartup(Option<String>),
-    /// Open the settings window (`qlite.exe --settings`).
+    /// Open the settings window (`quickloop.exe --settings`).
     OpenSettings,
     /// Save this theme choice to the settings file, show it in the tray menu, and tell every
     /// open Preview (pinned ones too) to redraw in it.
@@ -490,6 +484,10 @@ impl Helper {
                 self.failed = None;
                 self.close()
             }
+            // Hold-to-preview (AutoCloseHolding): letting go of the preview key after 750 ms
+            // or more closes the live Preview; a quick tap leaves it open.
+            Event::PreviewKeyReleased { held_ms } if self.settings.auto_close_holding && held_ms >= 750 => self.close(),
+            Event::PreviewKeyReleased { .. } => vec![],
             Event::Key(Key::Click) => self.arrow(Key::Click, SETTLE),
             Event::Key(Key::Arrow) => {
                 self.recheck = true;
@@ -532,10 +530,7 @@ impl Helper {
                 let mut actions = applied(&self.settings, &loaded.settings);
                 self.settings = loaded.settings;
                 if !loaded.problems.is_empty() {
-                    let text = format!(
-                        "Some qlite settings couldn't be read and use their defaults:\n{}",
-                        loaded.problems.join("\n")
-                    );
+                    let text = crate::i18n::tf("helper.settings_problems", &[&loaded.problems.join("\n")]);
                     actions.extend(self.notice_once(text));
                 }
                 if !apps.is_empty() {
@@ -560,9 +555,7 @@ impl Helper {
                 actions.push(Action::Exit);
                 actions
             }
-            Event::QuickLookRunning => self.notice_once(
-                "QuickLook is running too, so both will react to Space. Quit one of them.".to_string(),
-            ),
+            Event::QuickLookRunning => self.notice_once(crate::i18n::t("helper.quicklook_running").to_string()),
             Event::PreviewPinned => {
                 // The window keeps going as a pinned one: nothing to close, nothing to follow.
                 self.shown = None;
@@ -576,13 +569,21 @@ impl Helper {
                 vec![Action::Adopt]
             }
             Event::ElevatedApp(m) => self.notice_once(elevated_notice(m)),
-            Event::PipeHeldElsewhere => self.notice_once(PIPE_ELSEWHERE_NOTICE.to_string()),
+            Event::PipeHeldElsewhere => self.notice_once(crate::i18n::t("helper.pipe_elsewhere").to_string()),
             Event::CopyOut(_) => Vec::new(),
-            Event::PinRefused => vec![Action::Notice(PIN_LIMIT_NOTICE.to_string())],
+            Event::PinRefused => vec![Action::Notice(crate::i18n::t("helper.pin_limit").to_string())],
             Event::SaveSetting(change) => match change {
                 Change::View(key, mode) => {
                     self.settings.set_view_mode(key, mode);
                     vec![Action::SaveSetting(change), Action::PushView(key, mode)]
+                }
+                Change::WordWrap(on) => {
+                    self.settings.word_wrap = on;
+                    vec![Action::SaveSetting(change)]
+                }
+                Change::LineNumbers(on) => {
+                    self.settings.line_numbers = on;
+                    vec![Action::SaveSetting(change)]
                 }
                 _ => vec![Action::SaveSetting(change)],
             },
@@ -710,7 +711,7 @@ impl Helper {
 
     /// Whether Space previews this file, given the types switched off in settings.
     fn previews(&self, path: &Path) -> bool {
-        self.settings.type_enabled(crate::documents::type_of(path))
+        self.settings.type_enabled(crate::documents::type_of(path)) && self.settings.extension_allowed(path)
     }
 
     /// The one-time notice mechanism: an [`Action::Notice`] the first time `text` comes up.

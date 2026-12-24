@@ -1,7 +1,7 @@
 //! The real implementations of what the document layer asks of the OS: local time and code
-//! pages (`qlite::documents::locale`, installed once), and the document hooks
-//! (`qlite::documents::platform`, passed with each document's context): the raw picture
-//! decoders (which picture goes to which is `qlite::documents::picture_decoding`'s job), the
+//! pages (`quickloop::documents::locale`, installed once), and the document hooks
+//! (`quickloop::documents::platform`, passed with each document's context): the raw picture
+//! decoders (which picture goes to which is `quickloop::documents::picture_decoding`'s job), the
 //! media player, fonts, signatures, clipboard and browser.
 
 use std::{
@@ -9,7 +9,7 @@ use std::{
     sync::atomic::{AtomicIsize, Ordering},
 };
 
-use qlite::documents::{
+use quickloop::documents::{
     image::Source,
     later,
     locale::{self, CivilTime, Locale},
@@ -18,8 +18,8 @@ use qlite::documents::{
 };
 use windows::Win32::{
     Foundation::{HWND, SYSTEMTIME},
-    Graphics::Gdi::InvalidateRect,
     Globalization::{MultiByteToWideChar, CP_ACP, MULTI_BYTE_TO_WIDE_CHAR_FLAGS},
+    Graphics::Gdi::InvalidateRect,
     System::Time::SystemTimeToTzSpecificLocalTime,
 };
 
@@ -68,13 +68,7 @@ fn local_time(utc: CivilTime) -> CivilTime {
     };
     let mut l = SYSTEMTIME::default();
     match unsafe { SystemTimeToTzSpecificLocalTime(None, &u, &mut l) } {
-        Ok(()) => CivilTime {
-            year: l.wYear as i64,
-            month: l.wMonth as u32,
-            day: l.wDay as u32,
-            hour: l.wHour as u32,
-            minute: l.wMinute as u32,
-        },
+        Ok(()) => CivilTime { year: l.wYear as i64, month: l.wMonth as u32, day: l.wDay as u32, hour: l.wHour as u32, minute: l.wMinute as u32 },
         Err(_) => utc,
     }
 }
@@ -101,7 +95,7 @@ fn open_image(path: &Path) -> Result<Box<dyn Source>, String> {
     Ok(Box::new(wic::Image::from_file(path)?))
 }
 
-fn open_image_bytes(path: &Path, bytes: qlite::documents::FileBytes) -> Result<Box<dyn Source>, String> {
+fn open_image_bytes(path: &Path, bytes: quickloop::documents::FileBytes) -> Result<Box<dyn Source>, String> {
     Ok(Box::new(wic::Image::from_file_bytes(path, bytes)?))
 }
 
@@ -143,9 +137,9 @@ fn copy_text(text: &str) {
 /// Through the Helper when there is one: it runs at the user's own integrity, where a
 /// sandboxed Viewer may not be allowed to start a browser. It opens only VirusTotal's page.
 fn look_up_hash(hex: &str) {
-    let Some(url) = qlite::handover::virustotal_url(hex) else { return };
+    let Some(url) = quickloop::handover::virustotal_url(hex) else { return };
     if let Some(helper) = super::instance::helper_window() {
-        if super::instance::send(helper, qlite::handover::LOOK_UP_HASH, Some(Path::new(hex))) {
+        if super::instance::send(helper, quickloop::handover::LOOK_UP_HASH, Some(Path::new(hex))) {
             return;
         }
     }

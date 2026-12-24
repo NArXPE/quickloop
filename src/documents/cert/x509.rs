@@ -160,8 +160,17 @@ fn eku_name(oid: &str) -> String {
     .to_string()
 }
 
-const KEY_USAGE: [&str; 9] =
-    ["Digital signature", "Non-repudiation", "Key encipherment", "Data encipherment", "Key agreement", "Certificate signing", "CRL signing", "Encipher only", "Decipher only"];
+const KEY_USAGE: [&str; 9] = [
+    "Digital signature",
+    "Non-repudiation",
+    "Key encipherment",
+    "Data encipherment",
+    "Key agreement",
+    "Certificate signing",
+    "CRL signing",
+    "Encipher only",
+    "Decipher only",
+];
 
 fn alt_name(g: &Tlv) -> Option<String> {
     let s = |b: &[u8]| String::from_utf8_lossy(b).into_owned();
@@ -224,7 +233,8 @@ pub fn parse(t: &Tlv) -> Option<Cert> {
             "2.5.29.17" => c.alt_names = children(value.body).take(500).filter_map(|g| alt_name(&g)).collect(),
             "2.5.29.15" if value.tag == der::BIT_STRING => {
                 let bits = value.body.get(1..).unwrap_or_default();
-                c.key_usage = KEY_USAGE.iter().enumerate().filter(|(i, _)| bits.get(i / 8).is_some_and(|b| b & (0x80 >> (i % 8)) != 0)).map(|(_, n)| *n).collect();
+                c.key_usage =
+                    KEY_USAGE.iter().enumerate().filter(|(i, _)| bits.get(i / 8).is_some_and(|b| b & (0x80 >> (i % 8)) != 0)).map(|(_, n)| *n).collect();
             }
             "2.5.29.37" => c.ext_key_usage = children(value.body).take(32).filter_map(|o| o.oid()).map(|o| eku_name(&o)).collect(),
             "2.5.29.19" => {

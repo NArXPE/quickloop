@@ -103,7 +103,10 @@ pub fn read_with(pkg: &mut Package, show_all: bool) -> Result<Flowed, String> {
 /// and Adobe schemes) are not protection: the text is readable.
 fn protected(pkg: &mut Package) -> bool {
     let Some(enc) = pkg.xml("META-INF/encryption.xml") else { return false };
-    enc.all("EncryptionMethod").into_iter().filter_map(|m| m.attr("Algorithm")).any(|a| !a.contains("idpf.org/2008/embedding") && !a.contains("ns.adobe.com/pdf/enc#RC"))
+    enc.all("EncryptionMethod")
+        .into_iter()
+        .filter_map(|m| m.attr("Algorithm"))
+        .any(|a| !a.contains("idpf.org/2008/embedding") && !a.contains("ns.adobe.com/pdf/enc#RC"))
         || pkg.read("META-INF/rights.xml").is_some()
 }
 

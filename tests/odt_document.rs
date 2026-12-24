@@ -3,7 +3,7 @@
 
 mod support;
 
-use qlite::documents::{self, Color, FixedMeasure, Frame, Item, OpenContext, Rect, TextStyle, Viewport};
+use quickloop::documents::{self, Color, FixedMeasure, Frame, Item, OpenContext, Rect, TextStyle, Viewport};
 use support::{write_zip, TempDir};
 
 const NS: &str = r#"xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" xmlns:draw="urn:oasis:names:tc:opendocument:xmlns:drawing:1.0" xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0" xmlns:xlink="http://www.w3.org/1999/xlink" xmlns:svg="urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0""#;
@@ -14,10 +14,8 @@ fn write(path: &std::path::Path, auto: &str, body: &str, styles: Option<&str>, p
     let content = format!(
         r#"<?xml version="1.0" encoding="UTF-8"?><office:document-content {NS}><office:automatic-styles>{auto}</office:automatic-styles><office:body><office:text>{body}</office:text></office:body></office:document-content>"#
     );
-    let mut entries: Vec<(String, Vec<u8>)> = vec![
-        ("mimetype".into(), b"application/vnd.oasis.opendocument.text".to_vec()),
-        ("content.xml".into(), content.into_bytes()),
-    ];
+    let mut entries: Vec<(String, Vec<u8>)> =
+        vec![("mimetype".into(), b"application/vnd.oasis.opendocument.text".to_vec()), ("content.xml".into(), content.into_bytes())];
     if let Some(s) = styles {
         entries.push((
             "styles.xml".into(),
@@ -119,7 +117,7 @@ fn lists_get_bullets_and_numbers_from_their_list_style() {
     let f = view(&mut doc, 800, 600);
     let t = f.texts();
     for label in ["1.", "2.", "a)", "3.", "-", "\u{2022}"] {
-        assert!(t.iter().any(|s| *s == label), "label {label:?} in {t:?}");
+        assert!(t.contains(&label), "label {label:?} in {t:?}");
     }
     assert!(find(&f, "sub").0.x > find(&f, "two").0.x, "nested list indents further");
 }

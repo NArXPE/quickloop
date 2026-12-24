@@ -1,6 +1,6 @@
 //! HEIC decode measurements on Windows. `heicprobe <files>` decodes each file several ways (WIC,
 //! direct Media Foundation), each in its own process, and prints time, peak commit and peak
-//! working set. `heicprobe --ab old\qlite.exe new\qlite.exe -- <files>` compares two builds'
+//! working set. `heicprobe --ab old\quickloop.exe new\quickloop.exe -- <files>` compares two builds'
 //! photo decoder children on the same files, pixels included.
 mod boxes;
 mod heif;

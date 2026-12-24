@@ -5,7 +5,7 @@ mod support;
 
 use std::io::Write;
 
-use qlite::documents::{
+use quickloop::documents::{
     self,
     flow::RunStyle,
     font::{self, sfnt, woff, Font},
@@ -100,7 +100,18 @@ fn maxp(glyphs: u16) -> Vec<u8> {
 fn tables(family: &str, style: &str, weight: u16, sel: u16, ranges: &[(u16, u16)]) -> Vec<([u8; 4], Vec<u8>)> {
     let full = format!("{family} {style}");
     vec![
-        (*b"name", name_table(&[(0, "Copyright 2026 Example Foundry"), (1, family), (2, style), (4, &full), (5, "Version 2.001"), (9, "Ada Lane"), (13, "SIL Open Font License 1.1")])),
+        (
+            *b"name",
+            name_table(&[
+                (0, "Copyright 2026 Example Foundry"),
+                (1, family),
+                (2, style),
+                (4, &full),
+                (5, "Version 2.001"),
+                (9, "Ada Lane"),
+                (13, "SIL Open Font License 1.1"),
+            ]),
+        ),
         (*b"OS/2", os2(weight, sel)),
         (*b"maxp", maxp(812)),
         (*b"cmap", cmap(ranges)),
@@ -184,7 +195,18 @@ fn a_font_shows_its_names_off_windows_without_samples() {
     let mut doc = open(&dir, "Harbour-Bold.ttf", &latin_font());
     assert_eq!(doc.kind(), "font");
     let t = texts(&mut doc);
-    for want in ["TrueType font", "Harbour Sans Bold", "Harbour Sans", "Bold, weight 700", "2.001", "Ada Lane", "SIL Open Font License 1.1", "812", "Copyright 2026 Example Foundry", "Windows couldn't load this font"] {
+    for want in [
+        "TrueType font",
+        "Harbour Sans Bold",
+        "Harbour Sans",
+        "Bold, weight 700",
+        "2.001",
+        "Ada Lane",
+        "SIL Open Font License 1.1",
+        "812",
+        "Copyright 2026 Example Foundry",
+        "Windows couldn't load this font",
+    ] {
         assert!(t.contains(want), "{want:?} missing from {t}");
     }
     assert!(!t.contains("quick brown fox"), "no samples without the font: {t}");
@@ -199,7 +221,14 @@ fn no_woff2(_: &[u8]) -> Result<Vec<u8>, String> {
 }
 
 fn sample_items(font: &Font) -> Vec<(String, Family, i32, bool)> {
-    let mut doc = documents::flow::FlowDocument::plain_boxed("font", font.cards(&Default::default()), Default::default(), documents::flow::NoPictures, |_, _| None, documents::Host::INLINE);
+    let mut doc = documents::flow::FlowDocument::plain_boxed(
+        "font",
+        font.cards(&Default::default()),
+        Default::default(),
+        documents::flow::NoPictures,
+        |_, _| None,
+        documents::Host::INLINE,
+    );
     let frame = doc.view(&Viewport::new(1400, 100_000), &FixedMeasure);
     frame
         .items
@@ -222,7 +251,7 @@ fn once_loaded_the_samples_are_drawn_in_the_font_at_each_size() {
         n => panic!("{n} faces"),
     }
     .expect("samples use the loaded face");
-    assert_eq!(font::face_name(id), Some(format!("qlite preview {id}")), "loaded under its private name");
+    assert_eq!(font::face_name(id), Some(format!("Quickloop preview {id}")), "loaded under its private name");
     let items = sample_items(&font);
     let ladder: Vec<i32> = items.iter().filter(|(t, f, _, _)| t.starts_with("The quick") && *f == Family::Loaded(id)).map(|i| i.2).collect();
     assert_eq!(ladder.len(), font::LADDER.len(), "one sample line per size: {items:?}");
@@ -311,10 +340,10 @@ fn faces_load_under_a_private_name_and_blank_names_fall_back_to_the_file_name() 
     let junk = sfnt_from(&[0, 1, 0, 0], tables(".\u{7f}", "\u{7f}", 400, 0x40, LATIN), 0);
     let f = &sfnt::faces(&junk)[0];
     assert!(f.family.is_empty() && f.full_name.is_empty(), "{f:?}");
-    let names = vec!["qlite preview 9".to_string()];
+    let names = vec!["Quickloop preview 9".to_string()];
     let copy = sfnt::private_copy(&junk, &names, std::slice::from_ref(f)).unwrap();
     let back = &sfnt::faces(&copy)[0];
-    assert_eq!((back.family.as_str(), back.full_name.as_str(), back.version.as_str()), ("qlite preview 9", "qlite preview 9 Regular", "Version 2.001"));
+    assert_eq!((back.family.as_str(), back.full_name.as_str(), back.version.as_str()), ("Quickloop preview 9", "Quickloop preview 9 Regular", "Version 2.001"));
     assert_eq!(back.glyphs, 812, "the other tables are untouched");
 
     let dir = TempDir::new("font-junk");
@@ -323,9 +352,9 @@ fn faces_load_under_a_private_name_and_blank_names_fall_back_to_the_file_name() 
     assert!(t.contains("NoNames.ttf") && !t.contains('\u{7f}'), "{t}");
 }
 
-/// GDI, faked: refuses any font that carries a private "qlite preview" name.
+/// GDI, faked: refuses any font that carries a private "Quickloop preview" name.
 fn refuses_renamed(b: &[u8]) -> Result<Box<dyn std::any::Any>, String> {
-    let marker: Vec<u8> = "qlite preview".encode_utf16().flat_map(u16::to_be_bytes).collect();
+    let marker: Vec<u8> = "Quickloop preview".encode_utf16().flat_map(u16::to_be_bytes).collect();
     if b.windows(marker.len()).any(|w| w == marker) {
         Err("refused".into())
     } else {
@@ -353,9 +382,9 @@ fn a_symbol_font_keeps_its_names_in_the_symbol_encoding() {
     let b = sfnt_from(&[0, 1, 0, 0], t, 0);
     let f = sfnt::faces(&b).remove(0);
     assert!(f.symbol);
-    let copy = sfnt::private_copy(&b, &["qlite preview 3".to_string()], std::slice::from_ref(&f)).unwrap();
+    let copy = sfnt::private_copy(&b, &["Quickloop preview 3".to_string()], std::slice::from_ref(&f)).unwrap();
     let name = sfnt::table(&copy, 0, b"name").unwrap();
     // The first record is ours: platform 3, encoding 0 (symbol).
     assert_eq!(&name[6..10], &[0, 3, 0, 0]);
-    assert_eq!(sfnt::faces(&copy)[0].family, "qlite preview 3");
+    assert_eq!(sfnt::faces(&copy)[0].family, "Quickloop preview 3");
 }

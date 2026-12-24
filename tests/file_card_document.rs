@@ -2,7 +2,7 @@
 
 mod support;
 
-use qlite::documents::{self, file_card, Document, FixedMeasure, OpenContext, Viewport};
+use quickloop::documents::{self, file_card, Document, FixedMeasure, OpenContext, Viewport};
 use std::time::{Duration, SystemTime};
 use support::TempDir;
 
@@ -15,7 +15,7 @@ fn an_unsupported_file_shows_its_name_type_size_and_date() {
     let dir = TempDir::new("card");
     let p = dir.join("Budget.unknownext");
     std::fs::write(&p, vec![0u8; 2560]).unwrap(); // binary: text would open as text
-    // 2021-03-04 12:00:00 UTC
+                                                  // 2021-03-04 12:00:00 UTC
     let when = SystemTime::UNIX_EPOCH + Duration::from_secs(1_614_859_200);
     std::fs::File::options().write(true).open(&p).unwrap().set_modified(when).unwrap();
 
@@ -81,10 +81,10 @@ fn a_pinned_file_that_was_moved_or_deleted_says_so() {
 
 #[test]
 fn a_refused_file_says_why_and_reads_nothing() {
-    let card = file_card::refused(std::path::Path::new(r"C:\nowhere\secret.pdf"), "apps in an AppContainer can't read qlite.exe.");
+    let card = file_card::refused(std::path::Path::new(r"C:\nowhere\secret.pdf"), "apps in an AppContainer can't read quickloop.exe.");
     let _ = card;
-    let text = file_card::refused_text("apps in an AppContainer can't read qlite.exe.");
+    let text = file_card::refused_text("apps in an AppContainer can't read quickloop.exe.");
     assert!(text.starts_with("Not opened"));
-    assert!(text.ends_with("can't read qlite.exe."));
+    assert!(text.ends_with("can't read quickloop.exe."));
     assert!(!file_card::refused_text("").contains(": ."));
 }

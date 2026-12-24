@@ -1,4 +1,4 @@
-"""Draws qlite's icon at every size the .ico carries and writes assets/qlite.ico.
+"""Draws Quickloop's icon at every size the .ico carries and writes assets/quickloop.ico.
 
     python3 assets/make_icon.py          (needs Pillow)
 
@@ -125,7 +125,7 @@ def ico(images):
 if __name__ == "__main__":
     here = Path(__file__).parent
     images = [draw(s) for s in SIZES]
-    out = here / "qlite.ico"
+    out = here / "quickloop.ico"
     out.write_bytes(ico(images))
     print(f"{out}: {out.stat().st_size} bytes")
     if len(sys.argv) > 1:  # optional preview sheet

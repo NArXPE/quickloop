@@ -1,4 +1,4 @@
-//! "Copy to..." on Windows (see `qlite::copy_out`). The Viewer asks the Helper
+//! "Copy to..." on Windows (see `quickloop::copy_out`). The Viewer asks the Helper
 //! ([`COPY_OUT`]), which shows the folder dialog over the Preview and copies the unpacked
 //! files out of the Viewer's staging folder: a sandboxed Viewer can write nowhere else. An
 //! unsandboxed Viewer with no Helper does both itself.
@@ -10,12 +10,12 @@
 //! window, and is never believed about which file it shows.
 //!
 //! Every message could come from any low-integrity process, so the Helper only acts on what it
-//! checks itself, by handle: the window must be a Preview of a process running this qlite.exe;
+//! checks itself, by handle: the window must be a Preview of a process running this quickloop.exe;
 //! the staging folder is opened once, when the request arrives, must be that process's own
-//! (`qlite-archive-<pid>-n`) and is held, so it can't be renamed or swapped during the folder
+//! (`quickloop-archive-<pid>-n`) and is held, so it can't be renamed or swapped during the folder
 //! dialog; each file and folder in it is opened without following a link and checked on the
 //! open handle ([`open_plain`]); the picked folder is opened right after the dialog and held,
-//! and refused inside qlite's own low-integrity folder. The dialog and the copy run in a
+//! and refused inside quickloop's own low-integrity folder. The dialog and the copy run in a
 //! short-lived `--copy-out` process ([`serve`]), so the Helper's memory stays as it was.
 
 use std::{
@@ -26,7 +26,7 @@ use std::{
     sync::{Mutex, OnceLock},
 };
 
-use qlite::{
+use quickloop::{
     copy_out::{self, Opened},
     handover::{self, CopyOutcome, COPY_DONE, COPY_OUT},
     settings::Seen,
@@ -36,11 +36,11 @@ use windows::{
     Win32::{
         Foundation::{CloseHandle, HANDLE, HWND, WAIT_OBJECT_0},
         Storage::FileSystem::{
-            GetDiskFreeSpaceExW, GetFileInformationByHandle, GetFinalPathNameByHandleW, GetVolumeInformationByHandleW, BY_HANDLE_FILE_INFORMATION, FILE_FLAG_BACKUP_SEMANTICS, FILE_FLAG_OPEN_REPARSE_POINT,
-            FILE_NAME_NORMALIZED, FILE_SHARE_READ, FILE_SHARE_WRITE,
+            GetDiskFreeSpaceExW, GetFileInformationByHandle, GetFinalPathNameByHandleW, GetVolumeInformationByHandleW, BY_HANDLE_FILE_INFORMATION,
+            FILE_FLAG_BACKUP_SEMANTICS, FILE_FLAG_OPEN_REPARSE_POINT, FILE_NAME_NORMALIZED, FILE_SHARE_READ, FILE_SHARE_WRITE,
         },
-        System::Threading::{OpenProcess, WaitForSingleObject, PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_SYNCHRONIZE},
         System::Com::{CoCreateInstance, CoInitializeEx, CoTaskMemFree, CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED},
+        System::Threading::{OpenProcess, WaitForSingleObject, PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_SYNCHRONIZE},
         UI::{
             Shell::{FileOpenDialog, IFileOpenDialog, FOS_FORCEFILESYSTEM, FOS_PATHMUSTEXIST, FOS_PICKFOLDERS, SIGDN_FILESYSPATH},
             WindowsAndMessaging::{AllowSetForegroundWindow, GetClassNameW, GetWindowThreadProcessId, IsWindow},
@@ -174,16 +174,14 @@ pub fn start(staging: &Path, items: usize, done: Done) {
 /// No Helper took it: an unsandboxed Viewer copies by itself, on a thread of its own.
 fn fallback(hwnd: HWND, items: usize, staging: &Path, done: Done) {
     if super::sandbox::active() {
-        return done(CopyOutcome::Failed("qlite's background helper isn't running, so the files can't be copied out".to_string()));
+        return done(CopyOutcome::Failed("Quickloop's background helper isn't running, so the files can't be copied out".to_string()));
     }
     let Some(held) = hold_staging(staging, std::process::id()) else {
         return done(CopyOutcome::Failed("Couldn't read the unpacked files".to_string()));
     };
     let owner = hwnd.0 as isize;
     let files = shown_by(std::process::id());
-    let _ = std::thread::Builder::new()
-        .name("copy-out".into())
-        .spawn(move || done(run(HWND(owner as *mut _), items, &held, mark_of(&files).as_deref())));
+    let _ = std::thread::Builder::new().name("copy-out".into()).spawn(move || done(run(HWND(owner as *mut _), items, &held, mark_of(&files).as_deref())));
 }
 
 fn take(staging: &Path) -> Option<Done> {
@@ -262,12 +260,12 @@ fn start_copy(req: handover::CopyOutRequest, pid: u32) -> Result<(), &'static st
     let held = hold_staging(&req.staging, pid).ok_or("Couldn't read the unpacked files")?;
     // The files this Helper handed that process: a Viewer it never handed anything gets
     // copies marked as from the Internet.
-    let args = qlite::cli::CopyOutArgs { window: req.hwnd, items: req.items, staging: held.path.clone(), reply: req.staging, archives: shown_by(pid) };
+    let args = quickloop::cli::CopyOutArgs { window: req.hwnd, items: req.items, staging: held.path.clone(), reply: req.staging, archives: shown_by(pid) };
     // The dialog and the copy run in a short-lived process of their own: a shell folder dialog
     // loads about 10 MB the Helper would otherwise keep until it restarts.
     let exe = std::env::current_exe().map_err(|_| "Couldn't start the copy")?;
     let mut command = std::process::Command::new(exe);
-    command.args(qlite::cli::copy_out_args(&args));
+    command.args(quickloop::cli::copy_out_args(&args));
     let spawned = {
         let _spawning = super::low_spawn::spawn_lock();
         command.spawn()
@@ -294,10 +292,10 @@ fn start_copy(req: handover::CopyOutRequest, pid: u32) -> Result<(), &'static st
     Ok(())
 }
 
-/// The "Copy to..." process the Helper starts ([`qlite::cli::Role::CopyOut`]): checks the
+/// The "Copy to..." process the Helper starts ([`quickloop::cli::Role::CopyOut`]): checks the
 /// request again (anyone can start it, at their own level), asks for a folder over the
 /// Preview, copies, tells the Preview, and exits 0 once it has answered.
-pub fn serve(args: &qlite::cli::CopyOutArgs) -> i32 {
+pub fn serve(args: &quickloop::cli::CopyOutArgs) -> i32 {
     let hwnd = HWND(args.window as *mut _);
     let outcome = match our_preview(hwnd).and_then(|pid| hold_staging(&args.staging, pid)) {
         Some(held) => run(hwnd, args.items, &held, mark_of(&args.archives).as_deref()),
@@ -312,7 +310,7 @@ pub fn serve(args: &qlite::cli::CopyOutArgs) -> i32 {
 }
 
 /// The process behind `hwnd`, if it is a Preview window (the live one or a pinned one) of a
-/// process running this same qlite.exe. Any program may register a window of that class.
+/// process running this same quickloop.exe. Any program may register a window of that class.
 pub(super) fn our_preview(hwnd: HWND) -> Option<u32> {
     let mut name = [0u16; 64];
     unsafe {
@@ -397,7 +395,7 @@ fn final_path(f: &File) -> Option<PathBuf> {
 
 /// The folder the user picked, opened right after the dialog (a link they picked, such as a
 /// OneDrive folder, is followed: it is their choice) and held, so it stays the folder copied
-/// into; with its real path. Refused inside qlite's own low-integrity folder, which any
+/// into; with its real path. Refused inside quickloop's own low-integrity folder, which any
 /// sandboxed process may change under the copy, and in any folder labelled Low.
 fn hold_destination(picked: &Path) -> Result<Held, String> {
     let dir = OpenOptions::new()
@@ -409,7 +407,7 @@ fn hold_destination(picked: &Path) -> Result<Held, String> {
     let path = final_path(&dir).ok_or_else(|| format!("Couldn't open {}", picked.display()))?;
     let low = super::low_dir().and_then(|d| std::fs::canonicalize(d).ok());
     if low.is_some_and(|low| path.starts_with(low)) {
-        return Err("qlite's own temporary folder can't take copies: pick another folder".to_string());
+        return Err("Quickloop's own temporary folder can't take copies: pick another folder".to_string());
     }
     // Folders made in a Low folder are Low too, so a sandboxed process could swap one for a
     // link while files are copied into it by name.
@@ -468,7 +466,7 @@ fn pick_folder(owner: HWND, title: &str) -> Option<PathBuf> {
     }
 }
 
-/// Checks on a real Windows file system (`cargo test --bin qlite` on Windows). Kept under
+/// Checks on a real Windows file system (`cargo test --bin quickloop` on Windows). Kept under
 /// `tests/` because they make and remove scratch folders, which app code never does.
 #[cfg(test)]
 #[path = "../../tests/win/copy_out_checks.rs"]

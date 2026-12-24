@@ -180,7 +180,11 @@ pub enum Seg {
 pub enum Brush {
     Solid(Color),
     /// Colours along the line from `from` to `to`, at positions 0 to 1, first to last.
-    Linear { from: (f32, f32), to: (f32, f32), stops: Vec<(f32, Color)> },
+    Linear {
+        from: (f32, f32),
+        to: (f32, f32),
+        stops: Vec<(f32, Color)>,
+    },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]

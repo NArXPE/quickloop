@@ -60,7 +60,7 @@ pub struct Psd {
 }
 
 fn bad() -> String {
-    "This Photoshop file is damaged or not one qlite can read".to_string()
+    "This Photoshop file is damaged or not one Quickloop can read".to_string()
 }
 
 fn be16(b: &[u8]) -> u16 {
@@ -200,7 +200,7 @@ impl Psd {
                 }
                 (starts, Some(lens))
             }
-            _ => return Err("This Photoshop file's picture is stored in a way qlite can't read (zip)".to_string()),
+            _ => return Err("This Photoshop file's picture is stored in a way Quickloop can't read (zip)".to_string()),
         };
 
         // Which output column each source column lands in, and how many land in each.
@@ -241,7 +241,7 @@ impl Psd {
                         let out = &mut planes[plane][oy * tw..(oy + 1) * tw];
                         for ((o, a), &n) in out.iter_mut().zip(&acc[k]).zip(&per_col) {
                             let d = n * rows_in;
-                            *o = if d == 0 { 0 } else { ((*a + d / 2) / d) as u8 };
+                            *o = (*a + d / 2).checked_div(d).map_or(0, |v| v as u8);
                         }
                         acc[k].fill(0);
                     }
@@ -271,6 +271,7 @@ impl Psd {
         }
     }
 
+    #[allow(clippy::needless_range_loop)]
     fn to_bitmap(&self, planes: &[Vec<u8>], tw: usize, th: usize) -> Bitmap {
         let mut bgrx = Vec::with_capacity(tw * th * 4);
         for i in 0..tw * th {
@@ -448,6 +449,7 @@ impl Psd {
         let mut c = [0u8; 2];
         read_exact_at(r, at, &mut c)?;
         let (lw, lh) = (g.lw, g.lh);
+        #[allow(clippy::type_complexity)]
         let mut rows: Box<dyn FnMut(&mut R, &mut [u8]) -> Result<(), String>> = match be16(&c) {
             0 => Box::new(|r: &mut R, row: &mut [u8]| r.read_exact(row).map_err(|_| bad())),
             1 => {
@@ -538,11 +540,7 @@ struct Layer {
 
 /// A layer's group marker, from its `lsct` (or `lsdk`) additional information.
 fn section_type(extra: &[u8]) -> u32 {
-    [&b"8BIMlsct"[..], &b"8BIMlsdk"[..]]
-        .iter()
-        .find_map(|key| memchr::memmem::find(extra, key))
-        .and_then(|i| extra.get(i + 12..i + 16))
-        .map_or(0, be32)
+    [&b"8BIMlsct"[..], &b"8BIMlsdk"[..]].iter().find_map(|key| memchr::memmem::find(extra, key)).and_then(|i| extra.get(i + 12..i + 16)).map_or(0, be32)
 }
 
 /// Layers are listed bottom first, and a group's own record (its visibility) comes after

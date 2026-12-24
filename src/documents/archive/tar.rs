@@ -145,7 +145,11 @@ impl<R: Skip> Entries<R> {
             let name = self.long_name.take().unwrap_or_else(|| {
                 let name = text(&h[..100]);
                 let prefix = if ustar { text(&h[345..500]) } else { String::new() };
-                if prefix.is_empty() { name } else { format!("{prefix}/{name}") }
+                if prefix.is_empty() {
+                    name
+                } else {
+                    format!("{prefix}/{name}")
+                }
             });
             let size = self.pax_size.take().unwrap_or(size);
             let mtime = self.pax_mtime.take().or_else(|| octal(&h[136..148]));
@@ -163,7 +167,9 @@ impl<R: Skip> Entries<R> {
                 name,
                 is_dir: false,
                 size: has_data.then_some(size),
-                modified: mtime.and_then(|s| UNIX_EPOCH.checked_add(Duration::from_secs(s))).filter(|t| *t > UNIX_EPOCH && *t < SystemTime::now() + Duration::from_secs(86_400 * 366 * 100)),
+                modified: mtime
+                    .and_then(|s| UNIX_EPOCH.checked_add(Duration::from_secs(s)))
+                    .filter(|t| *t > UNIX_EPOCH && *t < SystemTime::now() + Duration::from_secs(86_400 * 366 * 100)),
                 local: None,
             }));
         }

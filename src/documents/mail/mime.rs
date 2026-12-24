@@ -4,7 +4,6 @@
 
 use std::{io, ops::Range, path::Path, rc::Rc};
 
-
 use super::{Attachment, Body, Content, Copier, Message, MAX_DEPTH};
 
 /// Most multipart/* entities inside one another that are walked; deeper ones are skipped.
@@ -164,8 +163,7 @@ impl Walk<'_> {
     /// A `multipart/<sub>` entity: the parts the walk shows (see [`Walk::entity`]).
     fn multipart(&mut self, ent: &Entity, sub: &str, boundary: &[u8]) {
         let parts = split_multipart(self.bytes(&ent.body), ent.body.start, boundary);
-        let parts: Vec<Entity> =
-            parts.into_iter().map(|r| Entity::parse(&slice(self.buf)[r.clone()], r.start)).collect();
+        let parts: Vec<Entity> = parts.into_iter().map(|r| Entity::parse(&slice(self.buf)[r.clone()], r.start)).collect();
         if sub == "alternative" {
             // The richest version the walk understands: HTML over plain text; a related
             // part (HTML with its pictures) counts as HTML.
@@ -222,13 +220,7 @@ impl Walk<'_> {
             let nested = message_at(self.buf, ent.body.clone(), self.depth + 1);
             let name = filename.unwrap_or_else(|| attached_name(&nested.subject));
             let size = ent.body.len() as u64;
-            self.attachments.push(Attachment {
-                name,
-                content_id: None,
-                hidden: false,
-                size,
-                content: Content::Message(Box::new(nested)),
-            });
+            self.attachments.push(Attachment { name, content_id: None, hidden: false, size, content: Content::Message(Box::new(nested)) });
             return;
         }
 
@@ -322,7 +314,7 @@ fn split_multipart(data: &[u8], base: usize, boundary: &[u8]) -> Vec<Range<usize
         // The boundary must end there: "--b1" is no delimiter line for boundary "b1" when the
         // line reads "--b10".
         let rest = &data[after..];
-        let ends = rest.starts_with(b"--") || rest.iter().find(|&&b| b != b' ' && b != b'\t').map_or(true, |&b| b == b'\r' || b == b'\n');
+        let ends = rest.starts_with(b"--") || rest.iter().find(|&&b| b != b' ' && b != b'\t').is_none_or(|&b| b == b'\r' || b == b'\n');
         if line_start && ends {
             let close = data[after..].starts_with(b"--");
             let eol = memchr::memchr(b'\n', &data[after..]).map_or(data.len(), |e| after + e + 1);
@@ -642,5 +634,4 @@ mod tests {
         assert!(parse_date("Mon, 30 Nov 2026 10:00:00 +0\u{e9}00").is_none());
         assert!(parse_date("Mon, 30 Nov 2026 10:00:00 -\u{e9}\u{e9}\u{e9}").is_none());
     }
-
 }

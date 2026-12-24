@@ -2,8 +2,8 @@
 
 use std::path::PathBuf;
 
-use qlite::file_managers::{by_class, by_exe, focus_on, parse_copied, spec, window_text_path, FileManager, FocusOn, Read, Switches, ALL};
-use qlite::helper::Selection;
+use quickloop::file_managers::{by_class, by_exe, focus_on, parse_copied, spec, window_text_path, FileManager, FocusOn, Read, Switches, ALL};
+use quickloop::helper::Selection;
 
 fn on(apps: &[FileManager]) -> Switches {
     let mut s = Switches::default();
@@ -22,7 +22,7 @@ fn explorer_the_desktop_and_file_dialogs_are_known_by_class_and_always_on() {
     assert_eq!(by_class("WorkerW", off), Some(FileManager::Desktop));
     assert_eq!(by_class("#32770", off), Some(FileManager::FileDialog));
     assert_eq!(by_class("Notepad", off), None);
-    assert_eq!(by_class("qlite_window", off), None);
+    assert_eq!(by_class("quickloop_window", off), None);
 }
 
 #[test]
@@ -63,10 +63,7 @@ fn switches_only_matter_for_opt_in_apps() {
 #[test]
 fn every_opt_in_app_has_a_settings_key_and_a_label() {
     let opt_in: Vec<_> = ALL.iter().filter(|m| spec(**m).setting.is_some()).collect();
-    assert_eq!(
-        opt_in,
-        [&FileManager::Everything, &FileManager::FilePilot, &FileManager::OneCommander, &FileManager::QuickLookApps]
-    );
+    assert_eq!(opt_in, [&FileManager::Everything, &FileManager::FilePilot, &FileManager::OneCommander, &FileManager::QuickLookApps]);
     let keys: Vec<_> = opt_in.iter().map(|m| spec(**m).setting.unwrap()).collect();
     assert_eq!(keys, ["everything", "filepilot", "onecommander", "quicklook_apps"], "the settings file's keys stay as they were");
     for m in opt_in {
@@ -179,7 +176,7 @@ mod remembered_app {
     //! The hook remembers the last process it looked up, so it doesn't read the exe name on
     //! every key press. What it remembers must stop counting once the switches change.
 
-    use qlite::file_managers::{ExeCache, FileManager, Switches};
+    use quickloop::file_managers::{ExeCache, FileManager, Switches};
 
     fn with(m: FileManager) -> Switches {
         let mut s = Switches::default();
@@ -233,7 +230,7 @@ mod remembered_app {
 
 #[test]
 fn explorers_xaml_list_is_an_items_view_but_a_bare_xaml_box_is_not() {
-    use qlite::file_managers::XAML_ITEMS_VIEW;
+    use quickloop::file_managers::XAML_ITEMS_VIEW;
     assert_eq!(focus_on(FileManager::Explorer, XAML_ITEMS_VIEW, || false), FocusOn::XamlItems);
     // The address and search boxes: a XAML input window outside the shell view.
     assert_eq!(focus_on(FileManager::Explorer, "InputSiteWindowClass", || false), FocusOn::Other);

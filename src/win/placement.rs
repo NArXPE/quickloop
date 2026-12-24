@@ -1,8 +1,8 @@
-//! Win32 side of the Preview's placement: gathers the facts for `qlite::placement::place`
+//! Win32 side of the Preview's placement: gathers the facts for `quickloop::placement::place`
 //! (Explorer's window, the monitors and their DPI), saves where the Preview was left, and
-//! follows DPI changes. Every decision is in `qlite::placement`.
+//! follows DPI changes. Every decision is in `quickloop::placement`.
 
-use qlite::{
+use quickloop::{
     file_managers::{self, Switches},
     placement::{cascade, place, Monitor, CASCADE_STEP},
     settings::{self, WindowRect},
@@ -15,7 +15,6 @@ use windows::Win32::{
         WindowsAndMessaging::*,
     },
 };
-
 
 fn rect_of(r: RECT) -> WindowRect {
     WindowRect { x: r.left, y: r.top, width: r.right - r.left, height: r.bottom - r.top }
@@ -74,10 +73,7 @@ unsafe fn monitors() -> Vec<Monitor> {
             let (mut dx, mut dy) = (96u32, 96u32);
             let _ = GetDpiForMonitor(m, MDT_EFFECTIVE_DPI, &mut dx, &mut dy);
             let primary = info.dwFlags & MONITORINFOF_PRIMARY != 0;
-            out.push((
-                primary,
-                Monitor { area: rect_of(info.rcMonitor), work: rect_of(info.rcWork), scale: dx as f32 / 96.0 },
-            ));
+            out.push((primary, Monitor { area: rect_of(info.rcMonitor), work: rect_of(info.rcWork), scale: dx as f32 / 96.0 }));
         }
         TRUE
     }
@@ -99,15 +95,7 @@ pub fn scale_of(hwnd: HWND) -> f32 {
 pub fn dpi_changed(hwnd: HWND, wparam: usize, lparam: LPARAM) -> f32 {
     unsafe {
         let r = &*(lparam.0 as *const RECT);
-        let _ = SetWindowPos(
-            hwnd,
-            None,
-            r.left,
-            r.top,
-            r.right - r.left,
-            r.bottom - r.top,
-            SWP_NOZORDER | SWP_NOACTIVATE,
-        );
+        let _ = SetWindowPos(hwnd, None, r.left, r.top, r.right - r.left, r.bottom - r.top, SWP_NOZORDER | SWP_NOACTIVATE);
     }
     (wparam & 0xffff) as f32 / 96.0
 }

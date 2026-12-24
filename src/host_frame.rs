@@ -4,7 +4,7 @@
 //! accent) in the host's colours. Pages with colours of their own (PDF, Word) keep them.
 //!
 //! The request is one string, `key=value` pairs split by `;`, given as
-//! `qlite.exe --toggle <path> --host "<spec>"` (or after `--switch`):
+//! `quickloop.exe --toggle <path> --host "<spec>"` (or after `--switch`):
 //!
 //! ```text
 //! frame=120,80,900,640;corners=round;theme=dark;bg=#1C1B21;text=#F4F3F8;accent=#22D3EE;ready=Local\wisp-preview-ready
@@ -23,7 +23,7 @@
 //!   close box, `--close`, or a toggle on the same file), so the host can animate back. Same
 //!   rules as `ready`.
 //!
-//! Both events are set and never reset by qlite: create them auto-reset, or reset them
+//! Both events are set and never reset by quickloop: create them auto-reset, or reset them
 //! before each request.
 //!
 //! Unknown keys are ignored, so a host can send more than this version reads. A value that

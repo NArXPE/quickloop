@@ -1,4 +1,4 @@
-//! QuickLook's named pipe, which qlite can answer in QuickLook's place.
+//! QuickLook's named pipe, which quickloop can answer in QuickLook's place.
 //!
 //! Some file managers hand the selected file to QuickLook (QL-Win) themselves instead of
 //! waiting for QuickLook to read Explorer's selection: RustyFiles ("Space opens QuickLook") and
@@ -7,7 +7,7 @@
 //! the message is `QuickLook.App.PipeMessages.Toggle` (open the file, or close the preview of
 //! it) or `QuickLook.App.PipeMessages.Switch` (move an open preview to the file; nothing while
 //! none is open). With `[apps] quicklook_apps` on, the Helper listens on that pipe while
-//! QuickLook itself isn't, so those apps reach qlite with no change on their side.
+//! QuickLook itself isn't, so those apps reach quickloop with no change on their side.
 //!
 //! This file is the platform-free part: the pipe's name and what a line asks for. The pipe
 //! itself is in `src/win/quicklook_pipe.rs`.
@@ -39,7 +39,7 @@ const PREFIX: &str = "QuickLook.App.PipeMessages.";
 /// QuickLook's protocol knows.
 pub const MAX_BYTES: usize = 64 * 1024;
 
-/// The message in one line, or `None` for one qlite doesn't act on: QuickLook's other messages
+/// The message in one line, or `None` for one quickloop doesn't act on: QuickLook's other messages
 /// (Invoke, Forget, Fullscreen, Reload, Quit, RunAndClose), anything malformed, and a path
 /// that isn't a full one (a drive or a share).
 pub fn parse(line: &str) -> Option<Message> {

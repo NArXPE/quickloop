@@ -2,7 +2,7 @@
 
 use std::path::PathBuf;
 
-use qlite::quicklook_pipe::{parse, parse_all, pipe_name, Message, MAX_BYTES};
+use quickloop::quicklook_pipe::{parse, parse_all, pipe_name, Message, MAX_BYTES};
 
 #[test]
 fn the_pipe_is_named_after_the_user_as_quicklook_names_it() {
@@ -11,30 +11,18 @@ fn the_pipe_is_named_after_the_user_as_quicklook_names_it() {
 
 #[test]
 fn rustyfiles_lines_have_an_empty_options_field() {
-    assert_eq!(
-        parse("QuickLook.App.PipeMessages.Toggle|C:\\A folder\\photo.jpg|\r\n"),
-        Some(Message::Toggle(PathBuf::from(r"C:\A folder\photo.jpg")))
-    );
-    assert_eq!(
-        parse("QuickLook.App.PipeMessages.Switch|C:\\A folder\\b.pdf|\r\n"),
-        Some(Message::Switch(PathBuf::from(r"C:\A folder\b.pdf")))
-    );
+    assert_eq!(parse("QuickLook.App.PipeMessages.Toggle|C:\\A folder\\photo.jpg|\r\n"), Some(Message::Toggle(PathBuf::from(r"C:\A folder\photo.jpg"))));
+    assert_eq!(parse("QuickLook.App.PipeMessages.Switch|C:\\A folder\\b.pdf|\r\n"), Some(Message::Switch(PathBuf::from(r"C:\A folder\b.pdf"))));
 }
 
 #[test]
 fn arke_lines_have_no_options_field() {
-    assert_eq!(
-        parse("QuickLook.App.PipeMessages.Toggle|D:\\Work\\report.docx\r\n"),
-        Some(Message::Toggle(PathBuf::from(r"D:\Work\report.docx")))
-    );
+    assert_eq!(parse("QuickLook.App.PipeMessages.Toggle|D:\\Work\\report.docx\r\n"), Some(Message::Toggle(PathBuf::from(r"D:\Work\report.docx"))));
 }
 
 #[test]
 fn options_after_the_path_are_ignored() {
-    assert_eq!(
-        parse("QuickLook.App.PipeMessages.Toggle|\\\\server\\share\\a.txt|Topmost,Foo"),
-        Some(Message::Toggle(PathBuf::from(r"\\server\share\a.txt")))
-    );
+    assert_eq!(parse("QuickLook.App.PipeMessages.Toggle|\\\\server\\share\\a.txt|Topmost,Foo"), Some(Message::Toggle(PathBuf::from(r"\\server\share\a.txt"))));
 }
 
 #[test]

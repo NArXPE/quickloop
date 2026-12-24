@@ -9,10 +9,10 @@ use std::{
     time::{Duration, Instant},
 };
 
-use qlite::documents::{
+use quickloop::documents::{
     later,
     listing::{self, Cost, End, Entry, Whole},
-    Host, Document, Item, FixedMeasure, OpenContext, Viewport,
+    Document, FixedMeasure, Host, Item, OpenContext, Viewport,
 };
 
 fn inline() -> OpenContext {
@@ -190,9 +190,7 @@ fn folders_show_no_size_when_not_every_entry_was_read() {
 fn a_long_listing_opens_with_its_folders_closed_and_a_click_opens_one() {
     let entries = ["a", "b", "c"].into_iter().flat_map(|d| (0..30).map(move |i| file(&format!("{d}/f{i:02}"), 1)));
     let mut doc = listing::new(Whole(entries.collect::<Vec<_>>().into_iter()), Cost::Cheap, "zip", "", &inline());
-    let names = |doc: &mut Box<dyn Document>| -> Vec<String> {
-        placed(doc).into_iter().map(|(s, _)| s).filter(|s| s.len() <= 3).collect()
-    };
+    let names = |doc: &mut Box<dyn Document>| -> Vec<String> { placed(doc).into_iter().map(|(s, _)| s).filter(|s| s.len() <= 3).collect() };
     assert_eq!(names(&mut doc), vec!["a", "b", "c"], "only the top level");
     // Rows start below the summary line and the column names; "b" is the second.
     let vp = Viewport::new(600, 10_000);

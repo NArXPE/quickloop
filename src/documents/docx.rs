@@ -11,8 +11,8 @@
 
 use std::{collections::HashMap, path::Path};
 
-use super::flow::{Block, Cell, Inline, Para, Table};
 use super::flow::{budget, family_for, hex_color, labels, Budget, FlowDocument, RunStyle};
+use super::flow::{Block, Cell, Inline, Para, Table};
 use super::ooxml::{emu_px, on_off, Node, Package, Rel};
 use super::{Align, Color, Document, Format, OpenContext};
 
@@ -205,10 +205,9 @@ fn builtin(name: &str) -> (ParaProps, RunStyle) {
     };
     match n.as_str() {
         "title" => (ParaProps { after: Some(160), ..ParaProps::default() }, RunStyle { size_pt: Some(26.0), ..RunStyle::default() }),
-        "subtitle" => (
-            ParaProps { after: Some(160), ..ParaProps::default() },
-            RunStyle { size_pt: Some(15.0), color: Some(Color::hex(0x5A5A5A)), ..RunStyle::default() },
-        ),
+        "subtitle" => {
+            (ParaProps { after: Some(160), ..ParaProps::default() }, RunStyle { size_pt: Some(15.0), color: Some(Color::hex(0x5A5A5A)), ..RunStyle::default() })
+        }
         "heading1" => head(16.0, 240, false),
         "heading2" => head(13.0, 160, false),
         "heading3" => head(12.0, 160, false),
@@ -402,11 +401,7 @@ impl Parser<'_> {
 
     fn run(&self, r: &Node, para_run: RunStyle, out: &mut Vec<Inline>) {
         let rpr = r.child("rPr");
-        let char_style = rpr
-            .and_then(|n| n.child("rStyle"))
-            .and_then(|n| n.attr("val"))
-            .map(|id| self.styles.resolve(id).1)
-            .unwrap_or_default();
+        let char_style = rpr.and_then(|n| n.child("rStyle")).and_then(|n| n.attr("val")).map(|id| self.styles.resolve(id).1).unwrap_or_default();
         let style = rpr.map(run_style).unwrap_or_default().over(char_style).over(para_run);
         self.run_content(r, style, out);
     }
@@ -487,10 +482,7 @@ impl Parser<'_> {
     }
 
     fn table(&mut self, t: &Node) -> Table {
-        let grid = t
-            .child("tblGrid")
-            .map(|g| g.elems().filter(|c| c.name == "gridCol").map(|c| c.int("w").unwrap_or(0) as i32).collect())
-            .unwrap_or_default();
+        let grid = t.child("tblGrid").map(|g| g.elems().filter(|c| c.name == "gridCol").map(|c| c.int("w").unwrap_or(0) as i32).collect()).unwrap_or_default();
         let mut rows = Vec::new();
         for tr in t.elems().filter(|e| e.name == "tr") {
             let mut cells = Vec::new();
@@ -523,4 +515,3 @@ fn vml_size(style: &str) -> Option<(i32, i32)> {
     }
     Some((w? as i32, h? as i32)).filter(|(w, h)| *w > 0 && *h > 0)
 }
-

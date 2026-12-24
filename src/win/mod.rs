@@ -1,6 +1,5 @@
 //! Windows-only: the Viewer window, the Helper, tracing and bench reporting.
 
-pub mod debug;
 mod admin_update;
 mod admin_watch;
 mod admin_window;
@@ -8,8 +7,9 @@ mod caption;
 mod container;
 mod copy_out;
 mod copy_path;
-mod decoder_broker;
 mod cursor;
+pub mod debug;
+mod decoder_broker;
 mod file_managers;
 mod fonts;
 mod gdiplus;
@@ -31,8 +31,8 @@ mod sandbox;
 mod self_watch;
 mod settings_save;
 mod settings_window;
-mod test_copy;
 mod signature;
+mod test_copy;
 mod theme;
 mod tray;
 mod trust;
@@ -51,16 +51,16 @@ use std::{
     time::Instant,
 };
 
-use qlite::cli::Role;
-use qlite::debug::Event;
+use quickloop::cli::Role;
+use quickloop::debug::Event;
 
 pub fn run(role: Role) {
     let _ = T0.set(Instant::now());
     // What the Helper handed this process, read (and its variable cleared) before anything
     // here starts another process.
-    qlite::launch::given();
-    // A settings file beside qlite.exe is checked before it is used (`trust::open_beside_exe`).
-    qlite::settings::check_beside_exe_with(trust::check_beside_exe);
+    quickloop::launch::given();
+    // A settings file beside quickloop.exe is checked before it is used (`trust::open_beside_exe`).
+    quickloop::settings::check_beside_exe_with(trust::check_beside_exe);
     // DLLs loaded at run time by bare name come from System32 only, never from the exe's or
     // the current folder (DLL planting). pdfium.dll is loaded by its full path, so it is
     // unaffected.
@@ -82,7 +82,7 @@ pub fn run(role: Role) {
         VIEWER.store(true, Ordering::Relaxed);
         // Started in an AppContainer: files come as handles from here on.
         container::viewer_init(&args.file);
-        cap_memory(qlite::handover::VIEWER_MEMORY_CAP)
+        cap_memory(quickloop::handover::VIEWER_MEMORY_CAP)
     } else {
         None
     };
@@ -96,7 +96,7 @@ pub fn run(role: Role) {
     if let Role::PlayMedia = &role {
         PLAYER.store(true, Ordering::Relaxed);
         sandbox::player();
-        cap_memory(qlite::handover::PLAYER_MEMORY_CAP);
+        cap_memory(quickloop::handover::PLAYER_MEMORY_CAP);
         media::serve_player();
         // Media Foundation's threads may hold an orderly exit up: the process just ends.
         unsafe {
@@ -110,9 +110,7 @@ pub fn run(role: Role) {
     // with different scaling. Set here rather than in a manifest so the exe needs no
     // resource compiler on either toolchain; the effect is the same.
     unsafe {
-        let _ = windows::Win32::UI::HiDpi::SetProcessDpiAwarenessContext(
-            windows::Win32::UI::HiDpi::DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2,
-        );
+        let _ = windows::Win32::UI::HiDpi::SetProcessDpiAwarenessContext(windows::Win32::UI::HiDpi::DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
     }
     // The Helper's "Copy to..." process: a folder dialog and a copy, then gone.
     if let Role::CopyOut(args) = &role {
@@ -123,12 +121,10 @@ pub fn run(role: Role) {
     // `[debug] enabled = true` in the file.
     let loaded = load_settings();
     let settings = loaded.settings;
+    quickloop::i18n::set_language(settings.language);
     // `--toggle` comes from another file manager's custom command: experimental, so logged.
     let toggled = matches!(&role, Role::Viewer(args) if args.toggle);
-    let debug_on = qlite::debug::enabled(
-        qlite::cli::debug_flag(&std::env::args().skip(1).collect::<Vec<_>>()),
-        settings.debug_on() || toggled,
-    );
+    let debug_on = quickloop::debug::enabled(quickloop::cli::debug_flag(&std::env::args().skip(1).collect::<Vec<_>>()), settings.debug_on() || toggled);
     // An administrator who starts a shared copy elevated ("Run as administrator") gets the
     // update window: an elevated tray process isn't what a shared copy is for.
     let admin_window = matches!(role, Role::AdminWindow) || (matches!(role, Role::Helper) && admin_start());
@@ -142,8 +138,8 @@ pub fn run(role: Role) {
         },
         debug_on,
     );
-    if let Some(why) = qlite::settings::portable_file_ignored() {
-        let file = std::env::current_exe().ok().and_then(|e| e.parent().map(|d| d.join(qlite::settings::PORTABLE_FILE))).unwrap_or_default();
+    if let Some(why) = quickloop::settings::portable_file_ignored() {
+        let file = std::env::current_exe().ok().and_then(|e| e.parent().map(|d| d.join(quickloop::settings::PORTABLE_FILE))).unwrap_or_default();
         debug::emit(|| Event::BesideExeIgnored { file: &file, reason: why.reason() });
     }
     // Logged by `load_settings` too, but debug mode wasn't on yet for that first read.
@@ -152,7 +148,7 @@ pub fn run(role: Role) {
     }
     // Windowless exe + panic=abort would otherwise die silently: log panics (see `log_path`).
     std::panic::set_hook(Box::new(|info| {
-        if let Ok(mut f) = trust::open_checked(&own_path("qlite-error.log"), trust::How::Replace, trust::Whose::Anyone) {
+        if let Ok(mut f) = trust::open_checked(&own_path("quickloop-error.log"), trust::How::Replace, trust::Whose::Anyone) {
             let _ = writeln!(f, "{info}");
         }
         debug::emit(|| Event::Panic { message: info });
@@ -165,7 +161,7 @@ pub fn run(role: Role) {
             // Started at low integrity by the Helper: sandboxed whatever the settings say.
             // Without the low-integrity step the rest protects little: no file is read then.
             if (settings.sandbox || sandbox::already_low()) && !sandbox::viewer(job) {
-                qlite::documents::refuse_files();
+                quickloop::documents::refuse_files();
             }
             viewer::run(args, settings)
         }
@@ -182,10 +178,10 @@ pub fn run(role: Role) {
 /// One token query for everyone else.
 fn admin_start() -> bool {
     let args: Vec<String> = std::env::args().skip(1).collect();
-    if qlite::cli::restart_flag(&args) || args.iter().any(|a| a == "--helper") || !trust::elevated() {
+    if quickloop::cli::restart_flag(&args) || args.iter().any(|a| a == "--helper") || !trust::elevated() {
         return false;
     }
-    let shared = std::env::current_exe().ok().and_then(|exe| qlite::update::run::copy_dir(&exe).and_then(trust::shared_folder));
+    let shared = std::env::current_exe().ok().and_then(|exe| quickloop::update::run::copy_dir(&exe).and_then(trust::shared_folder));
     shared == Some(true)
 }
 
@@ -202,13 +198,13 @@ pub fn set_trace(on: bool) {
     TRACE_ON.store(on, Ordering::Relaxed);
 }
 
-/// Appends "<ms> <msg>" to qlite-trace.log in this process's folder (see [`own_path`]; only
+/// Appends "<ms> <msg>" to quickloop-trace.log in this process's folder (see [`own_path`]; only
 /// with --bench/--trace),
 /// and a `trace` record to the debug log in debug mode.
 pub fn trace(msg: &str) {
     // The throwaway player has no log: its lines go to its Viewer's.
     if PLAYER.load(Ordering::Relaxed) {
-        qlite::media_pipe::child_note(msg);
+        quickloop::media_pipe::child_note(msg);
         return;
     }
     debug::emit(|| Event::Trace { step: msg });
@@ -216,23 +212,23 @@ pub fn trace(msg: &str) {
         return;
     }
     let ms = start_time().elapsed().as_secs_f64() * 1000.0;
-    if let Ok(mut f) = trust::open_checked(&own_path("qlite-trace.log"), trust::How::Append, trust::Whose::Anyone) {
+    if let Ok(mut f) = trust::open_checked(&own_path("quickloop-trace.log"), trust::How::Append, trust::Whose::Anyone) {
         let _ = writeln!(f, "{ms:8.1} {msg}");
     }
 }
 
 /// The settings file, read fresh (created with defaults on first run), with the
-/// administrator's `%ProgramData%\qlite\settings.toml` on top (see `qlite::settings::merge_admin`),
+/// administrator's `%ProgramData%\quickloop\settings.toml` on top (see `quickloop::settings::merge_admin`),
 /// if an administrator owns that file and its folder (`trust.rs`).
 /// Every process reads both itself, a Viewer before it sandboxes, so the administrator's
 /// values reach Previews with nothing passed to them. Without %APPDATA% (very unusual) the
 /// defaults apply and nothing is written.
-pub fn load_settings() -> qlite::settings::Loaded {
-    let given = qlite::launch::given();
+pub fn load_settings() -> quickloop::settings::Loaded {
+    let given = quickloop::launch::given();
     let loaded = match given.settings_text.as_deref().filter(|_| container::active()) {
         // A Viewer in an AppContainer can open neither file: the Helper passed their text.
-        Some(text) => qlite::settings::load_text(text, given.admin_text.as_deref()),
-        None => qlite::settings::load(qlite::settings::default_path().as_deref(), trust::admin_file().text()),
+        Some(text) => quickloop::settings::load_text(text, given.admin_text.as_deref()),
+        None => quickloop::settings::load(quickloop::settings::default_path().as_deref(), trust::admin_file().text()),
     };
     if let Ok(mut locked) = LOCKED.lock() {
         *locked = loaded.locked.clone();
@@ -252,12 +248,12 @@ pub fn locked_keys() -> Vec<(&'static str, &'static str)> {
 }
 
 /// Where the debug log, and the Helper's and settings window's own logs, go:
-/// `%LOCALAPPDATA%\qlite` (created if needed), or next to the exe if there is no such folder.
+/// `%LOCALAPPDATA%\quickloop` (created if needed), or next to the exe if there is no such folder.
 /// A folder at the user's normal level: a sandboxed Viewer can't write in it (it appends to
 /// the debug log through a handle it is given, see `debug`).
 pub fn log_path(file: &str) -> PathBuf {
     static DIR: OnceLock<PathBuf> = OnceLock::new();
-    DIR.get_or_init(|| match qlite::settings::log_dir() {
+    DIR.get_or_init(|| match quickloop::settings::log_dir() {
         Some(dir) if std::fs::create_dir_all(&dir).is_ok() => dir,
         _ => exe_dir(),
     })
@@ -282,9 +278,9 @@ pub fn own_path(file: &str) -> PathBuf {
     .join(file)
 }
 
-/// `AppData\LocalLow\qlite`: the one folder a Viewer writes in (its logs, bench CSVs and
+/// `AppData\LocalLow\quickloop`: the one folder a Viewer writes in (its logs, bench CSVs and
 /// `tmp`, where an email's attachments are copied to be previewed). Windows labels LocalLow
-/// Low itself, so a sandboxed Viewer may write there and qlite never labels anything.
+/// Low itself, so a sandboxed Viewer may write there and quickloop never labels anything.
 /// LocalLow sits beside `%LOCALAPPDATA%` in every profile; only if it isn't there is the
 /// shell asked (which costs a DLL load a Viewer otherwise doesn't need).
 pub fn low_dir() -> Option<PathBuf> {
@@ -295,7 +291,7 @@ pub fn low_dir() -> Option<PathBuf> {
             .filter(|d| d.file_name().is_some_and(|n| n.eq_ignore_ascii_case("Local")))
             .and_then(|d| d.parent().map(|p| p.join("LocalLow")))
             .filter(|d| d.is_dir());
-        beside.or_else(known_low_folder).map(|d| d.join("qlite"))
+        beside.or_else(known_low_folder).map(|d| d.join("quickloop"))
     })
     .clone()
 }
@@ -314,14 +310,11 @@ fn known_low_folder() -> Option<PathBuf> {
 }
 
 pub fn exe_dir() -> PathBuf {
-    std::env::current_exe()
-        .ok()
-        .and_then(|p| p.parent().map(Path::to_path_buf))
-        .unwrap_or_default()
+    std::env::current_exe().ok().and_then(|p| p.parent().map(Path::to_path_buf)).unwrap_or_default()
 }
 
 /// Puts this process in a job of its own whose only rule is a memory cap (for a Viewer,
-/// [`qlite::handover::VIEWER_MEMORY_CAP`]), so an allocation past it fails instead of taking
+/// [`quickloop::handover::VIEWER_MEMORY_CAP`]), so an allocation past it fails instead of taking
 /// the computer's memory. Processes it starts are left out of the job: the photo decoder caps
 /// itself, at its own limit.
 /// The job needs no clean-up: it goes when its processes do. If it can't be set up (jobs
@@ -330,8 +323,8 @@ pub fn exe_dir() -> PathBuf {
 pub(crate) fn cap_memory(limit: usize) -> Option<windows::Win32::Foundation::HANDLE> {
     use windows::Win32::System::{
         JobObjects::{
-            AssignProcessToJobObject, CreateJobObjectW, JobObjectExtendedLimitInformation, SetInformationJobObject,
-            JOBOBJECT_EXTENDED_LIMIT_INFORMATION, JOB_OBJECT_LIMIT_PROCESS_MEMORY, JOB_OBJECT_LIMIT_SILENT_BREAKAWAY_OK,
+            AssignProcessToJobObject, CreateJobObjectW, JobObjectExtendedLimitInformation, SetInformationJobObject, JOBOBJECT_EXTENDED_LIMIT_INFORMATION,
+            JOB_OBJECT_LIMIT_PROCESS_MEMORY, JOB_OBJECT_LIMIT_SILENT_BREAKAWAY_OK,
         },
         Threading::GetCurrentProcess,
     };

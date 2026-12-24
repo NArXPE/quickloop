@@ -2,7 +2,7 @@
 
 ## Files you don't trust
 
-A preview reads the file, so qlite is careful with what a file can ask of it.
+A preview reads the file, so Quickloop is careful with what a file can ask of it.
 
 - It never fetches anything from the web. A picture in a Markdown or SVG file can come from
   beside the file or from one of your drives (mapped network drives too). A picture on another
@@ -28,7 +28,7 @@ can't start other programs, can't send messages or key presses to your other win
 read the clipboard. Photos are decoded in a separate process with the same limits. Windows
 enforces this, so it holds even if a file manages to take over the program reading it.
 
-A preview writes in one folder only, `AppData\LocalLow\qlite` (LocalLow is the folder Windows
+A preview writes in one folder only, `AppData\LocalLow\quickloop` (LocalLow is the folder Windows
 keeps for sandboxed programs). Its lines in the debug log go through a handle that can only add
 to the end of the log. The tray process and an administrator's update never write anywhere a
 preview can, and they refuse to write through a link.
@@ -43,12 +43,12 @@ remote-desktop add-ins do), set `sandbox = false` under `[security]` in the
 
 ## The update check
 
-When the settings window opens, qlite asks github.com for the newest release number: one plain
-request that sends nothing about you or your files. That is the only time qlite uses the network.
+When the settings window opens, Quickloop asks github.com for the newest release number: one plain
+request that sends nothing about you or your files. That is the only time Quickloop uses the network.
 Previews and the tray never go online.
 
 If there is a newer release, the About tab offers **Update now**. It downloads the release zip and
-its `SHA256SUMS.txt`, refuses the zip unless the checksum matches, and replaces only `qlite.exe`,
+its `SHA256SUMS.txt`, refuses the zip unless the checksum matches, and replaces only `quickloop.exe`,
 `pdfium.dll` and the two text files. It needs a folder you can write to; otherwise the About tab
 links the release page.
 
@@ -66,7 +66,7 @@ turn it off for everyone and update the shared copy instead; see
 ### Beta and test builds
 
 New work goes out as test builds first, then as beta builds, then in a release. Both are
-pre-releases on the [releases page](https://github.com/DavidMoffatt-web/qlite/releases), named like
+pre-releases on the [releases page](https://github.com/NArXPE/quickloop/releases), named like
 `0.2.1-test.7` and `0.2.1-beta.1`, built and checked the same way as releases. To get them, pick
 **Beta builds too** or **Test builds too** under **Get** on the About tab, or set:
 
@@ -78,12 +78,12 @@ channel = "beta"     # or "test"; "stable" is the default
 On Beta or Test the check reads GitHub's releases feed instead (still one plain request to
 github.com). A beta or test build shows **Send feedback** on the About tab, which opens a new GitHub
 issue already naming the build. Going back to **Stable releases** keeps the build you have until a
-release is newer; qlite never installs an older version.
+release is newer; Quickloop never installs an older version.
 
-## What qlite keeps on your computer
+## What Quickloop keeps on your computer
 
-- Settings in `%APPDATA%\qlite\settings.toml`, or next to `qlite.exe` when
+- Settings in `%APPDATA%\quickloop\settings.toml`, or next to `quickloop.exe` when
   [portable](settings.md#portable).
-- Logs in `%LOCALAPPDATA%\qlite`, and a small working folder for previews in
-  `%USERPROFILE%\AppData\LocalLow\qlite`.
+- Logs in `%LOCALAPPDATA%\quickloop`, and a small working folder for previews in
+  `%USERPROFILE%\AppData\LocalLow\quickloop`.
 - A startup entry in the registry, only if you tick **Start with Windows**.

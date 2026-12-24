@@ -1,4 +1,4 @@
-//! SQLite databases, read by qlite itself: no SQLite library, nothing written, no journal or
+//! SQLite databases, read by quickloop itself: no SQLite library, nothing written, no journal or
 //! lock touched. The first tab lists the tables with their columns and row counts; each
 //! table has a tab of its own showing its first rows (capped like a sheet).
 //!
@@ -262,7 +262,9 @@ impl Db {
                 }
             }
             let Some(len) = varint(p, &mut c) else { return false };
-            let rowid = if index { 0 } else {
+            let rowid = if index {
+                0
+            } else {
                 let Some(r) = varint(p, &mut c) else { return false };
                 r as i64
             };
@@ -456,7 +458,7 @@ impl SqliteDocument {
         let cols = t.columns.len().clamp(1, self.max_cols);
         let mut rows = vec![t.columns.iter().take(cols).map(|c| (c.clone(), Align::Left)).collect::<Vec<_>>()];
         if t.view {
-            rows.push(vec![("A view: its rows are worked out by a query, which qlite doesn't run".to_string(), Align::Left)]);
+            rows.push(vec![("A view: its rows are worked out by a query, which quickloop doesn't run".to_string(), Align::Left)]);
             return Grid { rows, cols, capped: false, row_bytes: 0 };
         }
         let data = self.db.rows(t, self.max_rows, cols);

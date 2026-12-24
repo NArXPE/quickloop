@@ -3,7 +3,7 @@
 
 use std::{cell::RefCell, rc::Rc};
 
-use qlite::{
+use quickloop::{
     documents::{view_with_tabs, Color, Document, FixedMeasure, Frame, Measure, Nav, Rect, Size, Steps, Viewport},
     preview::{PaintKind, Preview},
 };
@@ -219,11 +219,11 @@ fn reload_keeps_the_scroll_position_and_zoom() {
 }
 
 mod fill_fit {
-    use qlite::documents::{
+    use quickloop::documents::{
         page_stack::{PageSource, PageStack, PagedDocument, PlacedPage},
         Color, Document, FixedMeasure, Frame, Measure, Nav, Size, ViewMode,
     };
-    use qlite::preview::Preview;
+    use quickloop::preview::Preview;
 
     struct Pages;
 
@@ -396,11 +396,11 @@ fn documents_without_a_view_choice_have_no_toggle() {
 /// Moving the content with the mouse: a left drag off the text of a page or picture bigger
 /// than the window, or a middle drag anywhere.
 mod pan {
-    use qlite::documents::{
+    use quickloop::documents::{
         page_stack::{PageSource, PageStack, PagedDocument, PlacedPage},
         Color, Document, FixedMeasure, Frame, Measure, Nav, Rect, Size, TextStyle, ViewMode,
     };
-    use qlite::preview::{Pointer, Preview};
+    use quickloop::preview::{Pointer, Preview};
 
     /// Pages with one line of text near the top of each: "Hello world" at (100, 100) of the page.
     struct Pages;
@@ -439,7 +439,7 @@ mod pan {
             .items
             .iter()
             .find_map(|i| match i {
-                qlite::documents::Item::Fill { rect, .. } if rect.w > 500 => Some(*rect),
+                quickloop::documents::Item::Fill { rect, .. } if rect.w > 500 => Some(*rect),
                 _ => None,
             })
             .expect("a page");
@@ -574,7 +574,7 @@ fn documents_without_a_view_choice_do_not_pan_on_a_left_drag_but_do_on_a_middle_
 /// corner, "Pinned" while pinned, with a hint naming the P key on hover.
 mod pin_button {
     use super::*;
-    use qlite::documents::pin_button::{PIN_HINT, UNPIN_HINT};
+    use quickloop::documents::pin_button::{PIN_HINT, UNPIN_HINT};
 
     fn texts(p: &mut Preview) -> Vec<String> {
         p.paint(1000, 700, &FixedMeasure).0.texts().into_iter().map(str::to_string).collect()

@@ -44,7 +44,7 @@ const EPSI_SCAN: u64 = 4 * 1024 * 1024;
 /// Largest EPSI preview read, in pixels: real ones are a few hundred pixels a side.
 const EPSI_PIXELS: usize = 4096 * 4096;
 
-pub const NO_PREVIEW: &str = "This file has no preview picture saved in it, and drawing PostScript needs a program qlite doesn't include";
+pub const NO_PREVIEW: &str = "This file has no preview picture saved in it, and drawing PostScript needs a program Quickloop doesn't include";
 
 fn open(path: &Path, ctx: &OpenContext) -> Result<Box<dyn Document>, String> {
     let mut f = crate::documents::file_access::open(path).map_err(|e| format!("This file can't be read: {e}"))?;

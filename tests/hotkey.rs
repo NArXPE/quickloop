@@ -1,7 +1,7 @@
 //! The preview key: parsed from the settings file, matched against key presses.
 
-use qlite::helper::Modifiers;
-use qlite::hotkey::{vk, Hotkey};
+use quickloop::helper::Modifiers;
+use quickloop::hotkey::{vk, Hotkey};
 
 const NONE: Modifiers = Modifiers { ctrl: false, shift: false, alt: false, win: false };
 
@@ -72,7 +72,9 @@ fn keys_the_preview_or_explorer_need_are_refused() {
 #[test]
 fn a_pressed_key_becomes_the_same_key_the_file_would_name() {
     let ctrl = Modifiers { ctrl: true, ..NONE };
-    for (code, mods, name) in [(vk::SPACE, ctrl, "ctrl+space"), (vk::F1 + 2, NONE, "f3"), (0x51, Modifiers { alt: true, ..NONE }, "alt+q"), (0x37, ctrl, "ctrl+7")] {
+    for (code, mods, name) in
+        [(vk::SPACE, ctrl, "ctrl+space"), (vk::F1 + 2, NONE, "f3"), (0x51, Modifiers { alt: true, ..NONE }, "alt+q"), (0x37, ctrl, "ctrl+7")]
+    {
         let key = Hotkey::from_press(code, mods).unwrap();
         assert_eq!(key.name(), name);
         assert_eq!(Hotkey::parse(name).unwrap(), key);
@@ -113,14 +115,14 @@ fn a_key_packs_into_one_word_and_back() {
         let key = Hotkey::parse(name).unwrap();
         assert_eq!(Hotkey::unpack(key.pack()), key, "{name}");
     }
-    assert_eq!(Hotkey::default().pack(), qlite::hotkey::vk::SPACE as u32);
+    assert_eq!(Hotkey::default().pack(), quickloop::hotkey::vk::SPACE as u32);
 }
 
 // The Preview's key map: what a key press does in the Preview, shared with the check above.
 
-use qlite::documents::media::PlayKey;
-use qlite::documents::Nav;
-use qlite::hotkey::Action;
+use quickloop::documents::media::PlayKey;
+use quickloop::documents::Nav;
+use quickloop::hotkey::Action;
 
 const ALL_MODS: [Modifiers; 16] = {
     let mut all = [NONE; 16];
@@ -215,4 +217,30 @@ fn a_refused_key_says_what_it_does() {
     assert!(why.contains("plays and pauses"), "{why}");
     let why = Hotkey::parse("f5").unwrap_err();
     assert!(why.contains("reloads"), "{why}");
+}
+
+#[test]
+fn f11_ctrl_0_alt_z_and_alt_l_have_their_actions() {
+    use quickloop::hotkey::Action;
+    let alt = Modifiers { alt: true, ..NONE };
+    let ctrl = Modifiers { ctrl: true, ..NONE };
+    let plain = Hotkey::default();
+    assert_eq!(plain.action(vk::F11, NONE), Some(Action::Fullscreen));
+    assert_eq!(plain.action(vk::ZERO, ctrl), Some(Action::ResetZoom));
+    assert_eq!(plain.action(vk::Z, alt), Some(Action::ToggleWordWrap));
+    assert_eq!(plain.action(vk::L, alt), Some(Action::ToggleLineNumbers));
+    assert_eq!(plain.action(vk::Z, NONE), None);
+    assert_eq!(plain.action(vk::L, NONE), None);
+    assert_eq!(plain.action(vk::ZERO, NONE), None);
+    assert_eq!(plain.action(vk::Z, Modifiers { alt: true, ctrl: true, ..NONE }), None);
+    // The page keys and T are still there.
+    assert_eq!(plain.action(vk::PRIOR, NONE), Some(Action::Move { play: None, nav: quickloop::documents::Nav::PageUp }));
+    assert_eq!(plain.action(vk::NEXT, NONE), Some(Action::Move { play: None, nav: quickloop::documents::Nav::PageDown }));
+    assert_eq!(plain.action(vk::HOME, NONE), Some(Action::Move { play: None, nav: quickloop::documents::Nav::Home }));
+    assert_eq!(plain.action(vk::END, NONE), Some(Action::Move { play: None, nav: quickloop::documents::Nav::End }));
+    assert_eq!(plain.action(vk::T, NONE), Some(Action::ToggleThumbnails));
+    // They cannot be picked as the preview key.
+    for key in ["f11", "ctrl+0", "alt+z", "alt+l"] {
+        assert!(Hotkey::parse(key).is_err(), "{key}");
+    }
 }

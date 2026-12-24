@@ -26,11 +26,7 @@ impl Prop {
 
     /// True if any TYPE parameter (vCard) lists `t`, ignoring case.
     pub fn has_type(&self, t: &str) -> bool {
-        self.params
-            .iter()
-            .filter(|(k, _)| k == "TYPE")
-            .flat_map(|(_, v)| v.split(','))
-            .any(|v| v.trim().eq_ignore_ascii_case(t))
+        self.params.iter().filter(|(k, _)| k == "TYPE").flat_map(|(_, v)| v.split(',')).any(|v| v.trim().eq_ignore_ascii_case(t))
     }
 
     fn quoted_printable(&self) -> bool {

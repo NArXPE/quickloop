@@ -1,6 +1,6 @@
-//! The one place qlite deletes anything of its own making outside a mail preview's temp copies:
-//! the two `.old` files an update leaves beside qlite.exe. An update renames the running
-//! `qlite.exe` and `pdfium.dll` aside (they can't be overwritten in use) and the new Helper,
+//! The one place quickloop deletes anything of its own making outside a mail preview's temp copies:
+//! the two `.old` files an update leaves beside quickloop.exe. An update renames the running
+//! `quickloop.exe` and `pdfium.dll` aside (they can't be overwritten in use) and the new Helper,
 //! once it is up, removes them. Only these two names, in the folder of the running exe,
 //! errors ignored. `tests/file_safety.rs` allows deleting in this file and nowhere else.
 //!
@@ -16,10 +16,10 @@ use std::{
 
 /// The session-local named mutex Update now holds while the Helper it started takes over: the
 /// sign that this update is the user's own and its `.old` files are theirs to clean up.
-pub const INTENT: &str = "Local\\qlite-clean-old";
+pub const INTENT: &str = "Local\\quickloop-clean-old";
 
 /// Exactly the files [`remove_old`] may delete.
-pub const STALE: [&str; 2] = ["qlite.exe.old", "pdfium.dll.old"];
+pub const STALE: [&str; 2] = ["quickloop.exe.old", "pdfium.dll.old"];
 
 /// How long to wait before the second try, for an old copy a pinned Preview still runs from.
 const RETRY_AFTER: Duration = Duration::from_secs(5);
@@ -37,7 +37,7 @@ pub fn remove_old(dir: &Path) -> bool {
     !left
 }
 
-/// Whether `dir` can be trusted to be qlite's folder: a full path, not the empty one the exe's
+/// Whether `dir` can be trusted to be quickloop's folder: a full path, not the empty one the exe's
 /// folder becomes when it can't be found (which would make `.old` names relative to wherever
 /// the process happens to be).
 pub fn usable_dir(dir: &Path) -> bool {
@@ -70,7 +70,7 @@ mod tests {
 
     #[test]
     fn only_the_two_old_copies_of_the_swapped_programs_are_ever_deleted() {
-        assert_eq!(STALE, ["qlite.exe.old", "pdfium.dll.old"]);
+        assert_eq!(STALE, ["quickloop.exe.old", "pdfium.dll.old"]);
         for name in STALE {
             let stem = name.strip_suffix(".old").unwrap();
             assert!(crate::update::FILES.contains(&stem), "{name} must be the old copy of one of the update's files");

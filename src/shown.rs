@@ -114,8 +114,8 @@ impl ShownFile {
 
     /// The window's title bar text.
     pub fn window_title(&self) -> String {
-        let pin = if self.pinned { "Pinned: " } else { "" };
-        format!("{pin}{} - qlite", self.title)
+        let key = if self.pinned { "viewer.window_title_pinned" } else { "viewer.window_title" };
+        crate::i18n::tf(key, &[&self.title])
     }
 
     pub fn pinned(&self) -> bool {

@@ -9,10 +9,10 @@ use std::{
     time::{Duration, Instant},
 };
 
-use qlite::documents::{
+use quickloop::documents::{
     self, later,
     platform::{Platform, PORTABLE},
-    Host, Bitmap, FixedMeasure, Frame, Item, OpenContext, Viewport,
+    Bitmap, FixedMeasure, Frame, Host, Item, OpenContext, Viewport,
 };
 use support::TempDir;
 

@@ -5,7 +5,7 @@
 //!
 //! - Low integrity: the process can still read the user's files, but can't create, change or
 //!   delete any of them, nor write the registry, nor send input to other programs' windows.
-//!   It keeps one folder to write in, `AppData\LocalLow\qlite` (see [`writable_folder`]).
+//!   It keeps one folder to write in, `AppData\LocalLow\quickloop` (see [`writable_folder`]).
 //! - No extension points: DLLs that other software registers to be loaded into every
 //!   program (AppInit DLLs, global hooks, input method add-ins) stay out.
 //! - No dynamic code: memory can't be made executable, so data can't be run as code.
@@ -40,19 +40,18 @@ use std::{
     time::Instant,
 };
 
-use qlite::debug::Event;
+use quickloop::debug::Event;
 use windows::{
     core::{w, PCWSTR},
     Win32::{
         Foundation::{CloseHandle, LocalFree, BOOL, ERROR_SUCCESS, HANDLE, HLOCAL},
         Security::{
             Authorization::{
-                ConvertStringSecurityDescriptorToSecurityDescriptorW, GetSecurityInfo, SetSecurityInfo, SDDL_REVISION_1, SE_FILE_OBJECT,
-                SE_KERNEL_OBJECT,
+                ConvertStringSecurityDescriptorToSecurityDescriptorW, GetSecurityInfo, SetSecurityInfo, SDDL_REVISION_1, SE_FILE_OBJECT, SE_KERNEL_OBJECT,
             },
-            CreateWellKnownSid, GetSecurityDescriptorSacl, GetTokenInformation, SetKernelObjectSecurity, SetTokenInformation,
-            TokenIntegrityLevel, WinLowLabelSid, ACL, LABEL_SECURITY_INFORMATION, PSECURITY_DESCRIPTOR, PSID, SID_AND_ATTRIBUTES,
-            TOKEN_ADJUST_DEFAULT, TOKEN_MANDATORY_LABEL, TOKEN_QUERY,
+            CreateWellKnownSid, GetSecurityDescriptorSacl, GetTokenInformation, SetKernelObjectSecurity, SetTokenInformation, TokenIntegrityLevel,
+            WinLowLabelSid, ACL, LABEL_SECURITY_INFORMATION, PSECURITY_DESCRIPTOR, PSID, SID_AND_ATTRIBUTES, TOKEN_ADJUST_DEFAULT, TOKEN_MANDATORY_LABEL,
+            TOKEN_QUERY,
         },
         Storage::FileSystem::{
             GetFileInformationByHandle, BY_HANDLE_FILE_INFORMATION, FILE_FLAG_BACKUP_SEMANTICS, FILE_FLAG_OPEN_REPARSE_POINT, FILE_SHARE_DELETE,
@@ -60,23 +59,21 @@ use windows::{
         },
         System::{
             JobObjects::{
-                AssignProcessToJobObject, CreateJobObjectW, JobObjectBasicUIRestrictions, JobObjectExtendedLimitInformation,
-                SetInformationJobObject, JOBOBJECT_BASIC_UI_RESTRICTIONS, JOBOBJECT_EXTENDED_LIMIT_INFORMATION,
-                JOB_OBJECT_LIMIT_SILENT_BREAKAWAY_OK, JOB_OBJECT_UILIMIT_DESKTOP, JOB_OBJECT_UILIMIT_DISPLAYSETTINGS,
-                JOB_OBJECT_UILIMIT_EXITWINDOWS, JOB_OBJECT_UILIMIT_GLOBALATOMS, JOB_OBJECT_UILIMIT_HANDLES, JOB_OBJECT_UILIMIT_READCLIPBOARD, JOB_OBJECT_UILIMIT_SYSTEMPARAMETERS,
-                JOB_OBJECT_UILIMIT, JOB_OBJECT_UILIMIT_WRITECLIPBOARD,
+                AssignProcessToJobObject, CreateJobObjectW, JobObjectBasicUIRestrictions, JobObjectExtendedLimitInformation, SetInformationJobObject,
+                JOBOBJECT_BASIC_UI_RESTRICTIONS, JOBOBJECT_EXTENDED_LIMIT_INFORMATION, JOB_OBJECT_LIMIT_SILENT_BREAKAWAY_OK, JOB_OBJECT_UILIMIT,
+                JOB_OBJECT_UILIMIT_DESKTOP, JOB_OBJECT_UILIMIT_DISPLAYSETTINGS, JOB_OBJECT_UILIMIT_EXITWINDOWS, JOB_OBJECT_UILIMIT_GLOBALATOMS,
+                JOB_OBJECT_UILIMIT_HANDLES, JOB_OBJECT_UILIMIT_READCLIPBOARD, JOB_OBJECT_UILIMIT_SYSTEMPARAMETERS, JOB_OBJECT_UILIMIT_WRITECLIPBOARD,
             },
             Threading::{
-                GetCurrentProcess, OpenProcessToken, ProcessChildProcessPolicy, ProcessDynamicCodePolicy,
-                ProcessExtensionPointDisablePolicy, ProcessImageLoadPolicy, ProcessStrictHandleCheckPolicy,
-                SetProcessMitigationPolicy, PROCESS_MITIGATION_POLICY,
+                GetCurrentProcess, OpenProcessToken, ProcessChildProcessPolicy, ProcessDynamicCodePolicy, ProcessExtensionPointDisablePolicy,
+                ProcessImageLoadPolicy, ProcessStrictHandleCheckPolicy, SetProcessMitigationPolicy, PROCESS_MITIGATION_POLICY,
             },
         },
     },
 };
 
 /// Set for the photo decoders of a sandboxed Viewer, which read no settings.
-pub const DECODER_ENV: &str = "QLITE_SANDBOX";
+pub const DECODER_ENV: &str = "QUICKLOOP_SANDBOX";
 
 static ACTIVE: AtomicBool = AtomicBool::new(false);
 
@@ -220,7 +217,7 @@ unsafe fn policy(p: PROCESS_MITIGATION_POLICY, flags: u32) -> Step {
 }
 
 /// No images written by a low-integrity process (2), System32 first (4), and none from a
-/// network share (1) unless qlite itself runs from one: pdfium.dll sits beside the exe.
+/// network share (1) unless quickloop itself runs from one: pdfium.dll sits beside the exe.
 fn image_load_flags() -> u32 {
     let exe = std::env::current_exe().unwrap_or_default();
     if exe.as_os_str().is_empty() || super::on_network(exe.as_os_str()) {
@@ -284,7 +281,7 @@ unsafe fn ui_limits(job: Option<HANDLE>, decoder: bool) -> Step {
     SetInformationJobObject(job, JobObjectBasicUIRestrictions, std::ptr::from_ref(&ui).cast(), size).map_err(|e| e.to_string())
 }
 
-/// Points this process's temporary folder at `tmp` in `AppData\LocalLow\qlite` (made if need
+/// Points this process's temporary folder at `tmp` in `AppData\LocalLow\quickloop` (made if need
 /// be: LocalLow is Low already, so this works at low integrity too). That is where an email's
 /// attachments are copied to be previewed. Nothing is labelled.
 unsafe fn writable_folder() -> Step {
@@ -300,7 +297,7 @@ unsafe fn writable_folder() -> Step {
     Ok(())
 }
 
-/// For the Helper at start: puts `%LOCALAPPDATA%\qlite`, which qlite up to 0.2.0 labelled Low
+/// For the Helper at start: puts `%LOCALAPPDATA%\quickloop`, which quickloop up to 0.2.0 labelled Low
 /// so that sandboxed Viewers could write in it, back to the user's normal level, so a Viewer
 /// can no longer change what the Helper and an elevated update write there. Once it is done
 /// the folder has no Low label, and later starts stop after one check.
@@ -312,7 +309,7 @@ unsafe fn writable_folder() -> Step {
 /// (old attachment copies in `tmp`) keep their labels, which harms nothing: no process above
 /// low integrity uses them any more.
 pub fn restore_folder() {
-    let Some(dir) = qlite::settings::log_dir() else { return };
+    let Some(dir) = quickloop::settings::log_dir() else { return };
     let start = Instant::now();
     let (mut restored, mut skipped) = (0u32, 0u32);
     // Without delete sharing: nobody can rename or replace it while it is held.

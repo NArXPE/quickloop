@@ -10,7 +10,6 @@ use quick_xml::events::{BytesRef, BytesStart, Event};
 
 pub mod color;
 
-
 /// Parts bigger than this are refused, so a hostile package cannot inflate into the RAM budget.
 pub const MAX_PART: u64 = 16 << 20;
 

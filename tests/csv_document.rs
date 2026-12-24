@@ -8,7 +8,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-use qlite::documents::{self, FixedMeasure, Nav, OpenContext, Viewport};
+use quickloop::documents::{self, FixedMeasure, Nav, OpenContext, Viewport};
 use support::TempDir;
 
 fn open(dir: &TempDir, name: &str, bytes: &[u8]) -> Box<dyn documents::Document> {
@@ -154,7 +154,7 @@ fn copy_all_of_a_big_csv_stops_at_the_cell_cap() {
     for r in 0..200_000 {
         body.push_str(&format!("{r},x\n"));
     }
-    let mut pv = qlite::preview::Preview::new(open(&dir, "big.csv", body.as_bytes()));
+    let mut pv = quickloop::preview::Preview::new(open(&dir, "big.csv", body.as_bytes()));
     pv.paint(800, 400, &FixedMeasure);
     assert!(pv.select_all());
     let text = pv.copy(&FixedMeasure).unwrap();

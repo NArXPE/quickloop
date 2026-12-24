@@ -2,29 +2,25 @@
 //! and navigation, asks the document what is visible, and paints the returned frame.
 //!
 //! One Viewer per user session: a second one hands its file to the open Preview and exits,
-//! and the Helper swaps files the same way (WM_COPYDATA, see `qlite::handover`).
+//! and the Helper swaps files the same way (WM_COPYDATA, see `quickloop::handover`).
 //!
 //! Pinning (P, or Pin in the window menu) detaches this window: it gives up the Viewer
 //! mutex, stops taking hand-overs and keeps its file, reloading it when it is saved. The next
 //! Space opens a fresh Viewer. Unpinning closes it, or makes it the live Preview again when
 //! none is open.
 
-use std::{
-    cell::RefCell,
-    io::Write,
-    path::Path,
-    time::Instant,
-};
+use std::{cell::RefCell, io::Write, path::Path, time::Instant};
 
-use qlite::{
+use quickloop::{
     bench::Run,
     cli::ViewerArgs,
-    host_frame::HostSpec,
     documents::{self, select::Kind, theme::Choice, Nav},
-    preview::{PaintKind, Pointer},
-    shown::{Pin, ShownFile},
-    settings::{Change, Settings, WindowRect},
     handover::{self, Unpin, PINNED, PIN_REFUSED, PREVIEW_KEY_CHANGED, RAISE_IF_SHOWING, SHOW_PATH, THEME, UNPINNED, VIEW, VIEWER_MUTEX, VIEWER_WINDOW_CLASS},
+    host_frame::HostSpec,
+    open_file::{self as open_kind, ShellKind},
+    preview::{PaintKind, Pointer},
+    settings::{Change, Settings, WindowRect},
+    shown::{Pin, ShownFile},
     wheel::{WheelTally, WheelUse},
 };
 use windows::{
@@ -32,11 +28,7 @@ use windows::{
     Win32::{
         Foundation::{HANDLE, HINSTANCE, HWND, LPARAM, LRESULT, RECT, WPARAM},
         Graphics::Gdi::*,
-        System::{
-            LibraryLoader::GetModuleHandleW,
-            ProcessStatus::EmptyWorkingSet,
-            Threading::GetCurrentProcess,
-        },
+        System::{LibraryLoader::GetModuleHandleW, ProcessStatus::EmptyWorkingSet, Threading::GetCurrentProcess},
         UI::{
             HiDpi::GetDpiForWindow,
             Input::{Ime::ImmDisableIME, KeyboardAndMouse::*},
@@ -48,11 +40,10 @@ use windows::{
 use super::{
     debug, instance as win_instance,
     paint::Gdi,
-    placement,
-    theme as win_theme, set_trace, start_time, trace,
+    placement, set_trace, start_time, theme as win_theme, trace,
     watch::{Watch, WM_FILE_CHANGED},
 };
-use qlite::debug::Event;
+use quickloop::debug::Event;
 
 struct Viewer {
     /// The file on show, its document, and whether it is pinned.
@@ -72,6 +63,11 @@ struct Viewer {
     /// The settings read when this Viewer started, kept current by the Helper: the theme
     /// (tray menu) and the Fill/Fit choices (F in another Preview, the settings window).
     settings: Settings,
+    /// The window's backdrop material is on (paint leaves the background to DWM).
+    backdrop_active: bool,
+    /// Saved frame while F11 fullscreen is on: window style, rectangle, and whether the
+    /// window was maximized.
+    fullscreen: Option<(isize, RECT)>,
 }
 
 /// The window menu's Pin item (a system command id: below 0xF000, low four bits clear).
@@ -90,28 +86,23 @@ const MEDIA_TIMER: usize = 3;
 /// a feature this crate does not otherwise need).
 const WM_MOUSELEAVE: u32 = 0x02A3;
 
-/// The preview key from the settings file ([`qlite::hotkey::Hotkey::pack`]): it closes the
+/// The preview key from the settings file ([`quickloop::hotkey::Hotkey::pack`]): it closes the
 /// Preview as Space does. Read when the Preview opens, and changed by the Helper when the
 /// settings window saves a new one.
-static PREVIEW_KEY: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(qlite::hotkey::vk::SPACE as u32);
+static PREVIEW_KEY: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(quickloop::hotkey::vk::SPACE as u32);
 
 /// What this key press does, from the shared key map (the preview key comes first).
-unsafe fn key_action(vk: VIRTUAL_KEY) -> Option<qlite::hotkey::Action> {
+unsafe fn key_action(vk: VIRTUAL_KEY) -> Option<quickloop::hotkey::Action> {
     let down = |k: VIRTUAL_KEY| GetKeyState(k.0 as i32) < 0;
-    let held = qlite::helper::Modifiers {
-        ctrl: down(VK_CONTROL),
-        shift: down(VK_SHIFT),
-        alt: down(VK_MENU),
-        win: down(VK_LWIN) || down(VK_RWIN),
-    };
-    qlite::hotkey::Hotkey::unpack(PREVIEW_KEY.load(std::sync::atomic::Ordering::Relaxed)).action(vk.0, held)
+    let held = quickloop::helper::Modifiers { ctrl: down(VK_CONTROL), shift: down(VK_SHIFT), alt: down(VK_MENU), win: down(VK_LWIN) || down(VK_RWIN) };
+    quickloop::hotkey::Hotkey::unpack(PREVIEW_KEY.load(std::sync::atomic::Ordering::Relaxed)).action(vk.0, held)
 }
 
 thread_local! {
     static STATE: RefCell<Option<Viewer>> = const { RefCell::new(None) };
     /// The part wheel notch carried between wheel messages (touchpads send less than 120).
     static WHEEL: RefCell<WheelTally> = RefCell::new(WheelTally::default());
-    /// Set while the Preview sits in another program's frame (`--host`, see `qlite::host_frame`).
+    /// Set while the Preview sits in another program's frame (`--host`, see `quickloop::host_frame`).
     static HOSTED: RefCell<Option<HostSpec>> = const { RefCell::new(None) };
     /// A `--host` spec sent just before its path (HOST, then SHOW/TOGGLE/SWITCH): applied only
     /// if that path is shown, so a closed or refused hand-over leaves no hosted window behind.
@@ -193,7 +184,7 @@ unsafe fn leave_host(hwnd: HWND) {
     SetWindowLongPtrW(hwnd, GWL_STYLE, style as isize);
     // Its own title bar again: the frame change below applies it.
     super::caption::set(hwnd, super::caption::possible(), false);
-    host_corners(hwnd, qlite::host_frame::Corners::Round);
+    host_corners(hwnd, quickloop::host_frame::Corners::Round);
     STATE.with(|s| {
         if let Some(v) = s.borrow_mut().as_mut() {
             if !v.bench {
@@ -216,8 +207,8 @@ unsafe fn leave_host(hwnd: HWND) {
 }
 
 /// Windows 11 corners (attribute 33) and no coloured border (34); older Windows ignores both.
-unsafe fn host_corners(hwnd: HWND, corners: qlite::host_frame::Corners) {
-    use qlite::host_frame::Corners;
+unsafe fn host_corners(hwnd: HWND, corners: quickloop::host_frame::Corners) {
+    use quickloop::host_frame::Corners;
     use windows::Win32::Graphics::Dwm::{DwmSetWindowAttribute, DWMWINDOWATTRIBUTE};
     let pref: u32 = match corners {
         Corners::Round => 2,
@@ -299,11 +290,11 @@ pub fn run(args: ViewerArgs, settings: Settings) {
     // After a failed Viewer, a card says so rather than trying the file again.
     // Only the AppContainer may open files and it couldn't start: a card says why, the file
     // is never read.
-    // A Viewer started some other way than by the Helper (a double-click on qlite.exe with a
+    // A Viewer started some other way than by the Helper (a double-click on quickloop.exe with a
     // file, a file manager calling it) is never contained: in strict mode it refuses too.
     let refused = args.refused.clone().or_else(|| {
         (settings.container_only && !args.bench && !super::container::active())
-            .then(|| "this preview was started outside it, not by qlite's tray process".to_string())
+            .then(|| "this preview was started outside it, not by Quickloop's tray process".to_string())
     });
     let shown = match &refused {
         Some(why) => ShownFile::refused(&args.file, ctx, why),
@@ -343,6 +334,8 @@ pub fn run(args: ViewerArgs, settings: Settings) {
             mutex,
             watch: None,
             settings,
+            backdrop_active: false,
+            fullscreen: None,
         })
     });
 
@@ -355,7 +348,7 @@ pub fn run(args: ViewerArgs, settings: Settings) {
     // Audio and video are stopped and let go here, while Media Foundation's threads still
     // run. Left to the process exit, the player's teardown ran after Windows had ended those
     // threads: the Viewer never finished exiting, kept playing with no window, and held
-    // qlite.exe and the Viewer mutex.
+    // quickloop.exe and the Viewer mutex.
     let stop = STATE.with(|s| s.borrow().as_ref().is_some_and(|v| v.shown.preview().document().stop_before_exit()));
     if stop {
         // If letting the player go ever hangs, the process ends anyway.
@@ -388,9 +381,9 @@ fn end_now() {
 
 /// Debug mode: a document has opened, in a new Viewer or swapped into this one.
 /// How this Viewer is protected, for its shield.
-fn protection() -> qlite::documents::shield::Protection {
-    use qlite::documents::shield::Protection;
-    let why = qlite::launch::given().outside.clone().unwrap_or_default();
+fn protection() -> quickloop::documents::shield::Protection {
+    use quickloop::documents::shield::Protection;
+    let why = quickloop::launch::given().outside.clone().unwrap_or_default();
     if super::container::active() {
         Protection::Contained
     } else if super::sandbox::active() {
@@ -403,7 +396,7 @@ fn protection() -> qlite::documents::shield::Protection {
 fn log_open(swap: bool, shown: &ShownFile, opening: Instant, failed: bool) {
     debug::emit(|| {
         let (path, doc) = (shown.path(), shown.preview().document());
-        let meta = qlite::documents::file_access::metadata(path).ok();
+        let meta = quickloop::documents::file_access::metadata(path).ok();
         Event::Open {
             swap,
             file: path,
@@ -488,6 +481,13 @@ fn swap_to(hwnd: HWND, path: &Path) -> bool {
             v.shown.preview_mut().set_mode(v.settings.view_mode(key));
             v.shown.preview_mut().set_page_wheel(v.settings.wheel_turns_pages(key));
         }
+        // The live Preview follows its new file with the watcher when `auto_reload` is on.
+        if v.settings.auto_reload && !v.bench {
+            if let Some(old) = v.watch.take() {
+                old.stop();
+            }
+            v.watch = Watch::start(hwnd, path);
+        }
         log_open(true, &v.shown, opening, false);
         v.swapped_at = Some(opening);
         true
@@ -495,13 +495,20 @@ fn swap_to(hwnd: HWND, path: &Path) -> bool {
     if swapped {
         unsafe {
             set_title(hwnd);
-            // The live Preview stays above pinned windows, even one clicked since it opened.
-            raise(hwnd);
+            if takes_focus() {
+                let _ = SetForegroundWindow(hwnd);
+            } else {
+                // The live Preview stays above pinned windows, even one clicked since it opened.
+                raise(hwnd);
+            }
             let _ = InvalidateRect(hwnd, None, false);
             if was_hidden {
-                // Back from lingering: shown without activation, first frame drawn at once.
+                // Back from lingering: shown without activation (unless asked), first frame drawn.
                 let _ = KillTimer(hwnd, LINGER_TIMER);
-                let _ = ShowWindow(hwnd, SW_SHOWNOACTIVATE);
+                let _ = ShowWindow(hwnd, if takes_focus() { SW_SHOW } else { SW_SHOWNOACTIVATE });
+                if takes_focus() {
+                    let _ = SetForegroundWindow(hwnd);
+                }
                 let _ = UpdateWindow(hwnd);
             }
             if hosted() {
@@ -587,7 +594,11 @@ fn wheel_strip(hwnd: HWND, notches: i32, lparam: LPARAM) -> bool {
         let mut s = s.borrow_mut();
         let Some(v) = s.as_mut() else { return (false, false) };
         let p = v.shown.preview_mut();
-        if p.over_strip(x, y) { (true, p.wheel_strip(notches)) } else { (false, false) }
+        if p.over_strip(x, y) {
+            (true, p.wheel_strip(notches))
+        } else {
+            (false, false)
+        }
     });
     if moved {
         unsafe {
@@ -658,11 +669,7 @@ unsafe fn dismiss(hwnd: HWND) {
     if STATE.with(|s| s.borrow().as_ref().is_some_and(|v| v.hidden)) {
         return;
     }
-    let lingers = STATE.with(|s| {
-        s.borrow().as_ref().is_some_and(|v| {
-            !v.bench && v.shown.lingers() && !v.shown.preview().document().stop_before_exit()
-        })
-    });
+    let lingers = STATE.with(|s| s.borrow().as_ref().is_some_and(|v| !v.bench && v.shown.lingers() && !v.shown.preview().document().stop_before_exit()));
     if !lingers {
         let _ = DestroyWindow(hwnd);
         return;
@@ -691,8 +698,177 @@ unsafe fn dismiss(hwnd: HWND) {
     trace("retired");
 }
 
+/// Raises the window, without taking the focus: to the topmost band while `[general] topmost`
+/// is on (the default), or just to the top of its ordinary band when it is off.
 unsafe fn raise(hwnd: HWND) {
-    let _ = SetWindowPos(hwnd, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+    let topmost = STATE.with(|s| s.borrow().as_ref().is_none_or(|v| v.settings.topmost));
+    let after = if topmost { HWND_TOPMOST } else { HWND_TOP };
+    let _ = SetWindowPos(hwnd, after, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+}
+
+/// Whether `[general] focus_window_on_open` asks for the Preview to take the keyboard focus.
+fn takes_focus() -> bool {
+    STATE.with(|s| s.borrow().as_ref().is_some_and(|v| v.settings.focus_window_on_open && !v.hidden))
+}
+
+/// F11: fills the monitor (no frame, no caption), or goes back to the window it was.
+unsafe fn toggle_fullscreen(hwnd: HWND) {
+    if hosted() {
+        return;
+    }
+    let saved = STATE.with(|s| s.borrow_mut().as_mut().and_then(|v| v.fullscreen.take()));
+    let topmost = STATE.with(|s| s.borrow().as_ref().is_none_or(|v| v.settings.topmost));
+    let after = if topmost { HWND_TOPMOST } else { HWND_TOP };
+    match saved {
+        Some((style, rect)) => {
+            SetWindowLongPtrW(hwnd, GWL_STYLE, style);
+            super::caption::set(hwnd, super::caption::possible(), false);
+            let _ = SetWindowPos(hwnd, after, rect.left, rect.top, rect.right - rect.left, rect.bottom - rect.top, SWP_FRAMECHANGED | SWP_NOACTIVATE);
+        }
+        None => {
+            let mut rect = RECT::default();
+            if GetWindowRect(hwnd, &mut rect).is_err() {
+                return;
+            }
+            let style = GetWindowLongPtrW(hwnd, GWL_STYLE);
+            let mon = MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST);
+            let mut mi = MONITORINFO { cbSize: std::mem::size_of::<MONITORINFO>() as u32, ..Default::default() };
+            if !GetMonitorInfoW(mon, &mut mi).as_bool() {
+                return;
+            }
+            STATE.with(|s| {
+                if let Some(v) = s.borrow_mut().as_mut() {
+                    v.fullscreen = Some((style, rect));
+                }
+            });
+            SetWindowLongPtrW(hwnd, GWL_STYLE, (WS_POPUP.0 | WS_VISIBLE.0) as isize);
+            super::caption::set(hwnd, false, false);
+            let r = mi.rcMonitor;
+            let _ = SetWindowPos(hwnd, after, r.left, r.top, r.right - r.left, r.bottom - r.top, SWP_FRAMECHANGED | SWP_NOACTIVATE);
+        }
+    }
+    unsafe {
+        let _ = InvalidateRect(hwnd, None, false);
+    }
+}
+
+/// Runs the Preview's action for a key press. False when the key has no action (Windows then
+/// handles it, e.g. Alt+F4).
+unsafe fn dispatch_key(hwnd: HWND, vk: VIRTUAL_KEY) -> bool {
+    use quickloop::hotkey::Action;
+    match key_action(vk) {
+        Some(Action::PreviewKey) => close_on_preview_key(hwnd),
+        Some(Action::Close) => dismiss(hwnd),
+        Some(Action::SelectAll) => {
+            if STATE.with(|s| s.borrow_mut().as_mut().is_some_and(|v| v.shown.preview_mut().select_all())) {
+                let _ = InvalidateRect(hwnd, None, false);
+            }
+        }
+        Some(Action::Copy) => copy(hwnd),
+        Some(Action::Pin) => toggle_pin(hwnd),
+        Some(Action::ToggleView) => toggle_view(hwnd),
+        Some(Action::ToggleThumbnails) => toggle_thumbnails(hwnd),
+        Some(Action::Fullscreen) => toggle_fullscreen(hwnd),
+        Some(Action::ResetZoom) => {
+            STATE.with(|s| {
+                if let Some(v) = s.borrow_mut().as_mut() {
+                    v.shown.preview_mut().reset_zoom();
+                }
+            });
+            let _ = InvalidateRect(hwnd, None, false);
+        }
+        Some(Action::ToggleWordWrap) => toggle_text_option(hwnd, Action::ToggleWordWrap),
+        Some(Action::ToggleLineNumbers) => toggle_text_option(hwnd, Action::ToggleLineNumbers),
+        Some(Action::Reload) => reload(hwnd),
+        Some(Action::Play(key)) => {
+            media_key(hwnd, key);
+        }
+        Some(Action::Move { play, nav }) => {
+            if !play.is_some_and(|key| media_key(hwnd, key)) {
+                navigate(hwnd, nav);
+            }
+        }
+        None => return false,
+    }
+    true
+}
+
+const CMD_COPY_PATH: usize = 1;
+const CMD_OPEN_WITH: usize = 2;
+const CMD_RUN: usize = 3;
+
+/// Right-click in a Preview: Copy path, Open with..., and Run for programs and scripts.
+unsafe fn show_context_menu(hwnd: HWND) {
+    let Some(path) = STATE.with(|s| s.borrow().as_ref().map(|v| v.shown.path().to_path_buf())) else { return };
+    use quickloop::i18n::t;
+    let wide = |s: &str| s.encode_utf16().chain(Some(0)).collect::<Vec<u16>>();
+    let Ok(menu) = CreatePopupMenu() else { return };
+    let copy_label = wide(t("viewer.copy_path"));
+    let open_label = wide(t("viewer.open_with"));
+    let run_label = wide(t("viewer.run"));
+    let _ = AppendMenuW(menu, MF_STRING, CMD_COPY_PATH, PCWSTR(copy_label.as_ptr()));
+    let _ = AppendMenuW(menu, MF_STRING, CMD_OPEN_WITH, PCWSTR(open_label.as_ptr()));
+    if !quickloop::open_file::offered(&path) {
+        let _ = AppendMenuW(menu, MF_STRING, CMD_RUN, PCWSTR(run_label.as_ptr()));
+    }
+    let mut pt = windows::Win32::Foundation::POINT::default();
+    let _ = GetCursorPos(&mut pt);
+    let _ = SetForegroundWindow(hwnd);
+    let cmd = TrackPopupMenu(menu, TPM_RETURNCMD | TPM_NONOTIFY | TPM_RIGHTBUTTON, pt.x, pt.y, 0, hwnd, None).0 as usize;
+    let _ = PostMessageW(hwnd, WM_NULL, WPARAM(0), LPARAM(0));
+    let _ = DestroyMenu(menu);
+    match cmd {
+        CMD_COPY_PATH => put_on_clipboard(hwnd, &path.display().to_string()),
+        CMD_OPEN_WITH => shell_via_helper(hwnd, ShellKind::OpenWith, &path),
+        CMD_RUN => {
+            let text: Vec<u16> = quickloop::i18n::tf("viewer.run_confirm", &[&path.display().to_string()]).encode_utf16().chain(Some(0)).collect();
+            if MessageBoxW(hwnd, PCWSTR(text.as_ptr()), w!("Quickloop"), MB_YESNO | MB_ICONWARNING) == IDYES {
+                shell_via_helper(hwnd, ShellKind::Run, &path);
+            }
+        }
+        _ => {}
+    }
+}
+
+/// Asks the Helper to run "Open with..." or "Run" for the file this Preview shows.
+fn shell_via_helper(hwnd: HWND, kind: ShellKind, path: &Path) {
+    if let Some(helper) = win_instance::helper_window() {
+        let data = open_kind::shell_request(hwnd.0 as isize, kind, path);
+        let _ = win_instance::send(helper, open_kind::SHELL_OPEN, Some(Path::new(&data)));
+    }
+}
+
+/// Alt+Z / Alt+L: toggles word wrap or line numbers in a text preview and saves the choice.
+fn toggle_text_option(hwnd: HWND, which: quickloop::hotkey::Action) {
+    let outcome = STATE.with(|s| {
+        let mut s = s.borrow_mut();
+        let v = s.as_mut().filter(|v| !v.bench)?;
+        match which {
+            quickloop::hotkey::Action::ToggleWordWrap => {
+                let on = !v.settings.word_wrap;
+                v.shown.preview_mut().document_mut().set_word_wrap(on).then_some((Change::WordWrap(on), on))
+            }
+            quickloop::hotkey::Action::ToggleLineNumbers => {
+                let on = !v.settings.line_numbers;
+                v.shown.preview_mut().document_mut().set_line_numbers(on).then_some((Change::LineNumbers(on), on))
+            }
+            _ => None,
+        }
+    });
+    let Some((change, on)) = outcome else { return };
+    STATE.with(|s| {
+        if let Some(v) = s.borrow_mut().as_mut() {
+            match change {
+                Change::WordWrap(_) => v.settings.word_wrap = on,
+                Change::LineNumbers(_) => v.settings.line_numbers = on,
+                _ => {}
+            }
+        }
+    });
+    super::settings_save::save(change);
+    unsafe {
+        let _ = InvalidateRect(hwnd, None, false);
+    }
 }
 
 /// Opens the file on show again, keeping the scroll position and zoom (F5, or a pinned
@@ -704,7 +880,7 @@ fn reload(hwnd: HWND) {
             let opening = Instant::now();
             // An editor may have replaced the file: a contained Viewer's handle on it points at
             // the old one, so file access reaches for the new one.
-            qlite::documents::file_access::refresh(v.shown.path());
+            quickloop::documents::file_access::refresh(v.shown.path());
             v.shown.reload();
             log_open(true, &v.shown, opening, false);
         }
@@ -722,7 +898,7 @@ fn show_all(hwnd: HWND) {
         if let Some(v) = s.borrow_mut().as_mut() {
             trace(&format!("show all {}", v.shown.path().display()));
             let opening = Instant::now();
-            qlite::documents::file_access::refresh(v.shown.path());
+            quickloop::documents::file_access::refresh(v.shown.path());
             v.shown.show_all();
             log_open(true, &v.shown, opening, false);
         }
@@ -783,6 +959,11 @@ fn pin(hwnd: HWND) {
     if let Some(helper) = win_instance::helper_window() {
         win_instance::send(helper, PINNED, None);
     }
+    STATE.with(|s| {
+        if let Some(old) = s.borrow_mut().as_mut().and_then(|v| v.watch.take()) {
+            old.stop();
+        }
+    });
     let watch = Watch::start(hwnd, &path);
     STATE.with(|s| {
         if let Some(v) = s.borrow_mut().as_mut() {
@@ -818,16 +999,25 @@ fn unpin(hwnd: HWND) {
         return;
     }
     win_instance::set_pinned(hwnd, false);
-    let path = STATE.with(|s| {
+    let Some((path, keep_watch)) = STATE.with(|s| {
         let mut s = s.borrow_mut();
         let v = s.as_mut()?;
         v.mutex = mutex;
         if let Some(w) = v.watch.take() {
             w.stop();
         }
-        Some(v.shown.path().to_path_buf())
-    });
-    let Some(path) = path else { return };
+        Some((v.shown.path().to_path_buf(), v.settings.auto_reload && !v.bench))
+    }) else {
+        return;
+    };
+    if keep_watch {
+        let watch = Watch::start(hwnd, &path);
+        STATE.with(|s| {
+            if let Some(v) = s.borrow_mut().as_mut() {
+                v.watch = watch;
+            }
+        });
+    }
     if let Some(helper) = win_instance::helper_window() {
         win_instance::send(helper, UNPINNED, Some(&path));
     }
@@ -863,7 +1053,7 @@ unsafe fn check_pin_item(hwnd: HWND, checked: bool) {
 unsafe fn warm_up() {
     trace("warm-up begin");
     let hinst: HINSTANCE = GetModuleHandleW(None).map(Into::into).unwrap_or_default();
-    let class = w!("qlite_warmup");
+    let class = w!("quickloop_warmup");
     let wc = WNDCLASSEXW {
         cbSize: std::mem::size_of::<WNDCLASSEXW>() as u32,
         lpfnWndProc: Some(warm_up_proc),
@@ -872,9 +1062,7 @@ unsafe fn warm_up() {
         ..Default::default()
     };
     RegisterClassExW(&wc);
-    if let Ok(hwnd) =
-        CreateWindowExW(WINDOW_EX_STYLE(0), class, w!(""), WS_OVERLAPPEDWINDOW, 0, 0, 100, 100, None, None, hinst, None)
-    {
+    if let Ok(hwnd) = CreateWindowExW(WINDOW_EX_STYLE(0), class, w!(""), WS_OVERLAPPEDWINDOW, 0, 0, 100, 100, None, None, hinst, None) {
         let _ = DestroyWindow(hwnd);
     }
     let mdc = CreateCompatibleDC(None);
@@ -930,11 +1118,14 @@ unsafe fn run_window(title: &str, saved: Option<WindowRect>, host: Option<HostSp
     super::caption::start(host.is_none() && super::caption::possible());
     // Stepped off any pinned window sitting where the Preview would open.
     let at = placement::off_pinned(placement::initial_rect(saved), &win_instance::pinned_windows());
+    let hosted_start = host.is_some();
+    let topmost = STATE.with(|s| s.borrow().as_ref().is_none_or(|v| v.settings.topmost));
+    let ex_style = if topmost { WS_EX_TOPMOST } else { WINDOW_EX_STYLE(0) };
     let Ok(hwnd) = CreateWindowExW(
-        // Topmost: the Viewer is started from the background (the Helper) and shown without
-        // activation, so Windows would otherwise put it behind the Explorer window that has
-        // the focus. A Preview is short-lived and closes on Space/Esc.
-        WS_EX_TOPMOST,
+        // Topmost by default: the Viewer is started from the background (the Helper) and shown
+        // without activation, so Windows would otherwise put it behind the Explorer window that
+        // has the focus. `[general] topmost = false` turns the band off.
+        ex_style,
         class,
         PCWSTR(wide.as_ptr()),
         // Not WS_VISIBLE: show and paint in one step below rather than waiting for WM_PAINT
@@ -953,6 +1144,15 @@ unsafe fn run_window(title: &str, saved: Option<WindowRect>, host: Option<HostSp
     };
     // Title bar to match, before the window is first shown.
     win_theme::title_bar(hwnd, documents::theme::is_dark());
+    // Mica/Acrylic backdrop on Windows 11 22H2+, when asked for; else opaque.
+    let backdrop_on = !hosted_start
+        && STATE.with(|s| {
+            s.borrow_mut().as_mut().is_some_and(|v| {
+                v.backdrop_active = win_theme::backdrop(hwnd, v.settings.backdrop);
+                v.backdrop_active
+            })
+        });
+    let _ = backdrop_on;
     // Windows works out the frame once more with the window's own title bar: before this,
     // the frame it was created with still had Windows' title bar.
     if super::caption::on() {
@@ -975,11 +1175,28 @@ unsafe fn run_window(title: &str, saved: Option<WindowRect>, host: Option<HostSp
             v.shown.preview_mut().set_drag_slop(slop);
         }
     });
-    // Shown without activation: Explorer keeps the keyboard, so Space/Esc and (later) the
-    // arrow keys still go there. Clicking the Preview gives it focus as usual.
-    let _ = ShowWindow(hwnd, SW_SHOWNOACTIVATE);
-    // And raised to the top of the topmost band, still without taking the focus.
-    raise(hwnd);
+    // Shown without activation unless `focus_window_on_open`: Explorer keeps the keyboard, so
+    // Space/Esc and (later) the arrow keys still go there. Clicking the Preview gives it focus
+    // as usual.
+    if takes_focus() {
+        let _ = ShowWindow(hwnd, SW_SHOW);
+        let _ = SetForegroundWindow(hwnd);
+    } else {
+        let _ = ShowWindow(hwnd, SW_SHOWNOACTIVATE);
+        // And raised above other windows, still without taking the focus.
+        raise(hwnd);
+    }
+    // `[general] auto_reload`: watch the live Preview's file too.
+    let auto_watch =
+        STATE.with(|s| s.borrow().as_ref().filter(|v| v.settings.auto_reload && !v.bench && !v.shown.pinned()).map(|v| v.shown.path().to_path_buf()));
+    if let Some(path) = auto_watch {
+        let watch = Watch::start(hwnd, &path);
+        STATE.with(|s| {
+            if let Some(v) = s.borrow_mut().as_mut() {
+                v.watch = watch;
+            }
+        });
+    }
     // Sends WM_PAINT straight to wndproc: the first frame is drawn before the loop starts.
     let _ = UpdateWindow(hwnd);
     host_ready();
@@ -998,8 +1215,9 @@ unsafe fn run_window(title: &str, saved: Option<WindowRect>, host: Option<HostSp
 /// the handles until the process ends, which is when a Viewer's window closes.
 unsafe fn set_icons(hwnd: HWND) {
     let dpi = GetDpiForWindow(hwnd);
+    let dark = documents::theme::is_dark();
     for (which, px) in [(ICON_SMALL, super::icon::small_px(dpi)), (ICON_BIG, super::icon::big_px(dpi))] {
-        if let Some(h) = super::icon::load(px) {
+        if let Some(h) = super::icon::load(px, dark) {
             SendMessageW(hwnd, WM_SETICON, WPARAM(which as usize), LPARAM(h.0 as isize));
         }
     }
@@ -1060,7 +1278,7 @@ pub(super) fn clipboard(hwnd: HWND, text: &str) -> bool {
 
 /// Enter, Left and Right for audio and video: play or pause, and jump back or forward.
 /// False for other documents.
-fn media_key(hwnd: HWND, key: qlite::documents::media::PlayKey) -> bool {
+fn media_key(hwnd: HWND, key: quickloop::documents::media::PlayKey) -> bool {
     let took = STATE.with(|s| s.borrow_mut().as_mut().is_some_and(|v| v.shown.preview_mut().document_mut().media_key(key)));
     if took {
         unsafe {
@@ -1118,7 +1336,13 @@ fn drag(hwnd: HWND, x: i32, y: i32) {
         let mut client = RECT::default();
         let _ = GetClientRect(hwnd, &mut client);
         let bottom = client.bottom - bar_height();
-        let over = if y < 0 { y } else if y >= bottom { y - bottom + 1 } else { 0 };
+        let over = if y < 0 {
+            y
+        } else if y >= bottom {
+            y - bottom + 1
+        } else {
+            0
+        };
         let (repaint, scrolls) = STATE.with(|s| {
             let mut s = s.borrow_mut();
             let Some(v) = s.as_mut() else { return (false, false) };
@@ -1181,6 +1405,7 @@ fn apply_theme(hwnd: HWND) {
     documents::theme::set_dark(dark);
     win_theme::title_bar(hwnd, dark);
     unsafe {
+        set_icons(hwnd);
         let _ = InvalidateRect(hwnd, None, false);
     }
 }
@@ -1209,35 +1434,13 @@ extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM)
                 LRESULT(0)
             }
             WM_KEYDOWN => {
-                use qlite::hotkey::Action;
-                match key_action(VIRTUAL_KEY(wparam.0 as u16)) {
-                    Some(Action::PreviewKey) => close_on_preview_key(hwnd),
-                    Some(Action::Close) => dismiss(hwnd),
-                    Some(Action::SelectAll) => {
-                        if STATE.with(|s| s.borrow_mut().as_mut().is_some_and(|v| v.shown.preview_mut().select_all())) {
-                            let _ = InvalidateRect(hwnd, None, false);
-                        }
-                    }
-                    Some(Action::Copy) => copy(hwnd),
-                    Some(Action::Pin) => toggle_pin(hwnd),
-                    Some(Action::ToggleView) => toggle_view(hwnd),
-                    Some(Action::ToggleThumbnails) => toggle_thumbnails(hwnd),
-                    Some(Action::Reload) => reload(hwnd),
-                    Some(Action::Play(key)) => {
-                        media_key(hwnd, key);
-                    }
-                    Some(Action::Move { play, nav }) => {
-                        if !play.is_some_and(|key| media_key(hwnd, key)) {
-                            navigate(hwnd, nav);
-                        }
-                    }
-                    None => {}
-                }
+                let _ = dispatch_key(hwnd, VIRTUAL_KEY(wparam.0 as u16));
                 LRESULT(0)
             }
-            // An Alt+ preview key arrives as a system key.
-            WM_SYSKEYDOWN if key_action(VIRTUAL_KEY(wparam.0 as u16)) == Some(qlite::hotkey::Action::PreviewKey) => {
-                close_on_preview_key(hwnd);
+            // Alt combinations (the Alt+ preview key, Alt+Z, Alt+L) arrive as system keys.
+            WM_SYSKEYDOWN if dispatch_key(hwnd, VIRTUAL_KEY(wparam.0 as u16)) => LRESULT(0),
+            WM_CONTEXTMENU => {
+                show_context_menu(hwnd);
                 LRESULT(0)
             }
             WM_LBUTTONDOWN => {
@@ -1295,8 +1498,7 @@ extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM)
             WM_MOUSEMOVE => {
                 let (x, y) = content_point(lparam);
                 // Ask for WM_MOUSELEAVE, to dim the toggle when the mouse leaves the window.
-                let mut track =
-                    TRACKMOUSEEVENT { cbSize: std::mem::size_of::<TRACKMOUSEEVENT>() as u32, dwFlags: TME_LEAVE, hwndTrack: hwnd, dwHoverTime: 0 };
+                let mut track = TRACKMOUSEEVENT { cbSize: std::mem::size_of::<TRACKMOUSEEVENT>() as u32, dwFlags: TME_LEAVE, hwndTrack: hwnd, dwHoverTime: 0 };
                 let _ = TrackMouseEvent(&mut track);
                 hover(hwnd, x, y);
                 LRESULT(0)
@@ -1359,10 +1561,7 @@ extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM)
                     navigate(hwnd, Nav::WheelSideways(-notches));
                 } else if what == WheelUse::Zoom {
                     // The cursor position comes in screen coordinates.
-                    let mut pt = windows::Win32::Foundation::POINT {
-                        x: (lparam.0 & 0xFFFF) as i16 as i32,
-                        y: ((lparam.0 >> 16) & 0xFFFF) as i16 as i32,
-                    };
+                    let mut pt = windows::Win32::Foundation::POINT { x: (lparam.0 & 0xFFFF) as i16 as i32, y: ((lparam.0 >> 16) & 0xFFFF) as i16 as i32 };
                     let _ = ScreenToClient(hwnd, &mut pt);
                     let (x, y) = to_content(pt.x, pt.y);
                     zoom(hwnd, notches, x, y);
@@ -1407,7 +1606,7 @@ extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM)
                     // Kept for the path message that follows it (see `host_for_next_show`).
                     Some((handover::HOST, Some(spec))) => {
                         let spec = spec.to_string_lossy();
-                        let parsed = (spec.len() <= qlite::host_frame::MAX_SPEC).then(|| HostSpec::parse(&spec));
+                        let parsed = (spec.len() <= quickloop::host_frame::MAX_SPEC).then(|| HostSpec::parse(&spec));
                         PENDING_HOST.with(|p| *p.borrow_mut() = parsed);
                         LRESULT(1)
                     }
@@ -1432,7 +1631,7 @@ extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM)
                         LRESULT(choice.is_some() as isize)
                     }
                     Some((PREVIEW_KEY_CHANGED, Some(name))) => {
-                        let key = name.to_str().and_then(|n| qlite::hotkey::Hotkey::parse(n).ok());
+                        let key = name.to_str().and_then(|n| quickloop::hotkey::Hotkey::parse(n).ok());
                         if let Some(key) = key {
                             PREVIEW_KEY.store(key.pack(), std::sync::atomic::Ordering::Relaxed);
                         }
@@ -1474,7 +1673,7 @@ extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM)
             }
             WM_FILE_CHANGED => {
                 // Saves come as bursts of writes: reload once they settle.
-                if STATE.with(|s| s.borrow().as_ref().is_some_and(|v| v.shown.reloads_on_change())) {
+                if STATE.with(|s| s.borrow().as_ref().is_some_and(|v| v.shown.reloads_on_change() || (v.settings.auto_reload && !v.bench && !v.hidden))) {
                     SetTimer(hwnd, RELOAD_TIMER, RELOAD_SETTLE_MS, None);
                 }
                 LRESULT(0)
@@ -1499,6 +1698,12 @@ extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM)
             // A pinned window sits beside the user's work: when they leave it, hand its pages
             // back to Windows. They come back as it is scrolled.
             WM_ACTIVATE if (wparam.0 & 0xFFFF) as u32 == WA_INACTIVE => {
+                let close = STATE
+                    .with(|s| s.borrow().as_ref().is_some_and(|v| v.settings.close_on_lost_focus && !v.bench && !v.hidden && !v.shown.pinned() && !hosted()));
+                if close {
+                    dismiss(hwnd);
+                    return LRESULT(0);
+                }
                 if STATE.with(|s| s.borrow().as_ref().is_some_and(|v| v.shown.trims_when_inactive())) {
                     let _ = EmptyWorkingSet(GetCurrentProcess());
                 }
@@ -1517,9 +1722,7 @@ extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM)
             WM_DESTROY => {
                 // A hosted Preview that ends instead of lingering (audio, video) closes here.
                 host_closed();
-                debug::emit(|| Event::Exit {
-                    previews: STATE.with(|s| s.borrow().as_ref().map_or(0, |v| v.shown.previews())),
-                });
+                debug::emit(|| Event::Exit { previews: STATE.with(|s| s.borrow().as_ref().map_or(0, |v| v.shown.previews())) });
                 // Only the live Preview's place is remembered; a pinned window's isn't.
                 let keep = !hosted() && STATE.with(|s| s.borrow().as_ref().is_some_and(|v| !v.bench && v.shown.remembers_place()));
                 if keep {
@@ -1558,7 +1761,8 @@ unsafe fn paint(hwnd: HWND) {
         }
         trace("view done");
         let viewed = Instant::now();
-        let ps_stats = super::paint::paint_buffered(hdc, &v.gdi, &frame, rc);
+        let ps_stats =
+            if v.backdrop_active { super::paint::paint_over_backdrop(hdc, &v.gdi, &frame, rc) } else { super::paint::paint_buffered(hdc, &v.gdi, &frame, rc) };
         trace("draw done");
         debug::emit(|| {
             let since = match (kind, v.swapped_at.take()) {
@@ -1595,7 +1799,7 @@ unsafe fn paint(hwnd: HWND) {
                 if v.bench_scroll {
                     trace("scroll");
                     let vp = v.shown.preview().viewport();
-                    let times = qlite::bench::scroll_script(v.shown.preview_mut().document_mut(), vp, &v.gdi);
+                    let times = quickloop::bench::scroll_script(v.shown.preview_mut().document_mut(), vp, &v.gdi);
                     report_scroll(v.shown.title(), times);
                 }
                 let _ = PostMessageW(hwnd, WM_CLOSE, WPARAM(0), LPARAM(0));
@@ -1605,9 +1809,9 @@ unsafe fn paint(hwnd: HWND) {
     let _ = EndPaint(hwnd, &ps);
 }
 
-fn report_scroll(title: &str, t: qlite::bench::ScrollTimes) {
+fn report_scroll(title: &str, t: quickloop::bench::ScrollTimes) {
     let m = debug::metrics();
-    let line = qlite::bench::ScrollRun {
+    let line = quickloop::bench::ScrollRun {
         file: title.to_string(),
         end_ms: t.end_ms,
         page_up_ms: t.page_up_ms,
@@ -1616,7 +1820,7 @@ fn report_scroll(title: &str, t: qlite::bench::ScrollTimes) {
         private_mb: m.private as f64 / 1_048_576.0,
     }
     .csv_row();
-    if let Ok(mut f) = super::trust::open_checked(&super::own_path("qlite-bench-scroll.csv"), super::trust::How::Append, super::trust::Whose::Anyone) {
+    if let Ok(mut f) = super::trust::open_checked(&super::own_path("quickloop-bench-scroll.csv"), super::trust::How::Append, super::trust::Whose::Anyone) {
         let _ = f.write_all(line.as_bytes());
     }
 }
@@ -1624,14 +1828,8 @@ fn report_scroll(title: &str, t: qlite::bench::ScrollTimes) {
 fn report(title: &str, ttfp_ms: f64) {
     let m = debug::metrics();
     let (peak_ws, private) = (m.peak_working_set, m.private);
-    let line = Run {
-        file: title.to_string(),
-        ttfp_ms,
-        peak_ws_mb: peak_ws as f64 / 1_048_576.0,
-        private_mb: private as f64 / 1_048_576.0,
-    }
-    .csv_row();
-    if let Ok(mut f) = super::trust::open_checked(&super::own_path("qlite-bench.csv"), super::trust::How::Append, super::trust::Whose::Anyone) {
+    let line = Run { file: title.to_string(), ttfp_ms, peak_ws_mb: peak_ws as f64 / 1_048_576.0, private_mb: private as f64 / 1_048_576.0 }.csv_row();
+    if let Ok(mut f) = super::trust::open_checked(&super::own_path("quickloop-bench.csv"), super::trust::How::Append, super::trust::Whose::Anyone) {
         let _ = f.write_all(line.as_bytes());
     }
 }

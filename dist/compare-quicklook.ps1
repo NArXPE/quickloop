@@ -1,4 +1,4 @@
-# compare-quicklook.ps1: time qlite, Flick and QuickLook (QL-Win) on every file in a folder.
+# compare-quicklook.ps1: time Quickloop, Flick and QuickLook (QL-Win) on every file in a folder.
 #
 #   .\compare-quicklook.ps1 -Folder C:\my-sample-docs
 #   .\compare-quicklook.ps1 -Folder C:\my-sample-docs -OnePerType -Runs 3 -Flick C:\Flick\Flick.exe
@@ -14,23 +14,23 @@
 #   RAM              Highest total private bytes and working set of all the app's processes while the
 #                    preview was open, sampled with the screen captures. For QuickLook that is the
 #                    resident QuickLook.exe plus its children (WebView2 and so on) plus any Windows
-#                    preview-handler host (prevhost.exe) it starts. For qlite it is the Viewer process
-#                    plus its children, plus the idle qlite Helper (measured once, added to each row).
+#                    preview-handler host (prevhost.exe) it starts. For Quickloop it is the Viewer process
+#                    plus its children, plus the idle Quickloop Helper (measured once, added to each row).
 #
 # How each app is asked to preview (-Invoke):
 #   Space (default)  The real thing: an Explorer window is opened on -Folder, the file is selected
 #              and Space is pressed, and Space again closes the preview. Every app's own keyboard
 #              hook, Explorer lookup and resident process are in the time. All these apps hook
-#              Space, so only one runs at a time: qlite (its Helper started from -QLite), then
+#              Space, so only one runs at a time: Quickloop (its Helper started from -Quickloop), then
 #              PeekIt (-PeekIt) and Flick (-Flick), each skipped if not given, then QuickLook, then
 #              PowerToys Peek (-Peek; Ctrl+Space, Esc to close; PowerToys itself is left running).
 #              Each app previews every file (1 warm-up + -Runs) before the next app starts. The
-#              time starts at the key press. RAM is every process of the app: qlite's Helper plus
+#              time starts at the key press. RAM is every process of the app: Quickloop's Helper plus
 #              its Viewer (and the Viewer's children), PeekIt plus its WebView2 processes,
-#              Flick.exe, QuickLook.exe plus its helpers. qlite keeps a closed Viewer hidden for
-#              5 s and reuses it, and the runs here come well inside 5 s of each other, so qlite's
+#              Flick.exe, QuickLook.exe plus its helpers. Quickloop keeps a closed Viewer hidden for
+#              5 s and reuses it, and the runs here come well inside 5 s of each other, so Quickloop's
 #              numbers are those of someone flicking through files.
-#   Pipe       The older method, qlite and QuickLook only: qlite.exe <file> starts a fresh Viewer
+#   Pipe       The older method, Quickloop and QuickLook only: quickloop.exe <file> starts a fresh Viewer
 #              per preview (no Helper, no lookup), and QuickLook gets its "Invoke" message straight
 #              on its named pipe. Runs alternate between the two apps per file.
 #
@@ -51,15 +51,15 @@
 #                 side. Check it: a "preview" that is only a file-info card is not a real preview.
 #
 # Windows pop up and are closed again while it runs; leave the mouse and keyboard alone. With
-# -Invoke Space the script stops every qlite.exe, Flick.exe and QuickLook.exe of your session first
-# and starts your qlite Helper and QuickLook again at the end.
+# -Invoke Space the script stops every quickloop.exe, Flick.exe and QuickLook.exe of your session first
+# and starts your Quickloop Helper and QuickLook again at the end.
 # Nothing is installed and no files are changed, except the plugin folder rename for -Plugins Off.
 
 param(
   [Parameter(Mandatory = $true)][string]$Folder,
   [int]$Runs = 5,
   [ValidateSet("AsInstalled", "Off", "Both")][string]$Plugins = "Both",
-  [string]$QLite = "",
+  [string]$Quickloop = "",
   [string]$QuickLook = "",
   [string]$Flick = "",
   [string]$PeekIt = "",
@@ -71,7 +71,7 @@ param(
   [int]$PauseMs = 400,
   [int]$TimeoutMs = 20000,
   [switch]$Recurse,
-  [switch]$SkipQLite,
+  [switch]$SkipQuickloop,
   [switch]$SkipQuickLook
 )
 $SkipFlick = -not $Flick
@@ -434,19 +434,19 @@ public static class Qlb {
     // ---- one measured preview -----------------------------------------------------------------
     // space: press Space now (the caller has selected <file> in Explorer and brought it to the
     //        front); the preview window may belong to any process of the roots' trees.
-    // qliteExe != null: start "qliteExe <file>" and follow that process.
+    // quickloopExe != null: start "quickloopExe <file>" and follow that process.
     // otherwise: send QuickLook's Invoke message for <file>; QuickLook.exe (roots[0]) owns the window.
-    public static QlbResult Measure(string qliteExe, string file, uint[] roots, string[] extraNames,
+    public static QlbResult Measure(string quickloopExe, string file, uint[] roots, string[] extraNames,
                                     string[] residentNames, int timeoutMs, int stableMs, string pngPath, bool space) {
         var res = new QlbResult();
         var tr = new Tracker();
         tr.ExtraNames = extraNames ?? new string[0];
         tr.ResidentNames = residentNames ?? new string[0];
         // PowerShell passes $null to a string parameter as "", so test for empty, not null.
-        if (string.IsNullOrEmpty(qliteExe)) qliteExe = null;
+        if (string.IsNullOrEmpty(quickloopExe)) quickloopExe = null;
         if (string.IsNullOrEmpty(pngPath)) pngPath = null;
-        if (space) qliteExe = null;
-        if (qliteExe == null && roots != null) foreach (var rootPid in roots) tr.Roots.Add(rootPid);
+        if (space) quickloopExe = null;
+        if (quickloopExe == null && roots != null) foreach (var rootPid in roots) tr.Roots.Add(rootPid);
         tr.Refresh(true);
         double bp, bw; tr.Sample(out bp, out bw);
         res.BasePrivateMB = bp; res.BaseWorkingSetMB = bw;
@@ -456,8 +456,8 @@ public static class Qlb {
         var sw = Stopwatch.StartNew();
         if (space) {
             PressPreviewKey();
-        } else if (qliteExe != null) {
-            var psi = new ProcessStartInfo(qliteExe, "\"" + file + "\"");
+        } else if (quickloopExe != null) {
+            var psi = new ProcessStartInfo(quickloopExe, "\"" + file + "\"");
             psi.UseShellExecute = false;
             var p = Process.Start(psi);
             windowPid = (uint)p.Id;
@@ -600,8 +600,8 @@ if ($Peek) {
   if (-not (Test-Path -LiteralPath $PeekUi)) { throw "Peek not found at $PeekUi" }
 }
 
-if (-not $QLite) { $QLite = Join-Path $here "qlite.exe" }
-if (-not $SkipQLite -and -not (Test-Path -LiteralPath $QLite)) { throw "qlite.exe not found at $QLite (pass -QLite)" }
+if (-not $Quickloop) { $Quickloop = Join-Path $here "quickloop.exe" }
+if (-not $SkipQuickloop -and -not (Test-Path -LiteralPath $Quickloop)) { throw "quickloop.exe not found at $Quickloop (pass -Quickloop)" }
 
 function Find-QuickLook {
   $running = Get-Process QuickLook -ErrorAction SilentlyContinue | Select-Object -First 1
@@ -665,7 +665,7 @@ function Close-QuickLookPreview($hwnd) {
   $t = [Diagnostics.Stopwatch]::StartNew()
   while ($hwnd -ne [IntPtr]::Zero -and -not [Qlb]::WindowGone($hwnd) -and $t.ElapsedMilliseconds -lt 3000) { Start-Sleep -Milliseconds 50 }
 }
-function Close-QLite($res) {
+function Close-Quickloop($res) {
   if ($res.Hwnd -ne [IntPtr]::Zero) { [Qlb]::CloseWindow($res.Hwnd) }
   $p = Get-Process -Id $res.LaunchedPid -ErrorAction SilentlyContinue
   if ($p -and -not $p.WaitForExit(3000)) { Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue }
@@ -679,7 +679,7 @@ $cpu = Get-CimInstance Win32_Processor | Select-Object -First 1
 $ramGB = [math]::Round((Get-CimInstance Win32_ComputerSystem).TotalPhysicalMemory / 1GB, 1)
 $drive = (Split-Path -Qualifier $Folder).TrimEnd(':')
 $disk = try { Get-Partition -DriveLetter $drive | Get-Disk | Get-PhysicalDisk | Select-Object -First 1 } catch { $null }
-$qliteVer = if (-not $SkipQLite) { (Get-Item -LiteralPath $QLite).VersionInfo.FileVersion } else { "" }
+$quickloopVer = if (-not $SkipQuickloop) { (Get-Item -LiteralPath $Quickloop).VersionInfo.FileVersion } else { "" }
 $qlVer = if (-not $SkipQuickLook) { (Get-Item -LiteralPath $QuickLook).VersionInfo.ProductVersion } else { "" }
 $qlPluginList = if ($qlPluginDir -and (Test-Path -LiteralPath $qlPluginDir)) {
   @(Get-ChildItem -LiteralPath $qlPluginDir -Directory | ForEach-Object { $_.Name })
@@ -690,11 +690,11 @@ $sys = @(
   "CPU:        $($cpu.Name.Trim()) ($($cpu.NumberOfCores) cores, $($cpu.NumberOfLogicalProcessors) threads)",
   "RAM:        $ramGB GB",
   "Disk:       $(if ($disk) { "$($disk.FriendlyName) ($($disk.MediaType), $($disk.BusType))" } else { 'unknown' }) holding $Folder",
-  "qlite:      $QLite $qliteVer (sha256 $(if (-not $SkipQLite) { (Get-FileHash -LiteralPath $QLite).Hash.Substring(0,12) }))",
+  "Quickloop:      $Quickloop $quickloopVer (sha256 $(if (-not $SkipQuickloop) { (Get-FileHash -LiteralPath $Quickloop).Hash.Substring(0,12) }))",
   "Flick:      $(if (-not $SkipFlick) { "$Flick $((Get-Item -LiteralPath $Flick).VersionInfo.ProductVersion) (sha256 $((Get-FileHash -LiteralPath $Flick).Hash.Substring(0,12)))" } else { '(not run)' })",
   "PeekIt:     $(if (-not $SkipPeekIt) { "$PeekIt $((Get-Item -LiteralPath $PeekIt).VersionInfo.ProductVersion) (sha256 $((Get-FileHash -LiteralPath $PeekIt).Hash.Substring(0,12)))" } else { '(not run)' })",
   "Peek:       $(if ($Peek) { "$PeekUi $((Get-Item -LiteralPath $PeekUi).VersionInfo.ProductVersion) (PowerToys $((Get-Item -LiteralPath $PowerToys).VersionInfo.ProductVersion))" } else { '(not run)' })",
-  "Invoke:     $Invoke$(if ($Invoke -eq 'Space') { ' (Space pressed in Explorer, one app running at a time)' } else { ' (qlite.exe <file>; QuickLook pipe)' })",
+  "Invoke:     $Invoke$(if ($Invoke -eq 'Space') { ' (Space pressed in Explorer, one app running at a time)' } else { ' (quickloop.exe <file>; QuickLook pipe)' })",
   "QuickLook:  $QuickLook $qlVer",
   "QL plugins: $(if ($qlPluginList.Count) { $qlPluginList -join ', ' } else { '(none)' })",
   "Runs:       $Runs per file per app, after 1 warm-up; settle = no change for $StableMs ms; timeout $TimeoutMs ms"
@@ -734,11 +734,11 @@ function Add-Row($app, $file, $run, $res, $extraPrivMB, $extraWsMB) {
 
 function Shot($app, $file) { Join-Path $Out ("shots\" + ($app -replace '[^\w-]', '_') + "__" + ($file.Name -replace '[^\w.-]', '_') + ".png") }
 
-function Run-QLite($file, $run) {
-  $png = if ($run -eq $Runs) { Shot "qlite" $file } else { $null }
-  $res = [Qlb]::Measure($QLite, $file.FullName, $null, $null, $null, $TimeoutMs, $StableMs, $png, $false)
-  Close-QLite $res
-  if ($run -gt 0) { Add-Row "qlite" $file $run $res $helperMB $helperWsMB }
+function Run-Quickloop($file, $run) {
+  $png = if ($run -eq $Runs) { Shot "quickloop" $file } else { $null }
+  $res = [Qlb]::Measure($Quickloop, $file.FullName, $null, $null, $null, $TimeoutMs, $StableMs, $png, $false)
+  Close-Quickloop $res
+  if ($run -gt 0) { Add-Row "quickloop" $file $run $res $helperMB $helperWsMB }
   Start-Sleep -Milliseconds $PauseMs
 }
 # Processes QuickLook's viewers use outside its own process tree: preview-handler hosts, WebView2,
@@ -754,22 +754,22 @@ function Run-QuickLook($label, $qlProc, $file, $run) {
   Start-Sleep -Milliseconds $PauseMs
 }
 
-# qlite Helper idle RAM, added to each qlite row: it is resident like QuickLook.exe is.
+# Quickloop Helper idle RAM, added to each Quickloop row: it is resident like QuickLook.exe is.
 $helperMB = 0
 $helperWsMB = 0
-if (-not $SkipQLite -and $Invoke -eq "Pipe") {
+if (-not $SkipQuickloop -and $Invoke -eq "Pipe") {
   # Use the Helper that is already running if there is one; otherwise start one for the measurement.
   $isHelper = { param($p) $p.CommandLine -notmatch '\.exe"?\s+\S' -or $p.CommandLine -match '\s--helper\b' }
-  $existing = Get-CimInstance Win32_Process -Filter "Name='qlite.exe'" |
+  $existing = Get-CimInstance Win32_Process -Filter "Name='quickloop.exe'" |
     Where-Object { $_.SessionId -eq (Get-Process -Id $PID).SessionId -and (& $isHelper $_) } | Select-Object -First 1
   $started = $null
   if ($existing) { $hp = Get-Process -Id $existing.ProcessId }
-  else { $started = Start-Process -FilePath $QLite -ArgumentList "--helper" -PassThru; Start-Sleep -Seconds 3; $hp = $started }
+  else { $started = Start-Process -FilePath $Quickloop -ArgumentList "--helper" -PassThru; Start-Sleep -Seconds 3; $hp = $started }
   $hp.Refresh()
   $helperMB = [math]::Round($hp.PrivateMemorySize64 / 1MB, 1)
   $helperWsMB = [math]::Round($hp.WorkingSet64 / 1MB, 1)
   if ($started -and -not $started.HasExited) { Stop-Process -Id $started.Id -ErrorAction SilentlyContinue }
-  Write-Host "qlite Helper idle: $helperMB MB private, $helperWsMB MB working set"
+  Write-Host "Quickloop Helper idle: $helperMB MB private, $helperWsMB MB working set"
 }
 
 $modes = switch ($Plugins) { "AsInstalled" { @("on") } "Off" { @("off") } default { @("on", "off") } }
@@ -780,14 +780,14 @@ if ($qlPluginList.Count -eq 0 -and $modes -contains "off" -and $modes.Count -gt 
 }
 
 $qlWasRunning = [bool](Get-Process QuickLook -ErrorAction SilentlyContinue)
-$qliteDone = $SkipQLite
+$quickloopDone = $SkipQuickloop
 $idle = @()
 if ($Invoke -eq "Space") {
   # ---- -Invoke Space: real Space presses in Explorer, one app at a time ------------------------
   $mySession = (Get-Process -Id $PID).SessionId
   function Get-SessionProcs($name) { @(Get-CimInstance Win32_Process -Filter "Name='$name'" | Where-Object { $_.SessionId -eq $mySession }) }
-  function Stop-QLiteAll {
-    $procs = @(Get-SessionProcs "qlite.exe")
+  function Stop-QuickloopAll {
+    $procs = @(Get-SessionProcs "quickloop.exe")
     foreach ($p in $procs) { Stop-Process -Id $p.ProcessId -Force -ErrorAction SilentlyContinue }
     foreach ($p in $procs) { Wait-Process -Id $p.ProcessId -Timeout 5 -ErrorAction SilentlyContinue }
   }
@@ -820,22 +820,22 @@ if ($Invoke -eq "Space") {
     [pscustomobject]@{ App = $app; When = $when; PrivateMB = [math]::Round($priv / 1MB, 1); WorkingSetMB = [math]::Round($ws / 1MB, 1) }
   }
 
-  # qlite reads its preview key from your settings; this script presses Space.
-  $qliteSettings = Join-Path $env:APPDATA "qlite\settings.toml"
-  if (-not $SkipQLite -and (Test-Path -LiteralPath $qliteSettings)) {
-    $m = [regex]::Match((Get-Content -Raw -LiteralPath $qliteSettings), '(?m)^\s*preview\s*=\s*"([^"]*)"')
-    if ($m.Success -and $m.Groups[1].Value -ne "space") { throw "qlite's preview key in $qliteSettings is '$($m.Groups[1].Value)'; set it to space for this run." }
+  # Quickloop reads its preview key from your settings; this script presses Space.
+  $quickloopSettings = Join-Path $env:APPDATA "quickloop\settings.toml"
+  if (-not $SkipQuickloop -and (Test-Path -LiteralPath $quickloopSettings)) {
+    $m = [regex]::Match((Get-Content -Raw -LiteralPath $quickloopSettings), '(?m)^\s*preview\s*=\s*"([^"]*)"')
+    if ($m.Success -and $m.Groups[1].Value -ne "space") { throw "Quickloop's preview key in $quickloopSettings is '$($m.Groups[1].Value)'; set it to space for this run." }
   }
 
-  # The qlite Helper you were running, to start again at the end.
+  # The Quickloop Helper you were running, to start again at the end.
   $isHelper = { param($p) $p.CommandLine -notmatch '\.exe"?\s+\S' -or $p.CommandLine -match '\s--helper\b' }
-  $yours = Get-SessionProcs "qlite.exe" | Where-Object { & $isHelper $_ } | Select-Object -First 1
+  $yours = Get-SessionProcs "quickloop.exe" | Where-Object { & $isHelper $_ } | Select-Object -First 1
   $yoursExe = if ($yours) { $yours.ExecutablePath } else { $null }
   $yoursArgs = if ($yours -and $yours.CommandLine -match '^\s*("[^"]*"|\S+)\s*(.*)$') { $matches[2].Trim() } else { '' }
 
   # Everything that hooks Space goes first (QuickLook is started again at the end if it was running).
   $qlRestart = (Get-Process QuickLook -ErrorAction SilentlyContinue | Select-Object -First 1).Path
-  Stop-QLiteAll
+  Stop-QuickloopAll
   Stop-FlickAll
   Stop-PeekItAll
   Stop-QuickLook
@@ -878,7 +878,7 @@ if ($Invoke -eq "Space") {
     if ([Qlb]::WindowGone($res.Hwnd)) { return }
     Write-Host "  (Space did not close the $app preview; closing it another way)"
     switch -Wildcard ($app) {
-      "qlite"     { [Qlb]::CloseWindow($res.Hwnd) }
+      "quickloop"     { [Qlb]::CloseWindow($res.Hwnd) }
       "Flick"     { [void][Qlb]::Front($res.Hwnd, $false); [Qlb]::Tap(0x1B, 0x01) }
       "PeekIt"    { [void][Qlb]::Front($res.Hwnd, $false); [Qlb]::Tap(0x20, 0x39) }   # Space in its own window hides it
       "Peek"      { [Qlb]::CloseWindow($res.Hwnd) }
@@ -905,17 +905,17 @@ if ($Invoke -eq "Space") {
   }
 
   try {
-    if (-not $SkipQLite) {
-      $h = Start-Process -FilePath $QLite -ArgumentList "--helper" -WorkingDirectory (Split-Path -Parent $QLite) -PassThru
+    if (-not $SkipQuickloop) {
+      $h = Start-Process -FilePath $Quickloop -ArgumentList "--helper" -WorkingDirectory (Split-Path -Parent $Quickloop) -PassThru
       Start-Sleep -Seconds 3
-      $idle += Idle-Row "qlite" "Helper idle" @($h.Id)
-      Run-All "qlite" @($h.Id) $null $null
-      $viewers = @(Get-SessionProcs "qlite.exe" | Where-Object { $_.ProcessId -ne $h.Id } | ForEach-Object { [int]$_.ProcessId })
-      $idle += Idle-Row "qlite" "just after the last preview (Helper + hidden Viewer)" (@($h.Id) + $viewers)
+      $idle += Idle-Row "quickloop" "Helper idle" @($h.Id)
+      Run-All "quickloop" @($h.Id) $null $null
+      $viewers = @(Get-SessionProcs "quickloop.exe" | Where-Object { $_.ProcessId -ne $h.Id } | ForEach-Object { [int]$_.ProcessId })
+      $idle += Idle-Row "quickloop" "just after the last preview (Helper + hidden Viewer)" (@($h.Id) + $viewers)
       Start-Sleep -Seconds 6
-      $viewers = @(Get-SessionProcs "qlite.exe" | Where-Object { $_.ProcessId -ne $h.Id } | ForEach-Object { [int]$_.ProcessId })
-      $idle += Idle-Row "qlite" "6 s after the last preview" (@($h.Id) + $viewers)
-      Stop-QLiteAll
+      $viewers = @(Get-SessionProcs "quickloop.exe" | Where-Object { $_.ProcessId -ne $h.Id } | ForEach-Object { [int]$_.ProcessId })
+      $idle += Idle-Row "quickloop" "6 s after the last preview" (@($h.Id) + $viewers)
+      Stop-QuickloopAll
     }
     if (-not $SkipPeekIt) {
       $pp = Start-Process -FilePath $PeekIt -WorkingDirectory (Split-Path -Parent $PeekIt) -PassThru
@@ -980,7 +980,7 @@ if ($Invoke -eq "Space") {
     }
   } finally {
     [Qlb]::CtrlSpace = $false
-    Stop-QLiteAll
+    Stop-QuickloopAll
     Stop-FlickAll
     Stop-PeekItAll
     if ($qlPluginsOff -and (Test-Path -LiteralPath $qlPluginsOff)) {
@@ -1014,14 +1014,14 @@ try {
       Write-Host $f.Name
       for ($run = 0; $run -le $Runs; $run++) {
         # alternate which app goes first in each round
-        $order = if ($run % 2 -eq 0) { @("ql", "qlite") } else { @("qlite", "ql") }
+        $order = if ($run % 2 -eq 0) { @("ql", "quickloop") } else { @("quickloop", "ql") }
         foreach ($who in $order) {
-          if ($who -eq "qlite" -and -not $qliteDone) { Run-QLite $f $run }
+          if ($who -eq "quickloop" -and -not $quickloopDone) { Run-Quickloop $f $run }
           if ($who -eq "ql" -and $qlProc) { Run-QuickLook $label $qlProc $f $run }
         }
       }
     }
-    $qliteDone = $true
+    $quickloopDone = $true
     if ($qlProc) {
       $qlProc.Refresh()
       $idle += [pscustomobject]@{ App = $label; When = "after all previews"; PrivateMB = [math]::Round($qlProc.PrivateMemorySize64 / 1MB, 1); WorkingSetMB = [math]::Round($qlProc.WorkingSet64 / 1MB, 1) }
@@ -1035,7 +1035,7 @@ try {
   if ($qlWasRunning -and -not (Get-Process QuickLook -ErrorAction SilentlyContinue)) { Start-Process -FilePath $QuickLook | Out-Null }
   elseif (-not $qlWasRunning) { Stop-QuickLook }
 }
-if (-not $SkipQLite) { $idle = @([pscustomobject]@{ App = "qlite"; When = "Helper idle"; PrivateMB = $helperMB; WorkingSetMB = $helperWsMB }) + $idle }
+if (-not $SkipQuickloop) { $idle = @([pscustomobject]@{ App = "quickloop"; When = "Helper idle"; PrivateMB = $helperMB; WorkingSetMB = $helperWsMB }) + $idle }
 }
 $idle | Export-Csv -LiteralPath (Join-Path $Out "idle.csv") -NoTypeInformation -Encoding UTF8
 
@@ -1065,7 +1065,7 @@ $summary | Export-Csv -LiteralPath (Join-Path $Out "summary.csv") -NoTypeInforma
 
 $apps = @($summary | Select-Object -ExpandProperty App -Unique)
 $md = New-Object System.Collections.Generic.List[string]
-$md.Add("Median of $Runs runs. Time = from $(if ($Invoke -eq 'Space') { 'the Space press' } else { 'the request' }) until the preview stops changing. CPU = all cores. RAM = peak private bytes of all the app's processes (qlite includes its Helper).")
+$md.Add("Median of $Runs runs. Time = from $(if ($Invoke -eq 'Space') { 'the Space press' } else { 'the request' }) until the preview stops changing. CPU = all cores. RAM = peak private bytes of all the app's processes (Quickloop includes its Helper).")
 $md.Add("")
 $md.Add("| File | Size | " + (($apps | ForEach-Object { "$_ time | $_ CPU | $_ RAM" }) -join " | ") + " |")
 $md.Add("|---|---:|" + (($apps | ForEach-Object { "---:|---:|---:" }) -join "|") + "|")
@@ -1089,7 +1089,7 @@ $md | Set-Content -Encoding UTF8 (Join-Path $Out "summary.md")
 
 # Side-by-side screenshots, to check each "preview" really shows the file.
 $html = New-Object System.Collections.Generic.List[string]
-$html.Add("<!doctype html><meta charset=utf-8><title>qlite vs Flick vs QuickLook</title><style>body{font:14px sans-serif;margin:16px}td{vertical-align:top;padding:4px}img{max-width:420px;border:1px solid #ccc}</style><table><tr><th>File</th>" + (($apps | ForEach-Object { "<th>$_</th>" }) -join "") + "</tr>")
+$html.Add("<!doctype html><meta charset=utf-8><title>Quickloop vs Flick vs QuickLook</title><style>body{font:14px sans-serif;margin:16px}td{vertical-align:top;padding:4px}img{max-width:420px;border:1px solid #ccc}</style><table><tr><th>File</th>" + (($apps | ForEach-Object { "<th>$_</th>" }) -join "") + "</tr>")
 foreach ($f in $files) {
   $cells = foreach ($a in $apps) {
     $p = Shot $a $f

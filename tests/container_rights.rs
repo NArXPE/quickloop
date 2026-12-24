@@ -1,8 +1,8 @@
 //! Whether a file's permission list lets a Viewer in the AppContainer load it: the check the
-//! Helper makes on qlite.exe and pdfium.dll before it starts Viewers there.
+//! Helper makes on quickloop.exe and pdfium.dll before it starts Viewers there.
 
-use qlite::launch::{packages_may_run, ALL_PACKAGES_SID, READ_EXECUTE};
-use qlite::settings::Ace;
+use quickloop::launch::{packages_may_run, ALL_PACKAGES_SID, READ_EXECUTE};
+use quickloop::settings::Ace;
 
 const CONTAINER: &str = "S-1-15-2-111-222-333";
 const USERS: &str = "S-1-5-32-545";

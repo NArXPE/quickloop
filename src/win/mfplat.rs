@@ -1,7 +1,7 @@
-//! The few mfplat.dll functions qlite calls, found at run time instead of linked.
+//! The few mfplat.dll functions quickloop calls, found at run time instead of linked.
 //!
 //! Windows N editions without the Media Feature Pack, and Windows Server without its Media
-//! Foundation feature, have no mfplat.dll. Linked statically, qlite.exe wouldn't start there
+//! Foundation feature, have no mfplat.dll. Linked statically, quickloop.exe wouldn't start there
 //! at all; loaded here, only a HEIC photo (which then falls back to WIC) or an audio or video
 //! file (which says why it can't play) notices. The DLL is loaded the first time one of those
 //! is opened, so other previews never map it.
@@ -12,7 +12,9 @@ use windows::{
     core::{s, w, Interface, Result, GUID, HRESULT},
     Win32::{
         Foundation::ERROR_MOD_NOT_FOUND,
-        Media::MediaFoundation::{IMFActivate, IMFByteStream, IMFMediaBuffer, IMFMediaType, IMFSample, IMFSourceResolver, MFT_ENUM_FLAG, MFT_REGISTER_TYPE_INFO},
+        Media::MediaFoundation::{
+            IMFActivate, IMFByteStream, IMFMediaBuffer, IMFMediaType, IMFSample, IMFSourceResolver, MFT_ENUM_FLAG, MFT_REGISTER_TYPE_INFO,
+        },
         System::LibraryLoader::{GetProcAddress, LoadLibraryExW, LOAD_LIBRARY_SEARCH_SYSTEM32},
     },
 };
@@ -28,7 +30,8 @@ struct Mfplat {
     create_source_resolver: Out,
     byte_stream_on_stream: unsafe extern "system" fn(*mut c_void, *mut *mut c_void) -> HRESULT,
     #[allow(clippy::type_complexity)]
-    tenum_ex: unsafe extern "system" fn(GUID, u32, *const MFT_REGISTER_TYPE_INFO, *const MFT_REGISTER_TYPE_INFO, *mut *mut Option<IMFActivate>, *mut u32) -> HRESULT,
+    tenum_ex:
+        unsafe extern "system" fn(GUID, u32, *const MFT_REGISTER_TYPE_INFO, *const MFT_REGISTER_TYPE_INFO, *mut *mut Option<IMFActivate>, *mut u32) -> HRESULT,
 }
 
 fn lib() -> Result<&'static Mfplat> {

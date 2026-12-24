@@ -2,18 +2,19 @@
 
 ## The settings window
 
-Choose **Settings** in the tray menu. The window has tabs for the preview key, theme, which file
-types to preview, [other file managers](file-managers.md), a few advanced switches, and About
-(version and updates). Press OK to save; changes apply at once.
+Choose **Settings** in the tray menu. The window has tabs for the preview key, theme, window
+behaviour, which file types to preview, [other file managers](file-managers.md), a few advanced
+switches (including the extension filter), and About (version and updates). Press OK to save;
+changes apply at once.
 
 ## The settings file
 
-Everything lives in `%APPDATA%\qlite\settings.toml`. **Open settings file** in the settings window
+Everything lives in `%APPDATA%\quickloop\settings.toml`. **Open settings file** in the settings window
 opens it in your editor. The window only changes the lines you change and keeps your comments.
 
 When you edit the file by hand, most changes apply to the next preview. File types, the preview
-key and the file manager switches apply the next time qlite starts (tray > **Exit**, then start it
-again). A value qlite can't read falls back to its default, and the tray says so once.
+key and the file manager switches apply the next time Quickloop starts (tray > **Exit**, then start it
+again). A value Quickloop can't read falls back to its default, and the tray says so once.
 
 A new file lists every setting with a comment saying what it does. The main sections:
 
@@ -21,7 +22,9 @@ A new file lists every setting with a comment saying what it does. The main sect
 |---|---|
 | `[types]` | One switch per kind of file. `false` leaves that type alone: Space on it does nothing. |
 | `[sheet]` | The most rows (`max_rows`, 5000) and columns (`max_cols`, 60) a spreadsheet or CSV shows. |
-| `[view]` | `theme`, and whether each kind of preview starts in fill or fit. |
+| `[view]` | `theme`, whether each kind of preview starts in fill or fit, `backdrop` (`"opaque"`, `"mica"` or `"acrylic"`), and the text preview options `word_wrap` and `line_numbers`. |
+| `[general]` | `auto_close_holding` (close the preview on releasing the preview key after holding it 750 ms or more; on by default), `close_on_lost_focus`, `focus_window_on_open`, `topmost` (on by default) and `auto_reload` (reload the live preview when its file changes; off by default, pinned windows always reload). |
+| `[filter]` | `mode`: `"off"` (default), `"allow"` or `"block"`, with `allow` and `block` lists of quoted extensions such as `[".txt", ".md"]`. |
 | `[media]` | `autoplay`: whether audio and video start playing as soon as the preview opens. `volume`: how loud they play, 0 to 100; the volume slider in a preview sets it, so the next file plays as loud. |
 | `[program]` | `hash`: work out a program's or installer's SHA-256 on its card and compare it with a `SHA256SUMS` or `<name>.sha256` file next to it (off by default; it reads the whole file). `virustotal`: a link that opens VirusTotal's page for that hash in the browser (off by default). |
 | `[keys]` | `preview`: the key that opens and closes a preview. |
@@ -44,10 +47,10 @@ Ctrl+Space or F3. In the file it is written as modifiers and one key joined by `
 preview = "ctrl+space"
 ```
 
-Keys the preview already uses (Esc, the arrows, paging, P, F, F5, Enter, Ctrl+A, Ctrl+C) can't be
-chosen.
+Keys the preview already uses (Esc, the arrows, paging, Home/End, P, F, T, F5, F11, Enter,
+Ctrl+A, Ctrl+0, Ctrl+C, Alt+Z, Alt+L) can't be chosen.
 
-If QuickLook is running too, both open a preview on Space, and qlite tells you once. Giving qlite
+If QuickLook is running too, both open a preview on Space, and Quickloop tells you once. Giving Quickloop
 another key lets you keep both.
 
 ## Theme
@@ -73,6 +76,40 @@ for that kind of file on the General tab, or set it under `[wheel_turns_pages]` 
 `tiff`). It's off for all of them unless you turn it on. A page taller than the window (in Fill, or
 zoomed in) scrolls a window at a time to its end before the next page, so nothing is skipped.
 
+## Preview shortcuts
+
+Besides the preview key (Space), a preview answers F11 (fullscreen on the current monitor),
+Ctrl+0 (zoom back to 100%), Ctrl+wheel (zoom), F (fill/fit), T (page thumbnails), Alt+Z (wrap
+long lines in text), Alt+L (line numbers in text), PgUp/PgDn/Home/End, the arrows, P, F5, and
+Ctrl+A / Ctrl+C. The Alt+Z and Alt+L choices are saved under `[view]` for later previews.
+Right-click in a preview for **Copy path**, **Open with...**, and **Run** (offered for programs
+and scripts, with a confirmation).
+
+## Window behaviour and backdrop
+
+Under `[general]`: `topmost` keeps previews above other windows; `focus_window_on_open` gives a
+new preview the keyboard focus (off: Explorer keeps it); `close_on_lost_focus` closes a live
+preview when it loses focus; `auto_close_holding` closes it when the preview key is released
+after 750 ms or more (a quick tap leaves it open); `auto_reload` reloads a live preview when its
+file changes on disk.
+
+`backdrop = "mica"` or `"acrylic"` asks Windows 11 22H2 or later for that window material; older
+systems and unsupported layouts stay opaque.
+
+## Extension filter
+
+`[filter] mode = "allow"` previews only the extensions in `allow`; `mode = "block"` previews
+everything under `[types]` except the extensions in `block`. Extensions are written without case
+and with or without a leading dot. The filter runs on top of `[types]`: Space on a filtered file
+does nothing (or closes an open preview), just like a switched-off type.
+
+## Tray and Explorer
+
+The tray icon follows the Windows taskbar's light/dark setting, and preview windows use the
+light or dark app icon to match their title bar. **Previsualizar con Quickloop en el Explorador**
+in the tray menu adds (or removes) *Previsualizar con Quickloop* to the Explorer context menu for
+files and folders, under `HKCU\Software\Classes` (no administrator needed).
+
 ## Title bar buttons
 
 Beside minimize, maximize and close, a preview's title bar has Pin (keep it open while you look at
@@ -85,10 +122,33 @@ tick **Show a shield in each Preview's title bar** on the Advanced tab, or set `
 under `[security]`. It's off by default; on a shared host an administrator can turn it on for
 everyone.
 
+## Language
+
+`[general] language = "system"` follows Windows: Spanish for a Spanish display language,
+English for anything else. `"en"` and `"es"` force one. The settings window's General tab has the
+same choice; it takes effect for windows and previews opened afterwards (the Helper reloads it
+on Apply). Logs stay in English.
+
+## Web, forensic, package and 3D previews
+
+`[types]` also switches `web` (HTML, MHTML, CHM title/uncompressed text, `.url`, rendered
+natively without scripts or network), `forensic` (ELF, Mach-O, Prefetch, dumps, `.lnk`, `.winmd`,
+`.resources`, `.hex`), `package` (asar, lz, pak, cfb, dmg, deb, rpm, ipa, hap, appimage, wgt,
+vsd/vsdx) and `mesh` (OBJ, STL, PLY, glTF/GLB drawn on the CPU; click rotates). AsciiDoc, MDX and
+reStructuredText preview through the Markdown renderer; `.wdseml` through the email renderer;
+camera RAW covers about 45 extensions. Known limits of these previews: Markdown over 512 KB opens
+as plain text, there is no interactive table of contents and Mermaid blocks show as code; glTF/GLB
+previews draw geometry only (no textures) and the 3D view rotates on click with zoom and pan (no
+orbit drag or grid); roff and `.http` files have no syntax colours; `.apk` opens as a ZIP archive
+rather than a package card; encrypted SQLite databases and LiteDB v5 are not decrypted or decoded
+yet; CSV/TSV has no search box yet; LZX-compressed CHM pages stay unextracted. The interface
+translation covers the tray, helper notices, title bar, menus and the main Settings tabs/buttons;
+detailed Settings labels and document cards/errors remain in English for now.
+
 ## Portable
 
-To keep qlite on a USB stick or in a folder of its own, put an empty `settings.toml` next to
-`qlite.exe`. qlite then reads and writes that file and leaves `%APPDATA%` alone.
+To keep Quickloop on a USB stick or in a folder of its own, put an empty `settings.toml` next to
+`quickloop.exe`. Quickloop then reads and writes that file and leaves `%APPDATA%` alone.
 
-Previews still keep a small working folder in `%USERPROFILE%\AppData\LocalLow\qlite`, logs go
-to `%LOCALAPPDATA%\qlite`, and nothing goes in the registry unless you tick **Start with Windows**.
+Previews still keep a small working folder in `%USERPROFILE%\AppData\LocalLow\quickloop`, logs go
+to `%LOCALAPPDATA%\quickloop`, and nothing goes in the registry unless you tick **Start with Windows**.

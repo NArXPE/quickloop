@@ -1,9 +1,9 @@
 <#
 .SYNOPSIS
-  Takes the README screenshots: every sample file in a light and a dark qlite window.
+  Takes the README screenshots: every sample file in a light and a dark Quickloop window.
 
 .DESCRIPTION
-  Opens each file in -Samples with qlite.exe, sizes the window, waits for it to settle and saves a
+  Opens each file in -Samples with quickloop.exe, sizes the window, waits for it to settle and saves a
   PNG of the window to -Out as <theme>-<file>.png. The windows use a settings.toml in a temporary
   folder (APPDATA and LOCALAPPDATA point there for the Viewer only), so your own settings, saved
   window place and logs are not touched. Make the samples first with
@@ -13,7 +13,7 @@
   .\readme-shots.ps1 -Samples ..\readme-shots\samples -Out ..\readme-shots\out
 #>
 param(
-    [string]$Qlite = (Join-Path $PSScriptRoot 'qlite.exe'),
+    [string]$Quickloop = (Join-Path $PSScriptRoot 'quickloop.exe'),
     [Parameter(Mandatory)] [string]$Samples,
     [Parameter(Mandatory)] [string]$Out,
     [string[]]$Themes = @('light', 'dark'),
@@ -81,23 +81,23 @@ public static class Shot {
 '@
 [Shot]::DpiAware()
 
-$Qlite = (Resolve-Path $Qlite).Path
+$Quickloop = (Resolve-Path $Quickloop).Path
 $files = Get-ChildItem -File (Resolve-Path $Samples)
 New-Item -ItemType Directory -Force $Out | Out-Null
 $Out = (Resolve-Path $Out).Path
-$tmp = Join-Path $env:TEMP 'qlite-readme-shots'
+$tmp = Join-Path $env:TEMP 'quickloop-readme-shots'
 $saved = @{ APPDATA = $env:APPDATA; LOCALAPPDATA = $env:LOCALAPPDATA }
 
 try {
     foreach ($theme in $Themes) {
         $roaming = Join-Path $tmp "$theme\roaming"
-        New-Item -ItemType Directory -Force (Join-Path $roaming 'qlite'), (Join-Path $tmp "$theme\local") | Out-Null
-        [IO.File]::WriteAllText((Join-Path $roaming 'qlite\settings.toml'), "[view]`r`ntheme = `"$theme`"`r`n")
+        New-Item -ItemType Directory -Force (Join-Path $roaming 'quickloop'), (Join-Path $tmp "$theme\local") | Out-Null
+        [IO.File]::WriteAllText((Join-Path $roaming 'quickloop\settings.toml'), "[view]`r`ntheme = `"$theme`"`r`n")
         $env:APPDATA = $roaming
         $env:LOCALAPPDATA = Join-Path $tmp "$theme\local"
 
         foreach ($f in $files) {
-            $p = Start-Process -FilePath $Qlite -ArgumentList "`"$($f.FullName)`"" -PassThru
+            $p = Start-Process -FilePath $Quickloop -ArgumentList "`"$($f.FullName)`"" -PassThru
             $h = [IntPtr]::Zero
             $sw = [Diagnostics.Stopwatch]::StartNew()
             while ($h -eq [IntPtr]::Zero -and $sw.ElapsedMilliseconds -lt 10000) {

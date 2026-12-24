@@ -3,7 +3,7 @@
 
 mod support;
 
-use qlite::documents::{self, FixedMeasure, Measure, Nav, OpenContext, Viewport};
+use quickloop::documents::{self, FixedMeasure, Measure, Nav, OpenContext, Viewport};
 use support::TempDir;
 
 fn open(dir: &TempDir, name: &str, bytes: &[u8]) -> Box<dyn documents::Document> {
@@ -196,4 +196,53 @@ fn end_shows_the_last_line_and_nothing_after_it() {
     let t = f.texts();
     assert_eq!(t.last(), Some(&"line 9999"), "{t:?}");
     assert_eq!(end.navigate(Nav::End, &f.steps, f.extent), end, "extent is exact once the end is seen");
+}
+
+#[test]
+fn word_wrap_toggles_off_and_on_and_long_lines_stay_whole() {
+    let dir = TempDir::new("text");
+    let mut doc = open(&dir, "wrap.txt", format!("{LONG}\nafter\n").as_bytes());
+    let vp = Viewport::new(300, 400);
+    assert!(doc.view(&vp, &FixedMeasure).texts().len() > 3, "wraps by default");
+    assert!(doc.set_word_wrap(false));
+    let f = doc.view(&vp, &FixedMeasure);
+    assert_eq!(f.texts(), vec![LONG, "after"], "no wrap: one row per line");
+    assert!(doc.set_word_wrap(true));
+    let wrapped = doc.view(&vp, &FixedMeasure);
+    let t = wrapped.texts();
+    assert!(t.len() > 3, "wraps again: {t:?}");
+    assert!(rows_fit(&wrapped));
+}
+
+#[test]
+fn line_numbers_show_once_per_logical_line_and_keep_the_text() {
+    let dir = TempDir::new("text");
+    let mut doc = open(&dir, "lines.txt", format!("{LONG}\nsecond\nthird\n").as_bytes());
+    assert!(doc.set_line_numbers(true));
+    let wide = doc.view(&Viewport::new(2000, 400), &FixedMeasure);
+    let t = wide.texts();
+    assert_eq!(t.iter().filter(|s| s.starts_with(' ') && s.trim().chars().all(|c| c.is_ascii_digit())).count(), 3, "{t:?}");
+    assert!(t.contains(&"     1") && t.contains(&"     2") && t.contains(&"     3"), "{t:?}");
+    assert!(t.contains(&LONG) && t.contains(&"second") && t.contains(&"third"), "{t:?}");
+    // Wrapped rows still carry one number for their line.
+    let narrow = doc.view(&Viewport::new(300, 400), &FixedMeasure);
+    let n = narrow.texts();
+    assert_eq!(n.iter().filter(|s| s.starts_with(' ') && s.trim().chars().all(|c| c.is_ascii_digit())).count(), 3, "{n:?}");
+    assert!(doc.set_line_numbers(false));
+    let plain = doc.view(&Viewport::new(2000, 400), &FixedMeasure);
+    let off = plain.texts();
+    assert!(!off.contains(&"     1"), "{off:?}");
+}
+
+#[test]
+fn text_options_open_from_the_settings_context() {
+    let dir = TempDir::new("text-opts");
+    let p = dir.join("notes.txt");
+    std::fs::write(&p, format!("{LONG}\nsecond\n")).unwrap();
+    let ctx = OpenContext { word_wrap: false, line_numbers: true, ..OpenContext::default() };
+    let mut doc = documents::open(&p, &ctx);
+    let f = doc.view(&Viewport::new(300, 400), &FixedMeasure);
+    let t = f.texts();
+    assert!(t.contains(&LONG), "opened without wrapping: {t:?}");
+    assert!(t.contains(&"     1") || t.contains(&"     2"), "opened with line numbers: {t:?}");
 }

@@ -3,7 +3,7 @@
 
 mod support;
 
-use qlite::documents::{self, ooxml, Color, Family, FixedMeasure, Frame, Item, OpenContext, Rect, TextStyle, Viewport, theme::Palette};
+use quickloop::documents::{self, ooxml, theme::Palette, Color, Family, FixedMeasure, Frame, Item, OpenContext, Rect, TextStyle, Viewport};
 use support::{write_zip, TempDir};
 
 const W: &str = r#"xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture" xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" xmlns:v="urn:schemas-microsoft-com:vml""#;
@@ -27,15 +27,13 @@ impl<'a> Docx<'a> {
         let ct = r#"<?xml version="1.0" encoding="UTF-8"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>"#;
         let root = r#"<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>"#;
         let doc = format!(r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document {W}><w:body>{}</w:body></w:document>"#, self.body);
-        let mut rels = String::from(r#"<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">"#);
+        let mut rels =
+            String::from(r#"<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">"#);
         let rel = |id: &str, ty: &str, target: &str| {
             format!(r#"<Relationship Id="{id}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/{ty}" Target="{target}"/>"#)
         };
-        let mut entries: Vec<(String, Vec<u8>)> = vec![
-            ("[Content_Types].xml".into(), ct.into()),
-            ("_rels/.rels".into(), root.into()),
-            ("word/document.xml".into(), doc.into_bytes()),
-        ];
+        let mut entries: Vec<(String, Vec<u8>)> =
+            vec![("[Content_Types].xml".into(), ct.into()), ("_rels/.rels".into(), root.into()), ("word/document.xml".into(), doc.into_bytes())];
         if let Some(s) = self.styles {
             rels.push_str(&rel("rIdS", "styles", "styles.xml"));
             entries.push(("word/styles.xml".into(), format!(r#"<?xml version="1.0"?><w:styles {W}>{s}</w:styles>"#).into_bytes()));
@@ -266,20 +264,14 @@ fn placeholder_boxes(f: &Frame) -> Vec<Rect> {
 #[test]
 fn pictures_are_inline_boxes_and_unsupported_parts_are_labelled() {
     let dir = TempDir::new("docx");
-    let pic = drawing(
-        "http://schemas.openxmlformats.org/drawingml/2006/picture",
-        r#"<pic:pic><pic:blipFill><a:blip r:embed="rIdImg"/></pic:blipFill></pic:pic>"#,
-    );
+    let pic =
+        drawing("http://schemas.openxmlformats.org/drawingml/2006/picture", r#"<pic:pic><pic:blipFill><a:blip r:embed="rIdImg"/></pic:blipFill></pic:pic>"#);
     let chart = drawing("http://schemas.openxmlformats.org/drawingml/2006/chart", r#"<c:chart r:id="rIdC"/>"#);
     let smart = drawing("http://schemas.openxmlformats.org/drawingml/2006/diagram", "");
     let object = r#"<w:p><w:r><w:object><v:shape style="width:150pt;height:75pt"/></w:object></w:r></w:p>"#;
     let body = [para("Above"), pic, chart, smart, object.to_string(), para("Below")].concat();
     let not_an_image: &[u8] = b"not really a png";
-    let docx = Docx {
-        rels: vec![("rIdImg", "image", "media/image1.png")],
-        parts: vec![("word/media/image1.png", not_an_image)],
-        ..Docx::new(&body)
-    };
+    let docx = Docx { rels: vec![("rIdImg", "image", "media/image1.png")], parts: vec![("word/media/image1.png", not_an_image)], ..Docx::new(&body) };
     let mut doc = open(&dir, &docx);
     // The picture is decoded on a background thread: its box is empty until that is done.
     let mut f = view(&mut doc, 800, 2000);

@@ -1,8 +1,8 @@
-//! Debug mode: one line of JSON per event in `%LOCALAPPDATA%\qlite\qlite-debug.log`, from
+//! Debug mode: one line of JSON per event in `%LOCALAPPDATA%\quickloop\quickloop-debug.log`, from
 //! the Helper and from every Viewer, so a run on a real machine can be read back afterwards.
 //!
 //! It is off by default. Turn it on with `[debug] enabled = true` in the settings file (the
-//! Helper then passes `--debug` to every Viewer it starts) or by starting qlite.exe with
+//! Helper then passes `--debug` to every Viewer it starts) or by starting quickloop.exe with
 //! `--debug`. `dist/debug-report.ps1` summarises the log.
 //!
 //! Every record is one [`Event`]. This module owns the whole line format: the event names,
@@ -17,7 +17,7 @@ use crate::handover::ViewerExit;
 use crate::helper::{self, HookCheck, Key, Selection};
 
 /// Name of the log file in the per-user log folder (`settings::log_dir`).
-pub const LOG_FILE: &str = "qlite-debug.log";
+pub const LOG_FILE: &str = "quickloop-debug.log";
 
 /// One process's resource use at one moment, as Windows reports it.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -70,15 +70,34 @@ pub struct KeyFocus<'a> {
 #[derive(Clone, Copy)]
 pub enum Event<'a> {
     /// A process started in debug mode, with the machine facts that matter on a Shared host.
-    Start { version: &'a str, args: &'a [String], session: u32, remote_session: bool, monitors: i32, exe: &'a str },
+    Start {
+        version: &'a str,
+        args: &'a [String],
+        session: u32,
+        remote_session: bool,
+        monitors: i32,
+        exe: &'a str,
+    },
     /// The Helper's numbers, once a minute.
     Heartbeat,
-    Panic { message: &'a dyn Display },
-    /// A `trace` step (the same steps `--trace` writes to qlite-trace.log).
-    Trace { step: &'a str },
+    Panic {
+        message: &'a dyn Display,
+    },
+    /// A `trace` step (the same steps `--trace` writes to quickloop-trace.log).
+    Trace {
+        step: &'a str,
+    },
     /// A document opened: in a new Viewer (`open`) or swapped into the open one (`swap`).
     /// `size` is `None` when the file's metadata could not be read.
-    Open { swap: bool, file: &'a Path, size: Option<u64>, folder: bool, kind: &'a str, failed: bool, open_ms: f64 },
+    Open {
+        swap: bool,
+        file: &'a Path,
+        size: Option<u64>,
+        folder: bool,
+        kind: &'a str,
+        failed: bool,
+        open_ms: f64,
+    },
     /// A paint. `since_ms` is the time to first pixel for [`PaintKind::First`] and from the
     /// swap for [`PaintKind::AfterSwap`]; it is not written for [`PaintKind::Repeat`].
     Paint {
@@ -99,91 +118,162 @@ pub enum Event<'a> {
         since_ms: f64,
     },
     /// The Viewer is closing, after showing `previews` files.
-    Exit { previews: u32 },
+    Exit {
+        previews: u32,
+    },
     /// The tray icon sent the Helper an event.
-    Tray { what: &'a helper::Event },
+    Tray {
+        what: &'a helper::Event,
+    },
     /// An event the Helper handled (`event`).
-    Helper { what: &'a helper::Event },
+    Helper {
+        what: &'a helper::Event,
+    },
     /// An action the Helper asked for.
-    Action { action: &'a helper::Action },
+    Action {
+        action: &'a helper::Action,
+    },
     HookInstalled,
-    /// qlite.exe in the Helper's folder was replaced: this Helper started the new one
+    /// quickloop.exe in the Helper's folder was replaced: this Helper started the new one
     /// (`child_pid`) and exits as the tray's Exit does (which logs as `tray`).
-    SelfRestart { child_pid: u32 },
+    SelfRestart {
+        child_pid: u32,
+    },
     /// It couldn't (the text says why) and carries on as it was.
-    SelfRestartFailed { error: &'a dyn Display },
+    SelfRestartFailed {
+        error: &'a dyn Display,
+    },
     /// A Helper started by the one it replaces (`--restart`) found the single-instance lock
     /// still taken after waiting, and exits without becoming the Helper.
     RestartGaveUp,
-    /// `%ProgramData%\qlite\settings.toml` is there but wasn't made by an administrator (or it
+    /// `%ProgramData%\quickloop\settings.toml` is there but wasn't made by an administrator (or it
     /// or its folder is a link), so it is ignored. Logged once per process, and by the Helper
     /// each time the file becomes ignored.
-    AdminSettingsIgnored { reason: &'a str },
+    AdminSettingsIgnored {
+        reason: &'a str,
+    },
     /// The Helper couldn't read the administrator's file this time and keeps following what it
     /// last honoured.
-    AdminSettingsKept { reason: &'a str },
-    /// A file beside qlite.exe (the portable settings.toml, pdfium.dll) that isn't used: see
+    AdminSettingsKept {
+        reason: &'a str,
+    },
+    /// A file beside quickloop.exe (the portable settings.toml, pdfium.dll) that isn't used: see
     /// `settings::beside_exe_usable`.
-    BesideExeIgnored { file: &'a Path, reason: &'a str },
-    /// A name in the administrator's `[admin] lock` that is no section qlite can lock.
-    AdminLockUnknown { name: &'a str },
+    BesideExeIgnored {
+        file: &'a Path,
+        reason: &'a str,
+    },
+    /// A name in the administrator's `[admin] lock` that is no section quickloop can lock.
+    AdminLockUnknown {
+        name: &'a str,
+    },
     /// The Helper saw the administrator's file change and read its settings again.
     AdminSettingsChanged,
     /// The Helper can't follow the administrator's file (its folder refuses change
-    /// notifications): it is read again when qlite next starts.
+    /// notifications): it is read again when quickloop next starts.
     AdminWatchFailed,
     /// The administrator's test users list moves this user to the other copy (the test copy,
     /// or back to the main one): this Helper hands over to the one in `to`.
-    CopyMove { to: &'a dyn Display },
+    CopyMove {
+        to: &'a dyn Display,
+    },
     /// A move to the other copy was skipped (the text says why).
-    CopyMoveSkipped { reason: &'a str },
+    CopyMoveSkipped {
+        reason: &'a str,
+    },
     /// The preview key the Helper's hook listens for, as the settings file writes it.
-    PreviewKey { name: &'a str },
-    HookFailed { error: &'a dyn Display },
+    PreviewKey {
+        name: &'a str,
+    },
+    HookFailed {
+        error: &'a dyn Display,
+    },
     /// The Helper answers on QuickLook's pipe (`[apps] quicklook_apps`).
     PipeListening,
     /// It couldn't, or stopped (QuickLook holds the pipe, say); the text says why.
-    PipeFailed { error: &'a dyn Display },
+    PipeFailed {
+        error: &'a dyn Display,
+    },
     /// The shell's answer to a selection lookup.
-    Selection { selection: &'a Selection, lookup_ms: f64 },
+    Selection {
+        selection: &'a Selection,
+        lookup_ms: f64,
+    },
     /// The Viewer the Helper watches has exited, the moment it did; `code` is `None` when
     /// it could not be read. `how` is what the Helper made of the code.
-    ViewerExit { viewer_pid: u32, code: Option<i32>, how: ViewerExit },
+    ViewerExit {
+        viewer_pid: u32,
+        code: Option<i32>,
+        how: ViewerExit,
+    },
     /// The Helper ended a Viewer that had stopped answering, before starting a fresh one.
-    ViewerStuck { viewer_pid: u32 },
+    ViewerStuck {
+        viewer_pid: u32,
+    },
     /// The live Viewer closed but stays, hidden and empty, for the next file (see
     /// [`crate::handover::LINGER_MS`]); no process ended. Logged by that Viewer, with its
     /// memory after the pages were given back.
     Retired,
     /// A Viewer or photo decoder locked itself down. `steps` names each step and how it
     /// went ("ok", or the error), `us` is the time all of them took.
-    Sandbox { steps: &'a str, us: u64 },
+    Sandbox {
+        steps: &'a str,
+        us: u64,
+    },
     /// The Helper put the log folder, which older versions labelled Low, back to the user's
     /// normal level: `restored` items relabelled, `skipped` links (or items that wouldn't
     /// open) left as they were, `us` the time it took.
-    FolderRestored { restored: u32, skipped: u32, us: u64 },
+    FolderRestored {
+        restored: u32,
+        skipped: u32,
+        us: u64,
+    },
     /// `container`: started in the AppContainer (`[security] container`).
     /// `kind` and `reason` are `launch::Kind::name` and `launch::Reason::name`.
-    ViewerSpawn { viewer_pid: u32, file: &'a Path, failed: bool, spawn_ms: f64, kind: &'a str, reason: &'a str },
-    ViewerSpawnError { error: &'a dyn Display },
+    ViewerSpawn {
+        viewer_pid: u32,
+        file: &'a Path,
+        failed: bool,
+        spawn_ms: f64,
+        kind: &'a str,
+        reason: &'a str,
+    },
+    ViewerSpawnError {
+        error: &'a dyn Display,
+    },
     /// A step of starting Viewers in the AppContainer failed ("profile", "grant", "start",
     /// "exit": a Viewer there couldn't load, so later ones start at low integrity).
-    ContainerError { step: &'a str, error: &'a dyn Display },
+    ContainerError {
+        step: &'a str,
+        error: &'a dyn Display,
+    },
     /// The path was handed to the open Preview instead of starting a Viewer.
-    Handover { file: &'a Path },
+    Handover {
+        file: &'a Path,
+    },
     /// A Viewer is still starting: the path waits for its ready signal.
-    HandoverWaiting { file: &'a Path },
+    HandoverWaiting {
+        file: &'a Path,
+    },
     /// The starting Viewer never signalled ready in time: a fresh one gets the path.
-    HandoverGaveUp { file: &'a Path },
+    HandoverGaveUp {
+        file: &'a Path,
+    },
     /// The Helper's wait failed (a bad handle); `result` is what it returned.
-    WaitFailed { result: u32 },
+    WaitFailed {
+        result: u32,
+    },
     /// The Helper could not make its inbox event, so it stops.
     InboxEventFailed,
     /// A key the hook looked at. `focus` is `None` when there was no focused window.
     /// `waited_ms` is how long the key had been in Windows' input queue when the hook saw it
     /// (the input's own timestamp against the clock): on a Shared host that is the wait for
     /// the hook thread to be scheduled, paged back in, or reached through earlier hooks.
-    Key { key: Key, waited_ms: u32, focus: Option<KeyFocus<'a>> },
+    Key {
+        key: Key,
+        waited_ms: u32,
+        focus: Option<KeyFocus<'a>>,
+    },
 }
 
 /// Every event name the log can contain, for tools and tests that read the log.
@@ -317,12 +407,15 @@ impl Event<'_> {
                     escape_into(&mut w.0, a);
                 }
                 w.0.push('"');
-                w.int("session", session.into())
-                    .bool("remote_session", remote_session)
-                    .int("monitors", monitors.into())
-                    .str("exe", exe);
+                w.int("session", session.into()).bool("remote_session", remote_session).int("monitors", monitors.into()).str("exe", exe);
             }
-            Event::Heartbeat | Event::HookInstalled | Event::PipeListening | Event::InboxEventFailed | Event::RestartGaveUp | Event::AdminSettingsChanged | Event::AdminWatchFailed => {}
+            Event::Heartbeat
+            | Event::HookInstalled
+            | Event::PipeListening
+            | Event::InboxEventFailed
+            | Event::RestartGaveUp
+            | Event::AdminSettingsChanged
+            | Event::AdminWatchFailed => {}
             Event::CopyMove { to } => {
                 w.display("to", to);
             }
@@ -362,29 +455,9 @@ impl Event<'_> {
                     escape_into(&mut w.0, &ext.to_string_lossy().to_lowercase());
                 }
                 w.0.push('"');
-                w.int("size", size.map_or(-1, |s| s as i64))
-                    .bool("folder", folder)
-                    .str("kind", kind)
-                    .bool("failed", failed)
-                    .num("open_ms", open_ms);
+                w.int("size", size.map_or(-1, |s| s as i64)).bool("folder", folder).str("kind", kind).bool("failed", failed).num("open_ms", open_ms);
             }
-            Event::Paint {
-                kind,
-                view_ms,
-                draw_ms,
-                items,
-                texts,
-                text_ms,
-                fill_ms,
-                bitmap_ms,
-                new_fonts,
-                width,
-                height,
-                scroll_y,
-                zoom,
-                scale,
-                since_ms,
-            } => {
+            Event::Paint { kind, view_ms, draw_ms, items, texts, text_ms, fill_ms, bitmap_ms, new_fonts, width, height, scroll_y, zoom, scale, since_ms } => {
                 w.num("view_ms", view_ms)
                     .num("draw_ms", draw_ms)
                     .int("items", items as i64)
@@ -469,10 +542,7 @@ impl Event<'_> {
                 w.debug("key", &key).int("waited_ms", waited_ms.into());
                 match focus {
                     Some(f) => {
-                        w.str("check", f.check.name())
-                            .str("foreground", f.foreground)
-                            .str("focus", f.focus)
-                            .bool("modifier", f.modifier);
+                        w.str("check", f.check.name()).str("foreground", f.foreground).str("focus", f.focus).bool("modifier", f.modifier);
                     }
                     None => {
                         w.str("check", "no focused window");

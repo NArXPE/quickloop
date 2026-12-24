@@ -3,7 +3,9 @@
 
 mod support;
 
-use qlite::documents::linked::{Check, Target, Trusted};
+#[cfg(unix)]
+use quickloop::documents::linked::{Check, Target, Trusted};
+#[cfg(unix)]
 use support::TempDir;
 
 #[cfg(unix)]

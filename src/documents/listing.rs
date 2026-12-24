@@ -44,8 +44,8 @@ use std::{
 
 use super::{
     file_card::{self, date_text, size_text},
-    platform::Host,
     locale::CivilTime,
+    platform::Host,
     theme, Align, Color, Document, Frame, Measure, OpenContext, Rect, Selectable, Size, Steps, TextStyle, Viewport,
 };
 use crate::handover::CopyOutcome;
@@ -214,7 +214,11 @@ pub fn extract_one(extract: &Extract, name: &str, out: &mut dyn std::io::Write) 
         let mut out = Capped { out: &mut *out, written: 0, cap: INSIDE_CAP };
         std::io::copy(data?, &mut out).map(|_| ()).map_err(|e| unpack_error(&e))
     })?;
-    if found { Ok(()) } else { Err("This file isn't in the archive any more".to_string()) }
+    if found {
+        Ok(())
+    } else {
+        Err("This file isn't in the archive any more".to_string())
+    }
 }
 
 /// Largest file copied out of an archive to preview.
@@ -232,7 +236,11 @@ pub fn too_large(limit: u64) -> String {
 /// The message for a failed unpack: the cap's own message when [`Capped`] stopped it.
 pub fn unpack_error(e: &std::io::Error) -> String {
     let text = e.to_string();
-    if text.starts_with("Too large") { text } else { format!("This file can't be unpacked: {text}") }
+    if text.starts_with("Too large") {
+        text
+    } else {
+        format!("This file can't be unpacked: {text}")
+    }
 }
 
 /// A writer that refuses to go past [`INSIDE_CAP`], so a file that says it is small but
@@ -405,12 +413,12 @@ fn read(mut entries: impl Entries, shared: &Shared, news: &mut News, cap: usize,
 
 /// Counts what is left of `entries` into `shared`, stopping early if the document goes away.
 fn count(entries: &mut dyn Entries, shared: &Shared, news: &mut News) {
-    while let Some(e) = entries.next() {
+    for e in &mut *entries {
         if shared.stop.load(Relaxed) {
             return;
         }
         // The clock is read once every 256 entries, not for each.
-        if shared.tally(&e) % 256 == 0 {
+        if shared.tally(&e).is_multiple_of(256) {
             news.tell();
         }
     }
@@ -672,7 +680,7 @@ impl Listing {
         static N: AtomicUsize = AtomicUsize::new(0);
         let mut err = None;
         for _ in 0..16 {
-            let dir = std::env::temp_dir().join(format!("qlite-archive-{}-{}", std::process::id(), N.fetch_add(1, Relaxed)));
+            let dir = std::env::temp_dir().join(format!("quickloop-archive-{}-{}", std::process::id(), N.fetch_add(1, Relaxed)));
             match std::fs::create_dir(&dir) {
                 Ok(()) => {
                     self.temp = Some(dir.clone());
@@ -816,11 +824,15 @@ impl Listing {
                 return job.finish(CopyState::Cancelled);
             }
             job.set(CopyState::Waiting);
-            (platform.copy_out)(&staging, items, Box::new(move |outcome| match outcome {
-                CopyOutcome::Done(text) => job.finish(CopyState::Finished(format!("{text}{note}"))),
-                CopyOutcome::Failed(text) => job.finish(CopyState::Finished(text)),
-                CopyOutcome::Cancelled => job.finish(CopyState::Cancelled),
-            }));
+            (platform.copy_out)(
+                &staging,
+                items,
+                Box::new(move |outcome| match outcome {
+                    CopyOutcome::Done(text) => job.finish(CopyState::Finished(format!("{text}{note}"))),
+                    CopyOutcome::Failed(text) => job.finish(CopyState::Finished(text)),
+                    CopyOutcome::Cancelled => job.finish(CopyState::Cancelled),
+                }),
+            );
         });
     }
 }
@@ -884,10 +896,7 @@ fn unpack(extract: &Extract, plan: &[(String, Vec<String>)], staging: &Path, job
 const MAX_NAME: usize = 120;
 
 pub(crate) fn safe_name(name: &str) -> String {
-    let mut s: String = name
-        .chars()
-        .map(|c| if c.is_alphanumeric() || " -_.()[],+&'!#$%@~".contains(c) { c } else { '_' })
-        .collect();
+    let mut s: String = name.chars().map(|c| if c.is_alphanumeric() || " -_.()[],+&'!#$%@~".contains(c) { c } else { '_' }).collect();
     // A long name is shortened in the middle of its stem, so the extension still says what it is.
     if s.chars().count() > MAX_NAME {
         let ext_at = s.rfind('.').filter(|&i| s[i..].chars().count() <= 16).unwrap_or(s.len());
@@ -971,7 +980,14 @@ fn rows(entries: &[Entry], complete: bool) -> (Vec<Row>, Tally) {
             tally.dirs += 1;
             sizes.push(Some(0));
             let path = folders[..=k].join("/");
-            rows.push(Row { name: part.to_string(), depth: open.len() - 1, is_dir: true, size: String::new(), date: if own { date(e) } else { String::new() }, path });
+            rows.push(Row {
+                name: part.to_string(),
+                depth: open.len() - 1,
+                is_dir: true,
+                size: String::new(),
+                date: if own { date(e) } else { String::new() },
+                path,
+            });
         }
         if *is_dir {
             continue;
@@ -1353,7 +1369,13 @@ impl Document for Listing {
                 let clear = button(&mut f, vp.width - pad, "Clear", false);
                 (button(&mut f, clear.x - vp.px(8), "Copy to\u{2026}", true), clear)
             };
-            let text_right = if copy.w > 0 { copy.x } else if clear.w > 0 { clear.x } else { vp.width - pad };
+            let text_right = if copy.w > 0 {
+                copy.x
+            } else if clear.w > 0 {
+                clear.x
+            } else {
+                vp.width - pad
+            };
             f.text(Rect::new(pad, y + (bar_h - row_h) / 2 + vp.px(3), (text_right - pad - vp.px(8)).max(0), row_h), text, style);
             self.bar = Some((copy, clear, Rect::new(0, y, vp.width, bar_h)));
         }
@@ -1555,6 +1577,15 @@ mod tests {
         }
         for name in ["CONSOLE", "COM10", "COMa", "LPT", "config.txt", "COM¹x"] {
             assert_eq!(safe_name(name), name);
+        }
+    }
+
+    #[test]
+    fn unsafe_characters_and_trailing_dots_are_replaced() {
+        for (name, want) in
+            [("a:b", "a_b"), ("a?b", "a_b"), ("d:1", "d_1"), ("x.", "x"), ("y ", "y"), ("z. . ", "z"), ("..", "_"), ("", "_"), (" leading", "_ leading")]
+        {
+            assert_eq!(safe_name(name), want, "{name:?}");
         }
     }
 

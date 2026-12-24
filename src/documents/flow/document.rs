@@ -5,8 +5,12 @@
 //! hands them over with a [`PictureSource`] that knows how its picture keys name bytes in the
 //! file. Everything else (layout, drawing, text selection, `busy`, `capped`) lives here.
 
-use super::{Flowed, FlowView};
-use crate::documents::{ooxml::Package, theme::{self, Palette}, Host, Document, Frame, Measure, Viewport};
+use super::{FlowView, Flowed};
+use crate::documents::{
+    ooxml::Package,
+    theme::{self, Palette},
+    Document, Frame, Host, Measure, Viewport,
+};
 
 /// Margins at 96 dpi, zoom 1.
 const MARGIN_X: i32 = 28;

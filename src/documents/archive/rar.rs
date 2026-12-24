@@ -96,8 +96,7 @@ impl Entries {
             return Some(None); // a folder: its files carry its name in their paths
         }
         let extra_area = b.get(end.checked_sub(extra)?..end)?;
-        let modified = extra_mtime(extra_area)
-            .or_else(|| mtime.and_then(|s| UNIX_EPOCH.checked_add(Duration::from_secs(s))));
+        let modified = extra_mtime(extra_area).or_else(|| mtime.and_then(|s| UNIX_EPOCH.checked_add(Duration::from_secs(s))));
         let size = (file_flags & 0x8 == 0).then_some(unpacked);
         Some(Some(Entry { name, is_dir: false, size, modified, local: None }))
     }
@@ -181,11 +180,7 @@ fn extra_mtime(area: &[u8]) -> Option<SystemTime> {
             if flags & 0x2 == 0 {
                 return None;
             }
-            return if flags & 0x1 != 0 {
-                UNIX_EPOCH.checked_add(Duration::from_secs(u64::from(u32_at(area, r)?)))
-            } else {
-                filetime(u64_at(area, r)?)
-            };
+            return if flags & 0x1 != 0 { UNIX_EPOCH.checked_add(Duration::from_secs(u64::from(u32_at(area, r)?))) } else { filetime(u64_at(area, r)?) };
         }
         at = rec_end;
     }

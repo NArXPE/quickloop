@@ -1,5 +1,5 @@
-//! HEIC and HEIF photos are decoded in a short-lived child process (`qlite.exe --decode-photo`,
-//! see `qlite::photo_pipe`, which holds both ends of the conversation). Windows' HEVC decoder
+//! HEIC and HEIF photos are decoded in a short-lived child process (`quickloop.exe --decode-photo`,
+//! see `quickloop::photo_pipe`, which holds both ends of the conversation). Windows' HEVC decoder
 //! holds about 440 MB while it decodes, even for a thumbnail, so the Viewer only ever holds
 //! the window-sized result and the decoder's memory goes back to Windows when the child exits.
 //! This file is the Windows part: starting the process, and opening the photo with WIC.
@@ -16,7 +16,7 @@ use std::{
 
 use std::path::Path;
 
-use qlite::{
+use quickloop::{
     documents::{image::Source, Bitmap, Color, Size},
     photo_pipe::{self, Photo, PhotoInput, Pipes, Process},
 };
@@ -28,7 +28,7 @@ use super::{
 
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
-/// `qlite.exe --decode-photo <path>` or `--decode-photo-stdin`: open, say the size, decode one
+/// `quickloop.exe --decode-photo <path>` or `--decode-photo-stdin`: open, say the size, decode one
 /// request, exit.
 pub fn serve(input: &PhotoInput) {
     super::cap_memory(heif_mf::DECODER_MEMORY_CAP);
@@ -61,7 +61,7 @@ pub fn serve(input: &PhotoInput) {
 /// A file mapped, if it is no bigger than any real photo. Mapped rather than read, so the
 /// photo's bytes are Windows' file cache, not a second copy in this process's memory.
 fn mapped_file(path: &Path) -> Option<memmap2::Mmap> {
-    const MAX: u64 = qlite::documents::picture_decoding::PHOTO_FILE_BYTES;
+    const MAX: u64 = quickloop::documents::picture_decoding::PHOTO_FILE_BYTES;
     let file = std::fs::File::open(path).ok()?;
     let len = file.metadata().ok()?.len();
     if len == 0 || len > MAX {
@@ -111,12 +111,7 @@ pub fn spawn(input: &PhotoInput) -> io::Result<Pipes> {
         PhotoInput::File(path) => cmd.arg("--decode-photo").arg(path),
         PhotoInput::Stdin => cmd.arg("--decode-photo-stdin"),
     };
-    let mut child = cmd
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null())
-        .creation_flags(CREATE_NO_WINDOW)
-        .spawn()?;
+    let mut child = cmd.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).creation_flags(CREATE_NO_WINDOW).spawn()?;
     let (Some(stdin), Some(stdout)) = (child.stdin.take(), child.stdout.take()) else {
         let _ = child.kill();
         let _ = child.wait();

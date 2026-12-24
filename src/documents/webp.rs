@@ -189,10 +189,7 @@ fn weights(start: i32, n: usize, full: i32, len: usize) -> Vec<(usize, Vec<f32>)
                 let (a, b) = (d * step, ((d + 1.0) * step).min(len as f64));
                 let first = (a.floor() as usize).min(len - 1);
                 let last = (b.ceil() as usize).clamp(first + 1, len);
-                let w = (first..last)
-                    .map(|s| ((s as f64 + 1.0).min(b) - (s as f64).max(a)).max(0.0) / (b - a))
-                    .map(|w| w as f32)
-                    .collect();
+                let w = (first..last).map(|s| ((s as f64 + 1.0).min(b) - (s as f64).max(a)).max(0.0) / (b - a)).map(|w| w as f32).collect();
                 (first, w)
             } else {
                 let c = ((d + 0.5) * step - 0.5).clamp(0.0, (len - 1) as f64);

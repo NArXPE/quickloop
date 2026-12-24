@@ -103,21 +103,11 @@ pub struct Surround {
     pub dim: Color,
 }
 
-const DARK_SURROUND: Surround = Surround {
-    bg: Color::hex(0x303030),
-    title: Color::WHITE,
-    text: Color::hex(0xE0E0E0),
-    soft: Color::hex(0xCCCCCC),
-    dim: Color::hex(0xA0A0A0),
-};
+const DARK_SURROUND: Surround =
+    Surround { bg: Color::hex(0x303030), title: Color::WHITE, text: Color::hex(0xE0E0E0), soft: Color::hex(0xCCCCCC), dim: Color::hex(0xA0A0A0) };
 
-const LIGHT_SURROUND: Surround = Surround {
-    bg: Color::hex(0xE9E9E9),
-    title: Color::hex(0x1A1A1A),
-    text: Color::hex(0x202020),
-    soft: Color::hex(0x444444),
-    dim: Color::hex(0x6A6A6A),
-};
+const LIGHT_SURROUND: Surround =
+    Surround { bg: Color::hex(0xE9E9E9), title: Color::hex(0x1A1A1A), text: Color::hex(0x202020), soft: Color::hex(0x444444), dim: Color::hex(0x6A6A6A) };
 
 /// The surround's colours in this thread's mode.
 pub fn surround() -> Surround {

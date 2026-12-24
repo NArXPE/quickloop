@@ -3,7 +3,7 @@
 
 mod support;
 
-use qlite::documents::{self, Document, FixedMeasure, OpenContext, Viewport};
+use quickloop::documents::{self, Document, FixedMeasure, OpenContext, Viewport};
 use support::TempDir;
 
 const PAGE: usize = 512;
@@ -66,7 +66,16 @@ fn leaf(rows: &[(u64, Vec<u8>)], h: usize) -> Vec<u8> {
 
 fn database() -> Vec<u8> {
     let schema = [
-        (1, record(&[V::Text("table"), V::Text("people"), V::Text("people"), V::Int(2), V::Text("CREATE TABLE people(id INTEGER PRIMARY KEY, \"full name\" TEXT, age INT, PRIMARY KEY(id))")])),
+        (
+            1,
+            record(&[
+                V::Text("table"),
+                V::Text("people"),
+                V::Text("people"),
+                V::Int(2),
+                V::Text("CREATE TABLE people(id INTEGER PRIMARY KEY, \"full name\" TEXT, age INT, PRIMARY KEY(id))"),
+            ]),
+        ),
         (2, record(&[V::Text("table"), V::Text("sqlite_sequence"), V::Text("sqlite_sequence"), V::Int(3), V::Text("CREATE TABLE sqlite_sequence(name,seq)")])),
         (3, record(&[V::Text("view"), V::Text("adults"), V::Text("adults"), V::Int(0), V::Text("CREATE VIEW adults AS SELECT * FROM people")])),
     ];

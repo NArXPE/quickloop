@@ -8,15 +8,15 @@ use std::{
     path::Path,
 };
 
-use qlite::documents::program::Trust;
+use quickloop::documents::program::Trust;
 use windows::{
     core::{w, GUID, PCWSTR},
     Win32::{
         Foundation::{HANDLE, HWND},
         Security::{
             Cryptography::Catalog::{
-                CryptCATAdminAcquireContext2, CryptCATAdminCalcHashFromFileHandle2, CryptCATAdminEnumCatalogFromHash,
-                CryptCATAdminReleaseCatalogContext, CryptCATAdminReleaseContext, CryptCATCatalogInfoFromContext, CATALOG_INFO,
+                CryptCATAdminAcquireContext2, CryptCATAdminCalcHashFromFileHandle2, CryptCATAdminEnumCatalogFromHash, CryptCATAdminReleaseCatalogContext,
+                CryptCATAdminReleaseContext, CryptCATCatalogInfoFromContext, CATALOG_INFO,
             },
             WinTrust::*,
         },
@@ -72,7 +72,7 @@ pub fn check(path: &Path) -> Trust {
     let file = wide(path);
     // Read through a handle of its own (WinVerifyTrust moves its position), which a Viewer in an
     // AppContainer gets from the Helper; Windows still takes the path for the file's name.
-    let Ok(own) = qlite::documents::file_access::open_own(path) else { return Trust::Unchecked("the file can't be read".into()) };
+    let Ok(own) = quickloop::documents::file_access::open_own(path) else { return Trust::Unchecked("the file can't be read".into()) };
     let handle = HANDLE(own.as_raw_handle());
     let mut info = WINTRUST_FILE_INFO {
         cbStruct: std::mem::size_of::<WINTRUST_FILE_INFO>() as u32,
@@ -129,7 +129,8 @@ fn catalog(file: &[u16], handle: HANDLE) -> Option<Trust> {
                         hCatAdmin: admin,
                         ..Default::default()
                     };
-                    let mut data = WINTRUST_DATA { dwUnionChoice: WTD_CHOICE_CATALOG, Anonymous: WINTRUST_DATA_0 { pCatalog: &mut cinfo }, ..Default::default() };
+                    let mut data =
+                        WINTRUST_DATA { dwUnionChoice: WTD_CHOICE_CATALOG, Anonymous: WINTRUST_DATA_0 { pCatalog: &mut cinfo }, ..Default::default() };
                     match verify(&mut data) {
                         0 => Trust::Catalog,
                         hr => verdict(hr),
@@ -155,8 +156,8 @@ struct Borrowed(HANDLE);
 /// imported or persisted, and nothing is added to any certificate store.
 pub fn pfx_certificates(pfx: &[u8]) -> Option<Vec<Vec<u8>>> {
     use windows::Win32::Security::Cryptography::{
-        CertCloseStore, CertEnumCertificatesInStore, PFXImportCertStore, PFXVerifyPassword, CRYPT_INTEGER_BLOB, CRYPT_KEY_FLAGS,
-        PKCS12_NO_PERSIST_KEY, PKCS12_ONLY_CERTIFICATES,
+        CertCloseStore, CertEnumCertificatesInStore, PFXImportCertStore, PFXVerifyPassword, CRYPT_INTEGER_BLOB, CRYPT_KEY_FLAGS, PKCS12_NO_PERSIST_KEY,
+        PKCS12_ONLY_CERTIFICATES,
     };
     let blob = CRYPT_INTEGER_BLOB { cbData: u32::try_from(pfx.len()).ok()?, pbData: pfx.as_ptr().cast_mut() };
     unsafe {

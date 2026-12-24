@@ -3,9 +3,9 @@
 //!   scroll_bench <file>... [--runs N] [--min]
 //!
 //! Prints the median (or with --min, the fastest) End and 20-Page-Up times per file, measured with the platform-free
-//! fixed-width text measure (on Windows, `qlite.exe <file> --bench-scroll` uses GDI's).
+//! fixed-width text measure (on Windows, `quickloop.exe <file> --bench-scroll` uses GDI's).
 
-use qlite::documents::{self, FixedMeasure, OpenContext, Viewport};
+use quickloop::documents::{self, FixedMeasure, OpenContext, Viewport};
 
 fn main() {
     let mut files = Vec::new();
@@ -23,7 +23,11 @@ fn main() {
     }
     let median = |mut v: Vec<f64>| {
         v.sort_by(f64::total_cmp);
-        if fastest { v[0] } else { v[v.len() / 2] }
+        if fastest {
+            v[0]
+        } else {
+            v[v.len() / 2]
+        }
     };
     for f in files {
         let (mut open, mut end, mut up) = (Vec::new(), Vec::new(), Vec::new());
@@ -32,16 +36,11 @@ fn main() {
             let t = std::time::Instant::now();
             let mut doc = documents::open(std::path::Path::new(&f), &OpenContext::default());
             open.push(t.elapsed().as_secs_f64() * 1000.0);
-            let s = qlite::bench::scroll_script(doc.as_mut(), Viewport::new(1200, 900), &FixedMeasure);
+            let s = quickloop::bench::scroll_script(doc.as_mut(), Viewport::new(1200, 900), &FixedMeasure);
             end.push(s.end_ms);
             up.push(s.page_up_ms);
             views = s.end_views;
         }
-        println!(
-            "{f}: open {:.1} ms, End {:.1} ms ({views} views), 20 Page Up {:.2} ms",
-            median(open),
-            median(end),
-            median(up)
-        );
+        println!("{f}: open {:.1} ms, End {:.1} ms ({views} views), 20 Page Up {:.2} ms", median(open), median(end), median(up));
     }
 }

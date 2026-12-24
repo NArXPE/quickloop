@@ -1,7 +1,7 @@
 # Usage: .\debug-report.ps1 [-Log <path>] [-Last <minutes>]
 #
-# Summarises qlite-debug.log (debug mode: `[debug] enabled = true` in the settings file, or
-# qlite.exe --debug). Each line of the log is one JSON object; see src/debug.rs.
+# Summarises quickloop-debug.log (debug mode: `[debug] enabled = true` in the settings file, or
+# quickloop.exe --debug). Each line of the log is one JSON object; see src/debug.rs.
 #   - every Preview: file, kind, open time, time to first pixel (or swap to paint), peak
 #     working set and private bytes, against the budget
 #   - keys the Helper saw and why it ignored the ones it did
@@ -9,7 +9,7 @@
 #   - Space to Preview: where the time went between the key press and the first pixel
 #   - the Helper's private bytes over time (heartbeat, once a minute)
 param(
-  [string]$Log = $(Join-Path $(if ($env:LOCALAPPDATA) { Join-Path $env:LOCALAPPDATA "qlite" } else { "." }) "qlite-debug.log"),
+  [string]$Log = $(Join-Path $(if ($env:LOCALAPPDATA) { Join-Path $env:LOCALAPPDATA "quickloop" } else { "." }) "quickloop-debug.log"),
   [int]$Last = 0
 )
 
@@ -17,7 +17,7 @@ $BudgetTtfpMs = 150; $BudgetPeakWsMB = 40; $BudgetHelperPrivateMB = 5
 
 # The Store (MSIX) build writes its log inside its package folder instead.
 if (-not $PSBoundParameters.ContainsKey('Log') -and -not (Test-Path -LiteralPath $Log) -and $env:LOCALAPPDATA) {
-  $packaged = Get-ChildItem -Path (Join-Path $env:LOCALAPPDATA "Packages\*\LocalCache\Local\qlite\qlite-debug.log") -ErrorAction SilentlyContinue |
+  $packaged = Get-ChildItem -Path (Join-Path $env:LOCALAPPDATA "Packages\*\LocalCache\Local\quickloop\quickloop-debug.log") -ErrorAction SilentlyContinue |
     Sort-Object LastWriteTime -Descending | Select-Object -First 1
   if ($packaged) { $Log = $packaged.FullName }
 }
@@ -30,7 +30,7 @@ if ($Last -gt 0) {
 function When($t) { [DateTimeOffset]::FromUnixTimeMilliseconds([int64]$t).LocalDateTime.ToString("HH:mm:ss") }
 function Verdict([bool]$ok) { if ($ok) { "PASS" } else { "FAIL" } }
 
-Write-Host "qlite debug report: $Log ($(@($rows).Count) records)`n"
+Write-Host "Quickloop debug report: $Log ($(@($rows).Count) records)`n"
 
 # --- Previews ----------------------------------------------------------------------------------
 # Pair each open/swap with the paint that followed it in the same Viewer.

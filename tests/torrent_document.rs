@@ -3,7 +3,7 @@
 
 mod support;
 
-use qlite::documents::{
+use quickloop::documents::{
     self,
     cert::hash,
     flow::{FlowDocument, NoPictures},
@@ -64,7 +64,7 @@ fn hex(b: &[u8]) -> String {
 /// puts them back together.
 fn text(bytes: &[u8]) -> String {
     let cards = torrent::parse(bytes, &Palette::default()).unwrap();
-    let mut doc = FlowDocument::boxed("torrent", cards.into_flowed(), NoPictures, qlite::documents::Host::INLINE);
+    let mut doc = FlowDocument::boxed("torrent", cards.into_flowed(), NoPictures, quickloop::documents::Host::INLINE);
     doc.view(&Viewport::new(1200, 1_000_000), &FixedMeasure).texts().join(" | ")
 }
 
@@ -95,7 +95,10 @@ fn a_multi_file_torrent_shows_its_name_size_hash_trackers_and_files() {
         ("announce", s("udp://tracker.example.test:6969/announce")),
         (
             "announce-list",
-            B::L(vec![B::L(vec![s("udp://tracker.example.test:6969/announce"), s("udp://backup.example.test:1337")]), B::L(vec![s("https://tier2.example.test/announce")])]),
+            B::L(vec![
+                B::L(vec![s("udp://tracker.example.test:6969/announce"), s("udp://backup.example.test:1337")]),
+                B::L(vec![s("https://tier2.example.test/announce")]),
+            ]),
         ),
         ("comment", s("Summer 2026")),
         ("created by", s("qBittorrent v5.0")),
@@ -136,7 +139,16 @@ fn a_multi_file_torrent_shows_its_name_size_hash_trackers_and_files() {
 fn a_single_file_private_torrent_says_it_is_private() {
     let file = enc(&B::D(vec![
         ("announce", s("https://private.example.test/announce?passkey=abc")),
-        ("info", B::D(vec![("name", s("linux.iso")), ("length", B::I(3_000_000_000)), ("piece length", B::I(4 << 20)), ("pieces", B::S(vec![1; 20 * 716])), ("private", B::I(1))])),
+        (
+            "info",
+            B::D(vec![
+                ("name", s("linux.iso")),
+                ("length", B::I(3_000_000_000)),
+                ("piece length", B::I(4 << 20)),
+                ("pieces", B::S(vec![1; 20 * 716])),
+                ("private", B::I(1)),
+            ]),
+        ),
     ]));
     let t = text(&file);
     for want in ["Private torrent", "linux.iso", "2.8 GB (3,000,000,000 bytes)", "716 of 4.0 MB", "Tracker", "Yes: peers come only from its trackers"] {
@@ -187,7 +199,8 @@ fn a_hybrid_torrent_shows_both_hashes() {
 #[test]
 fn a_torrent_with_many_files_lists_the_first_and_counts_the_rest() {
     let files = (0..MAX_FILES + 25).map(|i| B::D(vec![("length", B::I(10)), ("path", B::L(vec![B::S(format!("f{i}").into_bytes())]))])).collect();
-    let file = enc(&B::D(vec![("info", B::D(vec![("name", s("many")), ("piece length", B::I(16_384)), ("pieces", B::S(vec![0; 20])), ("files", B::L(files))]))]));
+    let file =
+        enc(&B::D(vec![("info", B::D(vec![("name", s("many")), ("piece length", B::I(16_384)), ("pieces", B::S(vec![0; 20])), ("files", B::L(files))]))]));
     let t = text(&file);
     assert!(t.contains("and 25 more files"), "{t}");
     assert!(t.contains("10,250 bytes") && t.contains("1,025"), "{t}");

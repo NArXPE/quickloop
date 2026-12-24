@@ -7,12 +7,16 @@
 
 use std::{ops::Range, path::Path, sync::Arc};
 
-
 use super::codec::{picture, transfer::Base64};
 use super::flow::{Block, Budget, Cell, FlowDocument, Flowed, Inline, Para, PictureSource, RunStyle, Table};
 use super::json::{self, Value};
 use super::syntax::{self, State, Syntax};
-use super::{linked::Check, markdown, theme::{self, Palette}, Color, Document, Family, FileBytes, Format, OpenContext};
+use super::{
+    linked::Check,
+    markdown,
+    theme::{self, Palette},
+    Color, Document, Family, FileBytes, Format, OpenContext,
+};
 
 pub const EXTENSIONS: &[&str] = &["ipynb"];
 
@@ -220,7 +224,16 @@ const ERROR: Color = Color::hex(0xB00020);
 const ERROR_DARK: Color = Color::hex(0xF48771);
 
 #[allow(clippy::too_many_arguments)]
-fn output(out: &Value, src: &[u8], budget: &Budget, mono: RunStyle, label: RunStyle, pal: &Palette, pictures: &mut Vec<Vec<Range<usize>>>, blocks: &mut Vec<Block>) {
+fn output(
+    out: &Value,
+    src: &[u8],
+    budget: &Budget,
+    mono: RunStyle,
+    label: RunStyle,
+    pal: &Palette,
+    pictures: &mut Vec<Vec<Range<usize>>>,
+    blocks: &mut Vec<Block>,
+) {
     let kind = out.get(src, "output_type").and_then(|v| v.text(src)).unwrap_or_default();
     match kind.as_str() {
         "stream" => {
@@ -259,7 +272,12 @@ fn output(out: &Value, src: &[u8], budget: &Budget, mono: RunStyle, label: RunSt
                     k if k.starts_with("image/") => "Picture output",
                     _ => "Output",
                 };
-                blocks.push(Block::Para(Para { inlines: vec![Inline::Text(format!("[{name}]"), RunStyle { italic: Some(true), ..label })], before: 60, mark: label, ..Para::default() }));
+                blocks.push(Block::Para(Para {
+                    inlines: vec![Inline::Text(format!("[{name}]"), RunStyle { italic: Some(true), ..label })],
+                    before: 60,
+                    mark: label,
+                    ..Para::default()
+                }));
             }
         }
         _ => {}

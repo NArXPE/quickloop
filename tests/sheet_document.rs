@@ -3,14 +3,12 @@
 
 mod support;
 
-use qlite::documents::{self, FixedMeasure, OpenContext, Viewport};
-use qlite::preview::Preview;
+use quickloop::documents::{self, FixedMeasure, OpenContext, Viewport};
+use quickloop::preview::Preview;
 use support::{write_xlsx, Cell::*, TempDir};
 
 fn grid(rows: usize, cols: usize) -> Vec<Vec<support::Cell<'static>>> {
-    (0..rows)
-        .map(|r| (0..cols).map(|c| N((r * 100 + c) as f64)).collect())
-        .collect()
+    (0..rows).map(|r| (0..cols).map(|c| N((r * 100 + c) as f64)).collect()).collect()
 }
 
 fn owned(t: Vec<&str>) -> Vec<String> {
@@ -143,7 +141,7 @@ fn the_last_row_scrolls_into_view_above_the_strip() {
     let (f, _) = documents::view_with_tabs(doc.as_mut(), &end, &FixedMeasure);
     let strip_top = strip.tab_rect(0).unwrap().y;
     let last = f.items.iter().find_map(|i| match i {
-        qlite::documents::Item::Text { rect, text, .. } if text == "9900" => Some(*rect),
+        quickloop::documents::Item::Text { rect, text, .. } if text == "9900" => Some(*rect),
         _ => None,
     });
     let last = last.expect("A100 visible at the end");
@@ -205,7 +203,7 @@ fn shown(cases: &[(f64, &str)]) -> Vec<String> {
         .items
         .iter()
         .filter_map(|i| match i {
-            qlite::documents::Item::Text { rect, text, .. } if rect.x > 44 && rect.y > 20 => Some((rect.y, text.clone())),
+            quickloop::documents::Item::Text { rect, text, .. } if rect.x > 44 && rect.y > 20 => Some((rect.y, text.clone())),
             _ => None,
         })
         .collect();
@@ -305,12 +303,12 @@ fn numbers_sit_on_the_right_of_their_cell_and_text_on_the_left() {
     let f = doc.view(&Viewport::new(800, 400), &FixedMeasure);
     let align = |want: &str| {
         f.items.iter().find_map(|i| match i {
-            qlite::documents::Item::Text { text, style, .. } if text == want => Some(style.align),
+            quickloop::documents::Item::Text { text, style, .. } if text == want => Some(style.align),
             _ => None,
         })
     };
-    assert_eq!(align("apple"), Some(qlite::documents::Align::Left));
-    assert_eq!(align("12.5"), Some(qlite::documents::Align::Right));
+    assert_eq!(align("apple"), Some(quickloop::documents::Align::Left));
+    assert_eq!(align("12.5"), Some(quickloop::documents::Align::Right));
 }
 
 #[test]
@@ -335,9 +333,7 @@ fn write_ods(path: &std::path::Path, sheets: &[(&str, usize, usize)], extra: &[(
             body.push_str("<table:table-row>");
             for c in 0..*cols {
                 let v = r * 100 + c;
-                body.push_str(&format!(
-                    r#"<table:table-cell office:value-type="float" office:value="{v}"><text:p>{v}</text:p></table:table-cell>"#
-                ));
+                body.push_str(&format!(r#"<table:table-cell office:value-type="float" office:value="{v}"><text:p>{v}</text:p></table:table-cell>"#));
             }
             body.push_str("</table:table-row>");
         }
@@ -347,11 +343,8 @@ fn write_ods(path: &std::path::Path, sheets: &[(&str, usize, usize)], extra: &[(
         r#"<?xml version="1.0" encoding="UTF-8"?><office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" office:version="1.2"><office:body><office:spreadsheet>{body}</office:spreadsheet></office:body></office:document-content>"#
     );
     let manifest = br#"<?xml version="1.0" encoding="UTF-8"?><manifest:manifest xmlns:manifest="urn:oasis:names:tc:opendocument:xmlns:manifest:1.0"><manifest:file-entry manifest:full-path="content.xml" manifest:media-type="text/xml"/></manifest:manifest>"#;
-    let mut entries: Vec<(&str, &[u8])> = vec![
-        ("mimetype", b"application/vnd.oasis.opendocument.spreadsheet"),
-        ("META-INF/manifest.xml", manifest),
-        ("content.xml", content.as_bytes()),
-    ];
+    let mut entries: Vec<(&str, &[u8])> =
+        vec![("mimetype", b"application/vnd.oasis.opendocument.spreadsheet"), ("META-INF/manifest.xml", manifest), ("content.xml", content.as_bytes())];
     entries.extend_from_slice(extra);
     support::write_zip(path, &entries);
 }
@@ -432,8 +425,11 @@ fn data_after_a_long_blank_stretch_past_the_first_rows_is_still_read() {
 
 #[test]
 fn a_big_sheet_wakes_the_window_when_its_rest_arrives() {
-    use qlite::documents::{later::Job, Host};
-    use std::sync::{atomic::{AtomicUsize, Ordering}, Mutex};
+    use quickloop::documents::{later::Job, Host};
+    use std::sync::{
+        atomic::{AtomicUsize, Ordering},
+        Mutex,
+    };
     static HELD: Mutex<Vec<Job>> = Mutex::new(Vec::new());
     static WAKES: AtomicUsize = AtomicUsize::new(0);
     fn hold(_name: &'static str, job: Job) -> std::io::Result<()> {
@@ -473,7 +469,6 @@ fn fractions_show_as_excel_shows_them() {
         (0.3, "#13", "  3/10"),
     ]);
 }
-
 
 /// A Preview of the workbook at `p`, painted 800x400 as the window would.
 fn preview(p: &std::path::Path) -> Preview {
@@ -534,7 +529,8 @@ fn odd_number_formats_and_values_show_rather_than_crash() {
     // Values too big for a double, and not a number at all.
     let dir = TempDir::new("sheet-inf");
     let p = dir.join("inf.xlsx");
-    let body = r#"<sheetData><row r="1"><c r="A1"><v>1E+309</v></c><c r="B1"><v>-1E+309</v></c><c r="C1"><v>NaN</v></c><c r="D1"><v>7</v></c></row></sheetData>"#;
+    let body =
+        r#"<sheetData><row r="1"><c r="A1"><v>1E+309</v></c><c r="B1"><v>-1E+309</v></c><c r="C1"><v>NaN</v></c><c r="D1"><v>7</v></c></row></sheetData>"#;
     support::write_xlsx_raw(&p, &[support::RawSheet { name: "S", state: "", body: body.into() }], None);
     let mut doc = documents::open(&p, &OpenContext::default());
     let t = doc.view(&Viewport::new(800, 200), &FixedMeasure).texts().join(" ");
@@ -543,7 +539,7 @@ fn odd_number_formats_and_values_show_rather_than_crash() {
     assert_shown(&[(5e-324, "0.00E+00", "4.94E-324"), (5e-324, "0.00", "0.00")]);
 }
 
-fn first_cell(doc: &mut Box<dyn qlite::documents::Document>) -> Vec<String> {
+fn first_cell(doc: &mut Box<dyn quickloop::documents::Document>) -> Vec<String> {
     doc.view(&Viewport::new(600, 300), &FixedMeasure).texts().into_iter().map(str::to_string).collect()
 }
 
@@ -553,7 +549,7 @@ fn a_book_reads_an_ods_workbook_once_for_all_its_sheets() {
     let p = dir.join("two.ods");
     // Each sheet one row: 1, 2 and 3 cells wide (0, 1, 2).
     write_ods(&p, &[("First", 1, 1), ("Second", 1, 2), ("Third", 1, 3)], &[]);
-    let (mut book, mut first) = qlite::documents::sheet::open_book(&p, &OpenContext::default()).unwrap();
+    let (mut book, mut first) = quickloop::documents::sheet::open_book(&p, &OpenContext::default()).unwrap();
     assert_eq!(book.names(), ["First", "Second", "Third"]);
     // Gone from disk: the later sheets must come from the one read.
     std::fs::remove_file(&p).unwrap();
@@ -572,7 +568,7 @@ fn a_book_opens_an_xlsx_sheet_straight_away() {
     let dir = TempDir::new("book-xlsx");
     let p = dir.join("two.xlsx");
     write_xlsx(&p, &[("First", vec![vec![S("alpha")]]), ("Second", vec![vec![S("beta")]])]);
-    let (mut book, _) = qlite::documents::sheet::open_book(&p, &OpenContext::default()).unwrap();
+    let (mut book, _) = quickloop::documents::sheet::open_book(&p, &OpenContext::default()).unwrap();
     let mut second = book.sheet(1).unwrap();
     let t = first_cell(&mut second);
     assert!(t.contains(&"beta".to_string()) && !t.contains(&"alpha".to_string()), "{t:?}");

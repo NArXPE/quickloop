@@ -98,6 +98,7 @@ impl Face {
     /// it maps too are only the blank parts of ligatures ("home" for the home icon).
     pub fn own_characters(&self, n: usize) -> String {
         let private = |c: u32| (0xE000..=0xF8FF).contains(&c) || c >= 0xF_0000;
+        #[allow(clippy::type_complexity)]
         let (pua, rest): (Vec<&(u32, u32)>, Vec<&(u32, u32)>) = self.ranges.iter().partition(|r| private(r.0));
         pua.into_iter()
             .chain(rest)
@@ -338,7 +339,7 @@ pub fn private_copy(b: &[u8], names: &[String], faces: &[Face]) -> Option<Vec<u8
             _ => "Regular",
         };
         let new = rename_table(old, &[(1, name.clone()), (2, style.to_string()), (3, name.clone()), (4, format!("{name} {style}"))], face.symbol);
-        while out.len() % 4 != 0 {
+        while !out.len().is_multiple_of(4) {
             out.push(0);
         }
         let at = u32::try_from(out.len()).ok()?;
@@ -350,7 +351,7 @@ pub fn private_copy(b: &[u8], names: &[String], faces: &[Face]) -> Option<Vec<u8
             out[r + 3] = b'R';
         }
     }
-    while out.len() % 4 != 0 {
+    while !out.len().is_multiple_of(4) {
         out.push(0);
     }
     Some(out)
@@ -393,7 +394,7 @@ fn rename_table(old: &[u8], names: &[(u16, String)], symbol: bool) -> Vec<u8> {
             }
         }
     }
-    let kept: Vec<(usize, &(u16, u16, u16, u16, Vec<u8>))> = recs.iter().enumerate().filter(|(i, _)| at[*i].is_some()).collect();
+    let kept: Vec<_> = recs.iter().enumerate().filter(|(i, _)| at[*i].is_some()).collect();
     let mut head = Vec::new();
     for v in [0u16, kept.len() as u16, (6 + 12 * kept.len()) as u16] {
         head.extend_from_slice(&v.to_be_bytes());

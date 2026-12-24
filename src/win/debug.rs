@@ -1,6 +1,6 @@
-//! Debug mode, Windows side: stamps `qlite::debug` events with the time, process and role,
+//! Debug mode, Windows side: stamps `quickloop::debug` events with the time, process and role,
 //! gathers this process's numbers for the events that carry them, and appends the lines to
-//! qlite-debug.log.
+//! quickloop-debug.log.
 //!
 //! Call sites write `debug::emit(|| Event::..)`. While debug mode is off that is one relaxed
 //! atomic load and a branch: the closure never runs, so nothing is formatted or allocated.
@@ -22,17 +22,14 @@ use std::{
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
 
-use qlite::debug::{Event, Metrics, Stamp, LOG_FILE};
+use quickloop::debug::{Event, Metrics, Stamp, LOG_FILE};
 use windows::Win32::{
     Foundation::{DuplicateHandle, DUPLICATE_HANDLE_OPTIONS, FILETIME, HANDLE},
     Storage::FileSystem::{GetFileType, FILE_APPEND_DATA, FILE_TYPE_DISK, SYNCHRONIZE},
     System::{
         ProcessStatus::{GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS, PROCESS_MEMORY_COUNTERS_EX},
         RemoteDesktop::ProcessIdToSessionId,
-        Threading::{
-            GetCurrentProcess, GetCurrentProcessId, GetGuiResources, GetProcessHandleCount, GetProcessTimes,
-            GR_GDIOBJECTS, GR_USEROBJECTS,
-        },
+        Threading::{GetCurrentProcess, GetCurrentProcessId, GetGuiResources, GetProcessHandleCount, GetProcessTimes, GR_GDIOBJECTS, GR_USEROBJECTS},
     },
     UI::WindowsAndMessaging::{GetSystemMetrics, SM_CMONITORS, SM_REMOTESESSION},
 };
@@ -56,7 +53,7 @@ pub fn init(role: &'static str, on: bool) {
         Some(file) => file,
         None => {
             // Debug mode can be on for good (an experimental file manager support turns it
-            // on), so the log is kept small: past 10 MB it becomes qlite-debug.old.log and a
+            // on), so the log is kept small: past 10 MB it becomes quickloop-debug.old.log and a
             // new one starts.
             let path = super::log_path(LOG_FILE);
             if std::fs::metadata(&path).is_ok_and(|m| m.len() > MAX_LOG_BYTES) {
@@ -112,7 +109,7 @@ pub fn for_viewer() -> Option<HANDLE> {
 /// The log handle the Helper gave this Viewer, if any (see [`for_viewer`]). Only a file on a
 /// disk is taken.
 fn given_handle() -> Option<File> {
-    let raw = qlite::launch::take_handle(qlite::launch::Handle::Log)?;
+    let raw = quickloop::launch::take_handle(quickloop::launch::Handle::Log)?;
     let handle = HANDLE(raw as *mut _);
     if unsafe { GetFileType(handle) } != FILE_TYPE_DISK {
         return None;
@@ -216,19 +213,11 @@ pub fn heartbeat(every: Duration) {
 pub fn metrics() -> Metrics {
     unsafe {
         let process = GetCurrentProcess();
-        let mut c = PROCESS_MEMORY_COUNTERS_EX {
-            cb: std::mem::size_of::<PROCESS_MEMORY_COUNTERS_EX>() as u32,
-            ..Default::default()
-        };
-        let _ = GetProcessMemoryInfo(
-            process,
-            (&mut c as *mut PROCESS_MEMORY_COUNTERS_EX).cast::<PROCESS_MEMORY_COUNTERS>(),
-            c.cb,
-        );
+        let mut c = PROCESS_MEMORY_COUNTERS_EX { cb: std::mem::size_of::<PROCESS_MEMORY_COUNTERS_EX>() as u32, ..Default::default() };
+        let _ = GetProcessMemoryInfo(process, (&mut c as *mut PROCESS_MEMORY_COUNTERS_EX).cast::<PROCESS_MEMORY_COUNTERS>(), c.cb);
         let mut handles = 0u32;
         let _ = GetProcessHandleCount(process, &mut handles);
-        let (mut created, mut exited, mut kernel, mut user) =
-            (FILETIME::default(), FILETIME::default(), FILETIME::default(), FILETIME::default());
+        let (mut created, mut exited, mut kernel, mut user) = (FILETIME::default(), FILETIME::default(), FILETIME::default(), FILETIME::default());
         let cpu_ms = match GetProcessTimes(process, &mut created, &mut exited, &mut kernel, &mut user) {
             Ok(()) => (ticks(kernel) + ticks(user)) as f64 / 10_000.0,
             Err(_) => 0.0,

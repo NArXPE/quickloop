@@ -1,6 +1,6 @@
 //! Keys and wheel move the viewport by the document's steps, clamped to its extent.
 
-use qlite::documents::{Nav, Size, Steps, Viewport, MAX_ZOOM, MIN_ZOOM};
+use quickloop::documents::{Nav, Size, Steps, Viewport, MAX_ZOOM, MIN_ZOOM};
 
 const EXTENT: Size = Size { width: 1000, height: 5000 };
 const STEPS: Steps = Steps { line_x: 50, line_y: 20, page_y: 280, wheel_y: 60 };

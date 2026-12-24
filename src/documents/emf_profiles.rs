@@ -97,20 +97,12 @@ fn find(bytes: &[u8], depth: usize, budget: &mut usize) -> Option<Vec<(usize, u8
 /// picture found inside another's data stops at its EOF, as the records after it are the
 /// outer picture's, which its own walk covers: so several such pictures cost one pass each
 /// over their own records, not over the rest of the file.
-fn walk(
-    bytes: &[u8],
-    start: usize,
-    depth: usize,
-    budget: &mut usize,
-    patches: &mut Vec<(usize, u8)>,
-) -> Option<usize> {
+fn walk(bytes: &[u8], start: usize, depth: usize, budget: &mut usize, patches: &mut Vec<(usize, u8)>) -> Option<usize> {
     let end = bytes.len();
     let mut split = Split::default();
     let mut at = start;
     while at.checked_add(8).is_some_and(|e| e <= end) {
-        let (Some(kind), Some(size)) =
-            (u32_at(bytes, at), u32_at(bytes, at + 4).map(|s| s as usize))
-        else {
+        let (Some(kind), Some(size)) = (u32_at(bytes, at), u32_at(bytes, at + 4).map(|s| s as usize)) else {
             break;
         };
         if size < 8 || size % 4 != 0 || at.checked_add(size).is_none_or(|e| e > end) {
@@ -120,9 +112,7 @@ fn walk(
         if at > start && PROFILE_RECORDS.contains(&kind) {
             switch_off(at, size, |off, v| patches.push((off, v)))?;
         } else if kind == EMR_COMMENT && u32_at(bytes, at + 12) == Some(EMF_PLUS) {
-            let data_end = (at + 12)
-                .saturating_add(u32_at(bytes, at + 8)? as usize)
-                .min(at + size);
+            let data_end = (at + 12).saturating_add(u32_at(bytes, at + 8)? as usize).min(at + size);
             split.records(bytes, at + 16, data_end, depth, budget, patches)?;
         }
         at += size;
@@ -138,12 +128,7 @@ fn walk(
 /// `None` (nothing written) when the record is too small to hold those fields.
 fn switch_off(at: usize, size: usize, mut write: impl FnMut(usize, u8)) -> Option<()> {
     let data_size = u32::try_from(size.checked_sub(12)?).ok()?;
-    let mut put = |off: usize, v: u32| {
-        v.to_le_bytes()
-            .iter()
-            .enumerate()
-            .for_each(|(i, b)| write(at + off + i, *b))
-    };
+    let mut put = |off: usize, v: u32| v.to_le_bytes().iter().enumerate().for_each(|(i, b)| write(at + off + i, *b));
     put(0, EMR_COMMENT);
     put(8, data_size);
     if size >= 16 {
@@ -168,21 +153,12 @@ struct Joined {
 impl Split {
     /// Reads the EMF+ records in `bytes[at..end]`.
     #[allow(clippy::too_many_arguments)]
-    fn records(
-        &mut self,
-        bytes: &[u8],
-        mut at: usize,
-        end: usize,
-        depth: usize,
-        budget: &mut usize,
-        patches: &mut Vec<(usize, u8)>,
-    ) -> Option<()> {
+    fn records(&mut self, bytes: &[u8], mut at: usize, end: usize, depth: usize, budget: &mut usize, patches: &mut Vec<(usize, u8)>) -> Option<()> {
         while at + 12 <= end {
             let (Some(kind), Some(flags)) = (u16_at(bytes, at), u16_at(bytes, at + 2)) else {
                 break;
             };
-            let (Some(size), Some(data_size)) = (u32_at(bytes, at + 4), u32_at(bytes, at + 8))
-            else {
+            let (Some(size), Some(data_size)) = (u32_at(bytes, at + 4), u32_at(bytes, at + 8)) else {
                 break;
             };
             let (size, data_size) = (size as usize, data_size as usize);
@@ -192,21 +168,10 @@ impl Split {
             // Continued objects start with the whole object's size; only the pieces of
             // objects that can hold a picture (brush, pen, image) are joined.
             let object_type = (flags >> 8) & 0x7F;
-            if kind == EMF_PLUS_OBJECT
-                && flags & 0x8000 != 0
-                && matches!(object_type, 1 | 2 | 5)
-                && data_size >= 4
-            {
+            if kind == EMF_PLUS_OBJECT && flags & 0x8000 != 0 && matches!(object_type, 1 | 2 | 5) && data_size >= 4 {
                 let total = u32_at(bytes, at + 12)? as usize;
                 let (piece, len) = (at + 16, data_size - 4);
-                self.piece(
-                    bytes,
-                    (flags & 0xFF) as u8,
-                    (total, piece, len),
-                    depth,
-                    budget,
-                    patches,
-                )?;
+                self.piece(bytes, (flags & 0xFF) as u8, (total, piece, len), depth, budget, patches)?;
             }
             at += size;
         }
@@ -229,17 +194,9 @@ impl Split {
         if total > bytes.len() {
             return Some(());
         }
-        let joined = self.objects.entry(id).or_insert_with(|| Joined {
-            total,
-            bytes: Vec::new(),
-            pieces: Vec::new(),
-        });
+        let joined = self.objects.entry(id).or_insert_with(|| Joined { total, bytes: Vec::new(), pieces: Vec::new() });
         if joined.total != total {
-            *joined = Joined {
-                total,
-                bytes: Vec::new(),
-                pieces: Vec::new(),
-            };
+            *joined = Joined { total, bytes: Vec::new(), pieces: Vec::new() };
         }
         let len = len.min(total - joined.bytes.len());
         *budget = budget.checked_sub(len)?;
@@ -258,15 +215,11 @@ impl Split {
 }
 
 fn u32_at(bytes: &[u8], at: usize) -> Option<u32> {
-    Some(u32::from_le_bytes(
-        bytes.get(at..at.checked_add(4)?)?.try_into().ok()?,
-    ))
+    Some(u32::from_le_bytes(bytes.get(at..at.checked_add(4)?)?.try_into().ok()?))
 }
 
 fn u16_at(bytes: &[u8], at: usize) -> Option<u16> {
-    Some(u16::from_le_bytes(
-        bytes.get(at..at.checked_add(2)?)?.try_into().ok()?,
-    ))
+    Some(u16::from_le_bytes(bytes.get(at..at.checked_add(2)?)?.try_into().ok()?))
 }
 
 #[cfg(test)]
@@ -299,10 +252,7 @@ mod tests {
     }
 
     fn profile() -> Vec<u8> {
-        let name: Vec<u8> = "\\\\server\\share\\a.icc"
-            .encode_utf16()
-            .flat_map(u16::to_le_bytes)
-            .collect();
+        let name: Vec<u8> = "\\\\server\\share\\a.icc".encode_utf16().flat_map(u16::to_le_bytes).collect();
         let mut payload = vec![0u8; 12];
         payload[4..8].copy_from_slice(&(name.len() as u32).to_le_bytes());
         payload.extend_from_slice(&name);
@@ -357,25 +307,14 @@ mod tests {
 
     #[test]
     fn profile_records_become_empty_comments_of_the_same_size() {
-        let bytes = emf(&[
-            record(98, &[1, 0, 0, 0]),
-            rectangle(),
-            profile(),
-            rectangle(),
-        ]);
+        let bytes = emf(&[record(98, &[1, 0, 0, 0]), rectangle(), profile(), rectangle()]);
         let clean = without_profiles(&bytes).unwrap();
         assert_eq!(clean.len(), bytes.len());
-        assert_eq!(
-            kinds(&clean),
-            vec![EMR_HEADER, EMR_COMMENT, 43, EMR_COMMENT, 43, EMR_EOF]
-        );
+        assert_eq!(kinds(&clean), vec![EMR_HEADER, EMR_COMMENT, 43, EMR_COMMENT, 43, EMR_EOF]);
         assert_eq!(clean[..108], bytes[..108], "header unchanged");
         // The comment's size field fits its record, and its first word isn't "EMF+".
         let at = 108 + 12 + 24;
-        assert_eq!(
-            u32_at(&clean, at + 8).unwrap() as usize,
-            u32_at(&clean, at + 4).unwrap() as usize - 12
-        );
+        assert_eq!(u32_at(&clean, at + 8).unwrap() as usize, u32_at(&clean, at + 4).unwrap() as usize - 12);
         assert_eq!(u32_at(&clean, at + 12), Some(0));
     }
 
@@ -390,20 +329,13 @@ mod tests {
     #[test]
     fn an_emf_inside_an_emf_plus_picture_is_cleaned() {
         let inner = emf(&[profile(), rectangle()]);
-        let bytes = emf(&[plus_comment(&[(
-            EMF_PLUS_OBJECT,
-            0x0500,
-            image_object(&inner),
-        )])]);
+        let bytes = emf(&[plus_comment(&[(EMF_PLUS_OBJECT, 0x0500, image_object(&inner))])]);
         let clean = without_profiles(&bytes).unwrap();
         assert_eq!(clean.len(), bytes.len());
         // The inner picture: header, EMF+ comment and record headers, then the object's 16.
         let at = 108 + 16 + 12 + 16;
         assert_eq!(clean[at + 40..at + 44], *b" EMF");
-        assert_eq!(
-            kinds(&clean[at..at + inner.len()]),
-            vec![EMR_HEADER, EMR_COMMENT, 43, EMR_EOF]
-        );
+        assert_eq!(kinds(&clean[at..at + inner.len()]), vec![EMR_HEADER, EMR_COMMENT, 43, EMR_EOF]);
     }
 
     #[test]
@@ -428,10 +360,7 @@ mod tests {
         let second = 108 + one.len() + 24 + 16 + 16;
         let mut joined = clean[first..first + cut].to_vec();
         joined.extend_from_slice(&clean[second..second + object.len() - cut]);
-        assert_eq!(
-            kinds(&joined[16..]),
-            vec![EMR_HEADER, 43, EMR_COMMENT, 43, EMR_EOF]
-        );
+        assert_eq!(kinds(&joined[16..]), vec![EMR_HEADER, 43, EMR_COMMENT, 43, EMR_EOF]);
     }
 
     #[test]
@@ -451,11 +380,7 @@ mod tests {
         let mut bytes = emf(&[profile()]);
         bytes[112..116].copy_from_slice(&7u32.to_le_bytes());
         assert!(without_profiles(&bytes).is_some());
-        let mut huge = emf(&[plus_comment(&[(
-            EMF_PLUS_OBJECT,
-            0x8500,
-            u32::MAX.to_le_bytes().to_vec(),
-        )])]);
+        let mut huge = emf(&[plus_comment(&[(EMF_PLUS_OBJECT, 0x8500, u32::MAX.to_le_bytes().to_vec())])]);
         assert!(without_profiles(&huge).is_some());
         huge.truncate(60);
         assert!(without_profiles(&huge).is_some());
@@ -548,10 +473,7 @@ mod tests {
         assert!(has_profile_name(&bytes));
         let clean = without_profiles(&bytes).unwrap();
         assert_eq!(clean.len(), bytes.len());
-        assert_eq!(
-            kinds(&clean),
-            vec![EMR_HEADER, 43, EMR_EOF, EMR_COMMENT, 43]
-        );
+        assert_eq!(kinds(&clean), vec![EMR_HEADER, 43, EMR_EOF, EMR_COMMENT, 43]);
         // Records after EOF that stop being well formed end the walk quietly.
         let mut bytes = emf(&[rectangle()]);
         bytes.extend_from_slice(&[0xFF; 20]);

@@ -44,7 +44,7 @@ pub enum Step {
     Start(Option<Duration>),
     Pause,
     Speed(Speed),
-    /// Turns the sound off (`QLITE_MUTE` test mode). Done at once: no event follows.
+    /// Turns the sound off (`QUICKLOOP_MUTE` test mode). Done at once: no event follows.
     Mute,
     /// Sets how loud it plays, 0 to [`FULL_VOLUME`]. Done at once: no event follows.
     Volume(u8),
@@ -71,7 +71,7 @@ pub enum Event {
 pub struct Caps {
     /// Has a picture and can show one frame at speed 0.
     pub scrub: bool,
-    /// Must be muted before it first starts (`QLITE_MUTE`, and the file has sound).
+    /// Must be muted before it first starts (`QUICKLOOP_MUTE`, and the file has sound).
     pub mute_first: bool,
     /// Has sound, so it has a volume to set.
     pub sound: bool,

@@ -3,7 +3,7 @@
 
 mod support;
 
-use qlite::{
+use quickloop::{
     documents::{FixedMeasure, Nav, OpenContext},
     handover::{Unpin, MAX_PINNED},
     shown::{Pin, ShownFile},
@@ -32,7 +32,7 @@ fn opens_the_file_with_its_name_as_title() {
     let shown = ShownFile::open(&p, OpenContext::default(), false);
     assert_eq!(shown.preview().document().kind(), "text");
     assert_eq!(shown.title(), "notes.txt");
-    assert_eq!(shown.window_title(), "notes.txt - qlite");
+    assert_eq!(shown.window_title(), "notes.txt - Quickloop");
     assert_eq!(shown.previews(), 1);
     assert!(!shown.pinned());
 }
@@ -66,6 +66,10 @@ fn reload_keeps_the_scroll_position_and_sees_the_new_contents() {
     let p = dir.join("log.txt");
     std::fs::write(&p, lines(500)).unwrap();
     let mut shown = scrolled(&p);
+    // Windows refuses to truncate a file with a mapped section open; pinning reopens it as a
+    // copy (the documented way an editor can save while the preview is open).
+    #[cfg(windows)]
+    shown.pin(0);
     let at = shown.preview().viewport().scroll_y;
     std::fs::write(&p, lines(800)).unwrap();
     shown.reload();
@@ -95,7 +99,7 @@ fn pinning_a_mapped_file_reopens_it_as_a_copy_so_editors_can_save() {
     let at = shown.preview().viewport().scroll_y;
     assert_eq!(shown.pin(0), Pin::Pinned { reloaded: true });
     assert!(shown.pinned());
-    assert_eq!(shown.window_title(), "Pinned: notes.txt - qlite");
+    assert_eq!(shown.window_title(), "Pinned: notes.txt - Quickloop");
     assert_eq!(shown.preview().viewport().scroll_y, at, "pinning keeps the position");
     // Reloads while pinned stay copies: pinning again would have nothing to reopen.
     shown.reload();
@@ -135,7 +139,7 @@ fn the_pin_cap_refuses_a_fourth_window() {
     let mut shown = ShownFile::open(&p, OpenContext::default(), false);
     assert_eq!(shown.pin(MAX_PINNED), Pin::Refused);
     assert!(!shown.pinned());
-    assert_eq!(shown.window_title(), "a.txt - qlite");
+    assert_eq!(shown.window_title(), "a.txt - Quickloop");
     assert!(matches!(shown.pin(MAX_PINNED - 1), Pin::Pinned { .. }));
 }
 

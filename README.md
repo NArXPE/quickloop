@@ -1,33 +1,30 @@
-# qlite
+# Quickloop
 
-**A small, fast file previewer for Windows.** Select a file in Explorer, press <kbd>Space</kbd>, and see
-what's in it. Inspired by [QuickLook](https://github.com/QL-Win/QuickLook), built to stay light on
-shared hosts.
+**A small, fast file previewer for Windows.** Select a file in Explorer, press <kbd>Space</kbd>,
+and see what's in it. Quickloop is a fork of [qlite](https://github.com/DavidMoffatt-web/qlite)
+v0.3.1, inspired by [QuickLook](https://github.com/QL-Win/QuickLook), and is built to stay light
+on shared hosts.
 
-<a href="https://apps.microsoft.com/detail/9N6T4GPWXMWF"><img src="https://get.microsoft.com/images/en-us%20dark.svg" width="200" alt="Get it from Microsoft"></a>
+See [NOTICE.md](NOTICE.md) for the fork's credits and licence notices.
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="assets/screenshots/hero-dark.webp">
-  <img alt="qlite previewing a PDF report, a spreadsheet, an email with a picture, and a photo" src="assets/screenshots/hero-light.webp">
-</picture>
+## Why Quickloop
 
-## Why qlite
+qlite was written because of how QuickLook behaves on a shared Citrix host: every Office or PDF
+preview went through the Windows preview handlers (prevhost.exe), at around 200 MB per user while
+a preview is open. qlite keeps one small process per user in the background, at a few MB, which
+only listens for the preview key; each preview runs in its own process and draws the file itself.
+Quickloop keeps that design and continues from qlite v0.3.1.
 
-I wrote it because of how QuickLook behaves on our shared Citrix host. Every preview of an Office
-document or PDF went through the Windows preview handlers (prevhost.exe), at around 200 MB per user
-while a preview is open. With many users on a host, the RAM balloons.
-
-qlite keeps one small process per user in the background, at a few MB, which only listens for the
-preview key. Each preview runs in its own process and draws the file itself, so Word, PowerPoint and
-Outlook files never load Office or prevhost.
-
-Built with AI assistance, reviewed and tested by me.
+Built with AI assistance, reviewed and tested by its contributors.
 
 ## Highlights
 
-- **Fast.** A median of 39 ms from key press to finished preview in [our benchmark](BENCHMARKS.md).
-- **Light.** A few MB in the background and 10 MB median while previewing. No GPU needed.
-- **No Office required.** Word, Excel, PowerPoint, Outlook and PDF files are drawn by qlite itself.
+- **Fast.** Upstream qlite measured a median of 39 ms from key press to finished preview in
+  [its benchmark](BENCHMARKS.md); Quickloop's own baseline is in
+  [docs/dev/BASELINE.md](docs/dev/BASELINE.md).
+- **Light.** A few MB in the background and about 10 MB median while previewing. No GPU needed.
+- **No Office required.** Word, Excel, PowerPoint, Outlook and PDF files are drawn by Quickloop
+  itself.
 - **Careful with files.** Previews run in a sandbox, never go online and never change or delete
   your files. See [Security and privacy](docs/security-and-privacy.md).
 - **Works where you are.** Explorer, the desktop, Open/Save dialogs, and (experimental) other
@@ -37,9 +34,8 @@ Built with AI assistance, reviewed and tested by me.
 
 ## Benchmark
 
-All three previewers, one after the other on the same Windows 11 PC on 2026-12-15, each opening the
-174 files of our benchmark set (Office, PDF, mail, pictures, text, archives, plus newer types such as
-code, notebooks, SQLite, epub, disc images and torrents) from File Explorer:
+The upstream qlite benchmark (2026-12-15, 174 files) is kept in [BENCHMARKS.md](BENCHMARKS.md) as
+a reference for the codebase Quickloop starts from:
 
 | | qlite 0.3.0 | QuickLook 4.5 | PowerToys Peek 0.102 |
 |---|---:|---:|---:|
@@ -48,20 +44,9 @@ code, notebooks, SQLite, epub, disc images and torrents) from File Explorer:
 | Peak RAM while previewing (median) | **10 MB** | 537 MB | 1.74 GB |
 | Resident after all the previews | **3.5 MB** | 283 MB | 2.82 GB |
 
-Each median is over the files that app really previewed, less 8 audio and video files (a clip that
-plays only settles when it ends). File cards, error messages and files shown as source text don't
-count; every preview was checked by screenshot. "Resident" is after the 117-file main set. qlite 0.3.0
-runs every preview in a locked-down Windows AppContainer; that cost no time and about 1 MB against the
-same test of an older qlite. CPU time is left out this time: for QuickLook and Peek the script counted
-their resident process's CPU since it started rather than per preview (qlite's median was 16 ms, as
-before). On the 126 files all three really previewed, qlite was the fastest on all
-but two (a 12-megapixel HEIC photo and a 10-bit AVIF, where Peek was quicker) and used the least memory on all
-but one.
-
-That one is qlite's weak spot: a 45-megapixel HEIC photo takes 1.46 GB while it decodes. Without extra
-codecs from the Microsoft Store, Windows can't play ogg, opus, flv, ogv or aiff in a desktop program,
-and HTML files and very large Markdown files are shown as source. [BENCHMARKS.md](BENCHMARKS.md) has the
-method, every file, and [where qlite is weaker](BENCHMARKS.md#where-qlite-is-weaker).
+Quickloop's own baseline for this machine (idle memory, peak preview memory, key-to-preview
+latency, executable and zip size) is recorded in [docs/dev/BASELINE.md](docs/dev/BASELINE.md) and
+repeated at every phase gate.
 
 ## What it previews
 
@@ -70,11 +55,14 @@ method, every file, and [where qlite is weaker](BENCHMARKS.md#where-qlite-is-wea
 | Documents | PDF, Word (docx, doc, rtf, odt), PowerPoint (pptx, ppt), OpenDocument slides (odp), e-books (epub), Jupyter notebooks (ipynb) |
 | Spreadsheets and data | xlsx, xls, xlsb, ods, csv, SQLite databases (sqlite, db: the tables and their first rows) |
 | Email | Outlook msg, eml |
-| Pictures | jpg, png, gif, bmp, HEIC, AVIF, WebP, multi-page TIFF, icons, WMF/EMF, JPEG XR, SVG, Illustrator (ai), EPS (the preview saved in it), Photoshop (psd, psb), camera RAW (cr2, cr3, nef, arw, dng, raf, rw2 and more) |
+| Pictures | jpg, png, gif, bmp, HEIC, AVIF, WebP, multi-page TIFF, icons, WMF/EMF, JPEG XR, SVG (and gzipped .svgz), Illustrator (ai), EPS (the preview saved in it), Photoshop (psd, psb), camera RAW (cr2, cr3, nef, arw, dng, raf, rw2 and more) |
 | Audio and video | mp3, m4a, wav, flac, wma, ogg, opus, aiff, mp4, mov, mkv, wmv, avi, webm, mpg, ts, flv and more, using the decoders Windows already has, on the CPU |
-| Text and code | plain text, Markdown, JSON, XML, source code coloured in about 20 languages, and any file that starts like text (README, Makefile, .bashrc) |
+| Text and code | plain text, Markdown (also MDX, AsciiDoc, reStructuredText), JSON, XML, source code coloured in about 20 languages, and any file that starts like text (README, Makefile, .bashrc) |
+| Web pages and help | HTML, MHTML, CHM (title and any uncompressed text), `.url`, `.svgz` (gzip SVG) rendered natively without scripts or network |
 | Archives | the files inside zip, 7z, rar, tar, gz, xz, bz2, disc images (iso), and zip-based packages (jar, apk, nupkg, vsix, whl, msix), as a folder tree; click a file (in anything but rar) to preview it there, or Ctrl/Shift+click files and folders and copy them out with Copy to… |
 | Other | fonts (ttf, otf, ttc, woff, woff2), programs and installers (exe, dll, msi: version, maker and signer, never run), certificates (cer, crt, pem, p7b, pfx), torrents (name, size, info hash, trackers and files), calendar and contact files, folders |
+| Forensics and packages | ELF and Mach-O headers, Windows Prefetch, crash dumps, shell links (.lnk), WinMD, managed resources, hex view of raw binaries; asar, OLE compound files, dmg, deb, rpm, ipa, hap, wgt, AppImage and Visio cards |
+| 3D models | OBJ, STL, PLY and glTF/GLB, flat-shaded on the CPU (click to rotate; zoom and pan as a picture) |
 
 Anything else gets a card with the file's name, type, size and date. Office documents won't look
 exactly as they do in Office: text, formatting, tables and pictures come through, while charts and
@@ -82,22 +70,19 @@ embedded objects show as a labelled box.
 
 ## Get started
 
-The easiest way is [qlite on the Microsoft Store](https://apps.microsoft.com/detail/9N6T4GPWXMWF).
-The Store copy is signed, starts with Windows and updates itself. It can lag a few days behind a new
-release while the Store checks it.
+Quickloop is distributed as a portable zip on GitHub Releases (no Microsoft Store or MSIX build):
 
-Or use the zip, which also suits a portable copy or a shared host:
-
-1. Download `qlite-<version>-win-x64.zip` from
-   [Releases](https://github.com/DavidMoffatt-web/qlite/releases/latest).
+1. Download `quickloop-<version>-win-x64.zip` and `SHA256SUMS.txt` from Releases (or the optional
+   unsigned per-user `quickloop-<version>-win-x64.msi`).
 2. Right-click the zip, choose **Properties**, tick **Unblock** and press OK.
-3. Unzip it to a folder of your own, for example `%LOCALAPPDATA%\qlite`. Keep `pdfium.dll` next to
-   `qlite.exe`.
-4. Run `qlite.exe`. It goes to the tray. Choose **Start with Windows** there to keep it running.
+3. Unzip it to a folder of your own, for example `%LOCALAPPDATA%\quickloop`. Keep `pdfium.dll` next
+   to `quickloop.exe`. Or run the MSI: it installs per user into `%LOCALAPPDATA%\Quickloop` with a
+   Start menu shortcut and an uninstaller in Settings > Apps.
+4. Run `quickloop.exe`. It goes to the tray. Choose **Start with Windows** there to keep it running.
 
-qlite runs on 64-bit Windows and needs no installer. Release zips are built from the tagged source
-by [the build workflow](.github/workflows/build.yml) on GitHub's runners. The exe is not code-signed,
-so see the [FAQ](#faq) if Windows warns you.
+Quickloop runs on 64-bit Windows and needs no installer. Release zips are built from the tagged
+source by [the build workflow](.github/workflows/build.yml) on GitHub's runners. The exe is not
+code-signed, so see the [FAQ](#faq) if Windows warns you.
 
 Installing for many users on Citrix or RDS? Follow [Installing on a shared host](docs/shared-host.md).
 
@@ -110,7 +95,11 @@ Installing for many users on Citrix or RDS? Follow [Installing on a shared host]
 | <kbd>↑</kbd> <kbd>↓</kbd> <kbd>←</kbd> <kbd>→</kbd> or a click | Move to another file in Explorer; the preview follows |
 | <kbd>P</kbd> | Pin the preview, so it stays open while you look at other files |
 | <kbd>F</kbd> | Switch between fill and fit |
+| <kbd>F11</kbd> | Fullscreen on the current monitor |
 | <kbd>Ctrl</kbd>+<kbd>Wheel</kbd> | Zoom; drag to pan when zoomed |
+| <kbd>Ctrl</kbd>+<kbd>0</kbd> | Reset zoom to 100% |
+| <kbd>Alt</kbd>+<kbd>Z</kbd> / <kbd>Alt</kbd>+<kbd>L</kbd> | Word wrap / line numbers in text previews |
+| <kbd>T</kbd> | Page thumbnails in PDFs, slides and multi-page TIFFs |
 | <kbd>Ctrl</kbd>+<kbd>A</kbd>, <kbd>Ctrl</kbd>+<kbd>C</kbd> | Select and copy text |
 | <kbd>Enter</kbd> | Play or pause audio and video |
 | <kbd>F5</kbd> | Reload the file |
@@ -119,46 +108,47 @@ Installing for many users on Citrix or RDS? Follow [Installing on a shared host]
 
 - [Settings](docs/settings.md): the settings window and file, preview key, theme, portable mode
 - [Installing on a shared host](docs/shared-host.md): Program Files copy, settings for everyone, admin updates and rollback
-- [Other file managers](docs/file-managers.md): Everything, File Pilot, One Commander, RustyFiles, Arke, Total Commander and others
+- [Other file managers](docs/file-managers.md): Everything, File Pilot, One Commander, RustyFiles, Arke and others
 - [Security and privacy](docs/security-and-privacy.md): the sandbox, memory limits, the update check
-- [Privacy policy](PRIVACY.md): what qlite stores and sends (nothing about you)
-- [Building from source](docs/building.md): on GitHub or Linux/WSL, and measuring it yourself
-- [Benchmarks](BENCHMARKS.md): qlite vs QuickLook and PowerToys Peek, in full
+- [Privacy policy](PRIVACY.md): what Quickloop stores and sends (nothing about you)
+- [Building from source](docs/building.md): on Windows MSVC or Linux, and measuring it yourself
+- [Baseline](docs/dev/BASELINE.md): Quickloop's measured idle memory, preview memory, latency and size
+- [Benchmarks](BENCHMARKS.md): upstream qlite vs QuickLook and PowerToys Peek, in full
 
 ## FAQ
 
 **Windows says "Windows protected your PC".**
-qlite isn't code-signed. Click **More info**, then **Run anyway**. Unblocking the zip before you
+Quickloop isn't code-signed. Click **More info**, then **Run anyway**. Unblocking the zip before you
 unzip it (step 2 above) usually avoids the warning. On a managed PC, AppLocker or similar rules may
-block unsigned programs; your IT team can allow `qlite.exe` by its path or file hash. Or
+block unsigned programs; your IT team can allow `quickloop.exe` by its path or file hash. Or
 [build it yourself](docs/building.md).
 
 **Do I need Office installed?**
-No. qlite reads Office, Outlook and PDF files itself.
+No. Quickloop reads Office, Outlook and PDF files itself.
 
 **Does it go online?**
 Only when the settings window opens, to ask github.com for the newest version number. Previews and
-the tray never do. You can turn that check off. The Microsoft Store copy never goes online. See [Security and privacy](docs/security-and-privacy.md).
+the tray never do. You can turn that check off. See [Security and privacy](docs/security-and-privacy.md).
 
-**Can I run it alongside QuickLook?**
-Yes, but both will open a preview when you press Space, and qlite tells you so once. Change qlite's
-preview key in Settings (Ctrl+Space or F3, for example) to keep both.
+**Can I run it alongside QuickLook or qlite?**
+Yes, but both will open a preview when you press Space. Change Quickloop's preview key in Settings
+(Ctrl+Space or F3, for example) to keep both.
 
 **Can I keep it on a USB stick?**
-Yes. Put an empty `settings.toml` next to `qlite.exe` and qlite keeps its settings there. See
+Yes. Put an empty `settings.toml` next to `quickloop.exe` and Quickloop keeps its settings there. See
 [Settings](docs/settings.md#portable).
 
-**How do I update?**
+**How do I update it?**
 Settings > About shows when a new version is out and offers **Update now**. On a shared host the
-administrator updates the shared copy with `--admin-update`. The Microsoft Store updates its own copy.
+administrator updates the shared copy with `--admin-update`.
 
 **How do I uninstall it?**
-A Store copy uninstalls like any app, from Settings > Apps, which also removes its settings. For
-the zip, untick **Start with Windows** in the tray, choose **Exit**, and delete the folder you unzipped it
-to. Your settings are in `%APPDATA%\qlite`, logs in `%LOCALAPPDATA%\qlite` and a small working folder
-in `%USERPROFILE%\AppData\LocalLow\qlite`; delete those too if you like.
+Untick **Start with Windows** in the tray, choose **Exit**, and delete the folder you unzipped it
+to. Your settings are in `%APPDATA%\quickloop`, logs in `%LOCALAPPDATA%\quickloop` and a small working folder
+in `%USERPROFILE%\AppData\LocalLow\quickloop`; delete those too if you like.
 
 ## License
 
-GPL-3.0-or-later, see `LICENSE`. `THIRD-PARTY-NOTICES.txt` lists the licenses of the Rust crates
-and the libraries bundled in `pdfium.dll`.
+GPL-3.0-or-later, see `LICENSE`. `NOTICE.md` records the modifications and credits, and
+`THIRD-PARTY-NOTICES.txt` lists the licenses of the Rust crates and the libraries bundled in
+`pdfium.dll`.

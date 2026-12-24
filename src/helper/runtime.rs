@@ -15,9 +15,9 @@ use std::{
 
 use super::{Action, Event, Helper, PinCheck, Selection};
 use crate::documents::{theme::Choice, ViewMode};
+use crate::handover::ViewerExit;
 use crate::hotkey::Hotkey;
 use crate::settings::{Change, HookKeys};
-use crate::handover::ViewerExit;
 
 /// How long a file waits for a starting Viewer's ready signal before the Helper gives up on
 /// that Viewer and starts a fresh one. Only a Viewer that hangs before its window exists
@@ -26,6 +26,7 @@ pub const HANDOVER_GIVE_UP: Duration = Duration::from_secs(2);
 
 /// What ended an [`Inbox::wait`].
 #[derive(Debug, PartialEq, Eq)]
+#[allow(clippy::large_enum_variant)]
 pub enum Wake {
     /// A key from the hook, or a tray pick.
     Event(Event),
@@ -173,15 +174,7 @@ pub struct Runtime<P> {
 
 impl<P: Ports> Runtime<P> {
     pub fn new(ports: P) -> Self {
-        Self {
-            helper: Helper::new(),
-            ports,
-            settle_at: None,
-            waiting: None,
-            clicks: false,
-            stale_starting: false,
-            own_starting: false,
-        }
+        Self { helper: Helper::new(), ports, settle_at: None, waiting: None, clicks: false, stale_starting: false, own_starting: false }
     }
 
     pub fn ports(&self) -> &P {
@@ -346,6 +339,7 @@ impl<P: Ports> Runtime<P> {
 
     /// A Viewer can take a hand-over now: deliver what was waiting. A stale signal (left set
     /// by a Viewer nobody was waiting for) finds the window still missing and waits on.
+    #[allow(clippy::collapsible_match)]
     fn viewer_ready(&mut self) {
         match &self.waiting {
             Some((Waiting::Show(path), _)) => {

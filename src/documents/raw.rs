@@ -24,8 +24,9 @@ use super::{
 };
 
 pub const EXTENSIONS: &[&str] = &[
-    "cr2", "cr3", "nef", "nrw", "arw", "srf", "sr2", "dng", "raf", "rw2", "rwl", "orf", "pef", "srw", "3fr", "erf", "kdc",
-    "mef", "mos", "iiq",
+    "cr2", "cr3", "crw", "nef", "nrw", "arw", "srf", "sr2", "sr1", "srw", "dng", "raf", "rw2", "rwl", "rwz", "orf", "ori", "pef", "3fr", "fff", "erf", "kdc",
+    "dcr", "k25", "mef", "mos", "iiq", "cap", "cs1", "dc2", "dcs", "drf", "eip", "gpr", "mdc", "mrw", "pxn", "r3d", "raw", "rdc", "x3f", "bay", "mfw", "ptx",
+    "rrf",
 ];
 
 pub const FORMAT: Format = Format { name: "raw", extensions: EXTENSIONS, folders: false, open };
@@ -226,12 +227,20 @@ impl Tiff {
 
     fn u16(&self, b: &[u8]) -> u16 {
         let b = [b[0], b[1]];
-        if self.le { u16::from_le_bytes(b) } else { u16::from_be_bytes(b) }
+        if self.le {
+            u16::from_le_bytes(b)
+        } else {
+            u16::from_be_bytes(b)
+        }
     }
 
     fn u32(&self, b: &[u8]) -> u32 {
         let b = [b[0], b[1], b[2], b[3]];
-        if self.le { u32::from_le_bytes(b) } else { u32::from_be_bytes(b) }
+        if self.le {
+            u32::from_le_bytes(b)
+        } else {
+            u32::from_be_bytes(b)
+        }
     }
 
     /// Every JPEG the directories name, and IFD0's orientation. Follows the chain of
@@ -262,9 +271,7 @@ impl Tiff {
                 };
                 let count = count.min(max);
                 let bytes = if count * width <= 4 { Some(e[8..8 + count * width].to_vec()) } else { read_at(r, self.u32(&e[8..12]) as u64, count * width) };
-                bytes
-                    .map(|b| b.chunks_exact(width).map(|c| if width == 2 { self.u16(c) as u64 } else { self.u32(c) as u64 }).collect())
-                    .unwrap_or_default()
+                bytes.map(|b| b.chunks_exact(width).map(|c| if width == 2 { self.u16(c) as u64 } else { self.u32(c) as u64 }).collect()).unwrap_or_default()
             };
             let first = |r: &mut R, tag: u16| entry(tag).and_then(|e| values(r, e, 1).first().copied());
             if let (Some(w), Some(h)) = (first(r, IMAGE_WIDTH), first(r, IMAGE_LENGTH)) {

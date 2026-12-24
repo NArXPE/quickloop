@@ -98,7 +98,13 @@ impl<'a> Tlv<'a> {
             0x18 => (digits(0..4)? as i64, 4),
             _ => return None,
         };
-        Some(CivilTime { year, month: digits(rest..rest + 2)?, day: digits(rest + 2..rest + 4)?, hour: digits(rest + 4..rest + 6)?, minute: digits(rest + 6..rest + 8)? })
+        Some(CivilTime {
+            year,
+            month: digits(rest..rest + 2)?,
+            day: digits(rest + 2..rest + 4)?,
+            hour: digits(rest + 4..rest + 6)?,
+            minute: digits(rest + 6..rest + 8)?,
+        })
     }
 
     /// An INTEGER's bytes as hex, without the sign byte DER adds before a high bit.

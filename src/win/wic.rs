@@ -4,22 +4,22 @@
 
 use std::{marker::PhantomData, os::windows::ffi::OsStrExt, path::Path};
 
-use qlite::documents::{file_access, FileBytes};
+use quickloop::documents::{file_access, FileBytes};
 
 use windows::{
     core::{w, PCWSTR, PROPVARIANT},
     Win32::{
         Foundation::GENERIC_READ,
         Graphics::Imaging::{
-            CLSID_WICImagingFactory, GUID_ContainerFormatTiff, GUID_WICPixelFormat32bppPBGRA, IWICBitmapDecoder,
-            IWICBitmapFrameDecode, IWICBitmapSource, IWICImagingFactory, WICBitmapDitherTypeNone,
-            WICBitmapInterpolationModeFant, WICBitmapInterpolationModeNearestNeighbor, WICBitmapPaletteTypeCustom, WICDecodeMetadataCacheOnDemand, WICRect,
+            CLSID_WICImagingFactory, GUID_ContainerFormatTiff, GUID_WICPixelFormat32bppPBGRA, IWICBitmapDecoder, IWICBitmapFrameDecode, IWICBitmapSource,
+            IWICImagingFactory, WICBitmapDitherTypeNone, WICBitmapInterpolationModeFant, WICBitmapInterpolationModeNearestNeighbor, WICBitmapPaletteTypeCustom,
+            WICDecodeMetadataCacheOnDemand, WICRect,
         },
         System::Com::{CoCreateInstance, CoInitializeEx, CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED},
     },
 };
 
-use qlite::documents::{
+use quickloop::documents::{
     image::{composite, fit_within, Orientation, Source},
     picture_decoding::{self, InstallHint},
     Bitmap, Color, Rect, Size,
@@ -77,8 +77,7 @@ const BAND_ROWS: u32 = 64;
 
 /// HEIC and HEIF photos need two free Microsoft Store extensions: HEIF Image Extensions for
 /// the container and HEVC Video Extensions for the pictures in it.
-const HEIC_HELP: &str =
-    "Windows can't open HEIC photos yet: install HEIF Image Extensions and HEVC Video Extensions from the Microsoft Store to preview them";
+const HEIC_HELP: &str = "Windows can't open HEIC photos yet: install HEIF Image Extensions and HEVC Video Extensions from the Microsoft Store to preview them";
 
 /// Without Media Foundation (Windows N without the Media Feature Pack) those extensions
 /// can't work at all, so say what's really missing.
@@ -86,8 +85,7 @@ const HEIC_NO_MF: &str =
     "Windows can't open HEIC photos here: they need Windows Media Foundation, which this edition of Windows doesn't have (install the Media Feature Pack)";
 
 /// AVIF pictures need the same HEIF extension, and AV1 Video Extension for the pictures.
-const AVIF_HELP: &str =
-    "Windows can't open AVIF pictures yet: install HEIF Image Extensions and AV1 Video Extension from the Microsoft Store to preview them";
+const AVIF_HELP: &str = "Windows can't open AVIF pictures yet: install HEIF Image Extensions and AV1 Video Extension from the Microsoft Store to preview them";
 
 const AVIF_NO_MF: &str =
     "Windows can't open AVIF pictures here: they need Windows Media Foundation, which this edition of Windows doesn't have (install the Media Feature Pack)";
@@ -169,9 +167,7 @@ impl Image<'static> {
             file.InitializeFromFilename(PCWSTR(wide.as_ptr()), GENERIC_READ.0).map_err(unreadable)?;
             let part = factory.CreateStream().map_err(unreadable)?;
             part.InitializeFromIStreamRegion(&file, offset, len).map_err(unreadable)?;
-            let decoder = factory
-                .CreateDecoderFromStream(&part, std::ptr::null(), WICDecodeMetadataCacheOnDemand)
-                .map_err(unreadable)?;
+            let decoder = factory.CreateDecoderFromStream(&part, std::ptr::null(), WICDecodeMetadataCacheOnDemand).map_err(unreadable)?;
             decoder.GetFrame(0).map_err(unreadable)?
         };
         let mut image = Self::from_frame(factory, frame)?;
@@ -311,12 +307,9 @@ impl Source for Image<'_> {
                     input = windows::core::Interface::cast(&near).map_err(unreadable)?;
                 }
                 let scaler = self.factory.CreateBitmapScaler().map_err(unreadable)?;
-                scaler
-                    .Initialize(&input, full.width.max(1) as u32, full.height.max(1) as u32, WICBitmapInterpolationModeFant)
-                    .map_err(unreadable)?;
+                scaler.Initialize(&input, full.width.max(1) as u32, full.height.max(1) as u32, WICBitmapInterpolationModeFant).map_err(unreadable)?;
                 let conv = self.factory.CreateFormatConverter().map_err(unreadable)?;
-                conv.Initialize(&scaler, &GUID_WICPixelFormat32bppPBGRA, WICBitmapDitherTypeNone, None, 0.0, WICBitmapPaletteTypeCustom)
-                    .map_err(unreadable)?;
+                conv.Initialize(&scaler, &GUID_WICPixelFormat32bppPBGRA, WICBitmapDitherTypeNone, None, 0.0, WICBitmapPaletteTypeCustom).map_err(unreadable)?;
                 windows::core::Interface::cast(&conv).map_err(unreadable)?
             };
             self.scaled[slot] = Some((index, full, source));
@@ -345,8 +338,7 @@ impl Source for Image<'_> {
             let scaler = self.factory.CreateBitmapScaler().map_err(unreadable)?;
             scaler.Initialize(&self.frame, w, h, WICBitmapInterpolationModeFant).map_err(unreadable)?;
             let conv = self.factory.CreateFormatConverter().map_err(unreadable)?;
-            conv.Initialize(&scaler, &GUID_WICPixelFormat32bppPBGRA, WICBitmapDitherTypeNone, None, 0.0, WICBitmapPaletteTypeCustom)
-                .map_err(unreadable)?;
+            conv.Initialize(&scaler, &GUID_WICPixelFormat32bppPBGRA, WICBitmapDitherTypeNone, None, 0.0, WICBitmapPaletteTypeCustom).map_err(unreadable)?;
             if self.orientation == Orientation::UPRIGHT {
                 conv.CopyPixels(std::ptr::null(), stride, &mut pixels).map_err(failed)?;
             } else {

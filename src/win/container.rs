@@ -9,7 +9,7 @@
 //! [`viewer_init`]) looks the path up among the handles given.
 //!
 //! Anything else a reader needs (files beside it, its folder, linked pictures) it asks the
-//! Helper's broker for. Which kind of Viewer to start is `qlite::launch::plan`'s choice.
+//! Helper's broker for. Which kind of Viewer to start is `quickloop::launch::plan`'s choice.
 //! The settings arrive as text, and the ready event as an inherited handle, since the
 //! container can't open the user's settings file or the Helper's named event either.
 
@@ -29,7 +29,7 @@ use std::{
     },
 };
 
-use qlite::{
+use quickloop::{
     documents::{
         file_access::{self, open_shared, Allow, Broker, Entries, FolderEntry, Want},
         linked::{Check, Target, Trusted},
@@ -41,43 +41,45 @@ use windows::{
     core::{w, HRESULT, PCWSTR, PWSTR},
     Win32::{
         Foundation::{
-            CloseHandle, DuplicateHandle, LocalFree, LPARAM, WPARAM, BOOL, SetHandleInformation, DUPLICATE_CLOSE_SOURCE,
-            DUPLICATE_SAME_ACCESS, ERROR_ALREADY_EXISTS, ERROR_SUCCESS, HANDLE, HANDLE_FLAG_INHERIT, HLOCAL, HWND,
+            CloseHandle, DuplicateHandle, LocalFree, SetHandleInformation, BOOL, DUPLICATE_CLOSE_SOURCE, DUPLICATE_SAME_ACCESS, ERROR_ALREADY_EXISTS,
+            ERROR_SUCCESS, HANDLE, HANDLE_FLAG_INHERIT, HLOCAL, HWND, LPARAM, WPARAM,
         },
         Security::{
             Authorization::{
                 ConvertSidToStringSidW, GetNamedSecurityInfoW, SetEntriesInAclW, SetNamedSecurityInfoW, EXPLICIT_ACCESS_W, GRANT_ACCESS, NO_MULTIPLE_TRUSTEE,
                 SE_FILE_OBJECT, TRUSTEE_IS_SID, TRUSTEE_IS_WELL_KNOWN_GROUP, TRUSTEE_W,
             },
-            CopySid, CreateWellKnownSid, FreeSid, WinBuiltinAnyPackageSid, GetLengthSid, GetTokenInformation,
-            Isolation::{CreateAppContainerProfile, GetAppContainerFolderPath, DeriveAppContainerSidFromAppContainerName, GetAppContainerNamedObjectPath},
-            TokenIsAppContainer, ACL, DACL_SECURITY_INFORMATION, NO_INHERITANCE, PSECURITY_DESCRIPTOR, PSID, TOKEN_QUERY,
+            CopySid, CreateWellKnownSid, FreeSid, GetLengthSid, GetTokenInformation,
+            Isolation::{CreateAppContainerProfile, DeriveAppContainerSidFromAppContainerName, GetAppContainerFolderPath, GetAppContainerNamedObjectPath},
+            TokenIsAppContainer, WinBuiltinAnyPackageSid, ACL, DACL_SECURITY_INFORMATION, NO_INHERITANCE, PSECURITY_DESCRIPTOR, PSID, TOKEN_QUERY,
         },
         Storage::FileSystem::{
-            FileAttributeTagInfo, FileFullDirectoryInfo, FileFullDirectoryRestartInfo, GetFileInformationByHandleEx, GetFileType,
-            GetFinalPathNameByHandleW, FILE_ATTRIBUTE_DIRECTORY, FILE_ATTRIBUTE_REPARSE_POINT, FILE_ATTRIBUTE_TAG_INFO,
-            FILE_FLAG_OPEN_REPARSE_POINT, FILE_FULL_DIR_INFO, FILE_NAME_NORMALIZED, FILE_READ_ATTRIBUTES, FILE_TYPE_DISK,
-            GETFINALPATHNAMEBYHANDLE_FLAGS, VOLUME_NAME_DOS, VOLUME_NAME_NONE,
+            FileAttributeTagInfo, FileFullDirectoryInfo, FileFullDirectoryRestartInfo, GetFileInformationByHandleEx, GetFileType, GetFinalPathNameByHandleW,
+            FILE_ATTRIBUTE_DIRECTORY, FILE_ATTRIBUTE_REPARSE_POINT, FILE_ATTRIBUTE_TAG_INFO, FILE_FLAG_OPEN_REPARSE_POINT, FILE_FULL_DIR_INFO,
+            FILE_NAME_NORMALIZED, FILE_READ_ATTRIBUTES, FILE_TYPE_DISK, GETFINALPATHNAMEBYHANDLE_FLAGS, VOLUME_NAME_DOS, VOLUME_NAME_NONE,
         },
         System::{
             Com::CoTaskMemFree,
-            Threading::{CreateEventW, SetEvent, GetCurrentProcess, GetCurrentThreadId, OpenProcess, OpenProcessToken, PROCESS_DUP_HANDLE, PROCESS_QUERY_LIMITED_INFORMATION},
+            Threading::{
+                CreateEventW, GetCurrentProcess, GetCurrentThreadId, OpenProcess, OpenProcessToken, SetEvent, PROCESS_DUP_HANDLE,
+                PROCESS_QUERY_LIMITED_INFORMATION,
+            },
         },
         UI::WindowsAndMessaging::{
-            EnumThreadWindows, GetWindowThreadProcessId, MessageBoxW, PostMessageW, IDNO, IDYES, MB_DEFBUTTON2, MB_ICONWARNING, MB_SETFOREGROUND,
-            MB_TOPMOST, MB_YESNO, WM_COMMAND,
+            EnumThreadWindows, GetWindowThreadProcessId, MessageBoxW, PostMessageW, IDNO, IDYES, MB_DEFBUTTON2, MB_ICONWARNING, MB_SETFOREGROUND, MB_TOPMOST,
+            MB_YESNO, WM_COMMAND,
         },
     },
 };
 
-use qlite::launch::{Handle, Launch, Reason};
+use quickloop::launch::{Handle, Launch, Reason};
 
 use super::{instance::Answer, low_spawn::Started};
 
 /// The AppContainer's name: one per user, made the first time it is needed.
-const PROFILE: PCWSTR = w!("qlite.preview");
+const PROFILE: PCWSTR = w!("quickloop.preview");
 /// Read and execute, for the exe and the DLLs beside it.
-const READ_EXECUTE: u32 = qlite::launch::READ_EXECUTE;
+const READ_EXECUTE: u32 = quickloop::launch::READ_EXECUTE;
 
 // ---------------------------------------------------------------------------------------------
 // The Helper's part.
@@ -89,7 +91,7 @@ static BROKEN: AtomicBool = AtomicBool::new(false);
 /// Why the container was given up on ([`give_up`], [`note_exit`]), in words for the user.
 static GAVE_UP: Mutex<Option<String>> = Mutex::new(None);
 
-/// Whether AppContainers may read and run qlite.exe and pdfium.dll beside it (after
+/// Whether AppContainers may read and run quickloop.exe and pdfium.dll beside it (after
 /// [`grant_exe`] tried): None until checked, then Some(None) if they may, or Some(Some(why)).
 /// Without it a Viewer started there ends before showing anything, and the preview would say
 /// "the Viewer stopped while opening it". Checked again whenever the settings are read, so
@@ -139,9 +141,9 @@ pub fn reset() {
 
 /// A Viewer in the container ended with `code`. True (and the container is given up on) for
 /// the codes Windows gives a process that couldn't load (access denied, DLL start failed),
-/// unless its own code `ran`: see [`qlite::launch::load_failure`].
+/// unless its own code `ran`: see [`quickloop::launch::load_failure`].
 pub fn note_exit(code: u32, ran: bool) -> bool {
-    match qlite::launch::load_failure(code, ran) {
+    match quickloop::launch::load_failure(code, ran) {
         Some(why) => {
             give_up(why.to_string());
             true
@@ -158,9 +160,9 @@ fn sid_or_why() -> Result<PSID, String> {
     SID.get_or_init(|| {
         let sid = unsafe { make_sid() };
         if let Err(e) = &sid {
-            super::debug::emit(|| qlite::debug::Event::ContainerError { step: "profile", error: e });
+            super::debug::emit(|| quickloop::debug::Event::ContainerError { step: "profile", error: e });
         }
-        sid.map_err(|e| format!("Windows couldn't make qlite's AppContainer profile ({e})"))
+        sid.map_err(|e| format!("Windows couldn't make Quickloop's AppContainer profile ({e})"))
     })
     .as_ref()
     .map(|b| PSID(b.as_ptr() as *mut c_void))
@@ -171,7 +173,7 @@ fn sid() -> Option<PSID> {
     sid_or_why().ok()
 }
 
-/// Why a Viewer can't start in the container before trying: no profile, or qlite's files
+/// Why a Viewer can't start in the container before trying: no profile, or quickloop's files
 /// can't be read from it. Checked once per settings read (a few milliseconds: the profile,
 /// two permission lists, and a grant where one is missing).
 fn files_problem() -> Option<String> {
@@ -185,7 +187,7 @@ fn files_problem() -> Option<String> {
             let checked = grant_exe();
             checked.iter().find(|f| !super::trust::packages_may_run(f, container)).map(|file| {
                 let error = format!("{}: AppContainers may not read and run it", file.display());
-                super::debug::emit(|| qlite::debug::Event::ContainerError { step: "rights", error: &error });
+                super::debug::emit(|| quickloop::debug::Event::ContainerError { step: "rights", error: &error });
                 unreadable_text(file)
             })
         }
@@ -199,7 +201,7 @@ fn unreadable_text(file: &Path) -> String {
     let name = file.file_name().map_or_else(|| file.display().to_string(), |n| n.to_string_lossy().into_owned());
     let folder = file.parent().map_or_else(String::new, |d| d.display().to_string());
     format!(
-        "an AppContainer can't read {name} in {folder}. To fix: give ALL APPLICATION PACKAGES Read & execute on that folder (Properties, Security), then save qlite's Settings or restart qlite"
+        "an AppContainer can't read {name} in {folder}. To fix: give ALL APPLICATION PACKAGES Read & execute on that folder (Properties, Security), then save Quickloop's Settings or restart Quickloop"
     )
 }
 
@@ -214,7 +216,7 @@ pub fn settings_check() -> Option<String> {
     files.iter().find(|f| !super::trust::packages_may_run_any(f)).map(|f| unreadable_text(f))
 }
 
-/// Makes the profile and checks qlite's files now, on a thread of its own, so the first Space
+/// Makes the profile and checks quickloop's files now, on a thread of its own, so the first Space
 /// doesn't wait.
 pub fn prepare() {
     std::thread::spawn(|| {
@@ -223,11 +225,9 @@ pub fn prepare() {
 }
 
 unsafe fn make_sid() -> Result<Vec<u8>, String> {
-    let sid = match CreateAppContainerProfile(PROFILE, w!("qlite preview"), w!("Where qlite shows files in the AppContainer sandbox"), None) {
+    let sid = match CreateAppContainerProfile(PROFILE, w!("Quickloop preview"), w!("Where Quickloop shows files in the AppContainer sandbox"), None) {
         Ok(sid) => sid,
-        Err(e) if e.code() == HRESULT::from_win32(ERROR_ALREADY_EXISTS.0) => {
-            DeriveAppContainerSidFromAppContainerName(PROFILE).map_err(|e| e.to_string())?
-        }
+        Err(e) if e.code() == HRESULT::from_win32(ERROR_ALREADY_EXISTS.0) => DeriveAppContainerSidFromAppContainerName(PROFILE).map_err(|e| e.to_string())?,
         Err(e) => return Err(e.to_string()),
     };
     let len = GetLengthSid(sid);
@@ -269,7 +269,7 @@ fn grant_exe() -> Vec<PathBuf> {
         }
         if let Err(e) = unsafe { grant(file, sid, READ_EXECUTE) } {
             let error = format!("{}: {e}", file.display());
-            super::debug::emit(|| qlite::debug::Event::ContainerError { step: "grant", error: &error });
+            super::debug::emit(|| quickloop::debug::Event::ContainerError { step: "grant", error: &error });
         }
     }
     files
@@ -311,8 +311,7 @@ unsafe fn grant(path: &Path, sid: PSID, mask: u32) -> Result<(), String> {
     Ok(())
 }
 
-
-/// The container's own temporary folder (`...\Packages\qlite.preview\AC\Temp`), the one place
+/// The container's own temporary folder (`...\Packages\quickloop.preview\AC\Temp`), the one place
 /// in the user's profile it may write: a Viewer there copies an archive's file or an email's
 /// attachment out to it, as a low-integrity one does to LocalLow.
 pub fn temp_folder() -> Option<PathBuf> {
@@ -385,7 +384,7 @@ pub fn start(
     let Some(value) = launch.encode() else {
         close();
         drop_ran();
-        return Err((Reason::SettingsNotPassed, format!("{} UTF-16 units at most", qlite::launch::MAX_LEN)));
+        return Err((Reason::SettingsNotPassed, format!("{} UTF-16 units at most", quickloop::launch::MAX_LEN)));
     };
     if let Some(f) = file {
         unsafe {
@@ -395,7 +394,7 @@ pub fn start(
     }
     let temp = temp_folder();
     let mut env = with_temp(&[], &temp);
-    env.push((qlite::launch::ENV, value.as_os_str()));
+    env.push((quickloop::launch::ENV, value.as_os_str()));
     let mut inherit: Vec<HANDLE> = file.into_iter().collect();
     inherit.extend(log);
     inherit.extend(ready);
@@ -405,9 +404,7 @@ pub fn start(
     if started.is_err() {
         drop_ran();
     }
-    started
-        .map(|s| (s, ran))
-        .map_err(|e| (Reason::ContainerStartFailed, format!("Windows couldn't start the Viewer in it ({e})")))
+    started.map(|s| (s, ran)).map_err(|e| (Reason::ContainerStartFailed, format!("Windows couldn't start the Viewer in it ({e})")))
 }
 
 /// Starts a photo decoder in the container on the pipe ends `std`, for a Viewer there. It gets
@@ -700,7 +697,7 @@ fn open_picture(from: &Path, link: &Path) -> Option<File> {
 /// A request the broker answers with nothing: logged with `why`.
 fn refused(r: &FileRequest, why: &str) -> Option<isize> {
     let error = format!("{why}: {:?} {}", r.kind, r.text);
-    super::debug::emit(|| qlite::debug::Event::ContainerError { step: "file_request", error: &error });
+    super::debug::emit(|| quickloop::debug::Event::ContainerError { step: "file_request", error: &error });
     None
 }
 
@@ -749,7 +746,7 @@ fn ask_user(pid: u32, ask: u32, from: PathBuf, servers: Vec<String>) -> Option<i
     if servers.iter().all(|s| have.contains(s)) {
         return Some(1);
     }
-    if !grant::links_pictures(&from) || qlite::documents::linked::from_internet(&from) {
+    if !grant::links_pictures(&from) || quickloop::documents::linked::from_internet(&from) {
         return None;
     }
     // One box at a time: an ask while one is open (another click, another Viewer) is no.
@@ -788,7 +785,7 @@ fn box_says_yes(from: &Path, servers: &[String]) -> bool {
     );
     let text: Vec<u16> = text.encode_utf16().chain(Some(0)).collect();
     let style = MB_YESNO | MB_ICONWARNING | MB_DEFBUTTON2 | MB_TOPMOST | MB_SETFOREGROUND;
-    unsafe { MessageBoxW(None, PCWSTR(text.as_ptr()), w!("qlite"), style) == IDYES }
+    unsafe { MessageBoxW(None, PCWSTR(text.as_ptr()), w!("Quickloop"), style) == IDYES }
 }
 
 /// Sends `data` as [`handover::SERVERS_ANSWERED`] to every Preview window of Viewer `pid`
@@ -855,7 +852,7 @@ pub fn viewer_init(file: &Path) {
     }
     let handle = given_handle(Handle::File);
     // The Helper passes the settings' text only to a Viewer it starts in the container.
-    if handle.is_none() && qlite::launch::given().settings_text.is_none() {
+    if handle.is_none() && quickloop::launch::given().settings_text.is_none() {
         return;
     }
     if !unsafe { token_is_container(GetCurrentProcess()) } {
@@ -867,7 +864,7 @@ pub fn viewer_init(file: &Path) {
     }
     if let Some(h) = handle.filter(|h| unsafe { GetFileType(*h) } == FILE_TYPE_DISK) {
         keep(file.to_path_buf(), unsafe { File::from_raw_handle(h.0) });
-    } else if let Some(code) = qlite::launch::given().file_error {
+    } else if let Some(code) = quickloop::launch::given().file_error {
         *NOT_OPENED.lock().unwrap_or_else(|p| p.into_inner()) = Some((file.to_path_buf(), code));
     }
     file_access::set_broker(Box::new(Contained));
@@ -880,7 +877,7 @@ pub fn ready_handle() -> Option<HANDLE> {
 
 /// The handle the Helper gave this Viewer for `which`, once.
 fn given_handle(which: Handle) -> Option<HANDLE> {
-    qlite::launch::take_handle(which).map(|raw| HANDLE(raw as *mut c_void))
+    quickloop::launch::take_handle(which).map(|raw| HANDLE(raw as *mut c_void))
 }
 
 fn keep(path: PathBuf, file: File) {
@@ -911,7 +908,7 @@ fn same(a: &Path, b: &Path) -> bool {
 pub fn take(value: isize, path: &Path) -> bool {
     let refused = |why: &str| {
         let error = format!("{why}: {}", path.display());
-        super::debug::emit(|| qlite::debug::Event::ContainerError { step: "take", error: &error });
+        super::debug::emit(|| quickloop::debug::Event::ContainerError { step: "take", error: &error });
         false
     };
     if !active() {
@@ -1086,8 +1083,8 @@ fn ask_file(kind: FileKind, anchor: Option<File>, path: &Path) -> io::Result<Fil
 fn ask(kind: FileKind, anchor: Option<File>, text: &str, timeout_ms: u32) -> Option<usize> {
     let broker = super::decoder_broker::window()?;
     let value = anchor.as_ref().map_or(0, |f| f.as_raw_handle() as isize);
-    let data = qlite::handover::file_request(std::process::id(), kind, value, text);
-    let answer = super::decoder_broker::ask(broker, qlite::handover::FILE_REQUEST, &data, timeout_ms);
+    let data = quickloop::handover::file_request(std::process::id(), kind, value, text);
+    let answer = super::decoder_broker::ask(broker, quickloop::handover::FILE_REQUEST, &data, timeout_ms);
     drop(anchor);
     answer.filter(|&v| v != 0)
 }

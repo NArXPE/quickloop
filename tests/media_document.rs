@@ -5,7 +5,7 @@ mod support;
 
 use std::{sync::Arc, time::Duration};
 
-use qlite::documents::{
+use quickloop::documents::{
     self,
     media::{self, clock, cover_art, layout, Event, PlayKey, Speed, Step},
     platform::PORTABLE,
@@ -412,7 +412,7 @@ fn the_slider_is_cubed_so_equal_steps_sound_equal() {
 
 #[test]
 fn only_windows_media_files_need_run_time_code() {
-    use qlite::documents::media::needs_run_time_code;
+    use quickloop::documents::media::needs_run_time_code;
     use std::path::Path;
     assert!(needs_run_time_code(Path::new(r"C:\clips\old.wmv")));
     assert!(needs_run_time_code(Path::new(r"C:\clips\OLD.WMV")));

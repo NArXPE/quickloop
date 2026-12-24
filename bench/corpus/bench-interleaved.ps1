@@ -1,4 +1,4 @@
-# bench-interleaved.ps1: qlite stable vs beta, interleaved per file. Measuring code (Qlb) copied unchanged
+# bench-interleaved.ps1: Quickloop stable vs beta, interleaved per file. Measuring code (Qlb) copied unchanged
 # from compare-quicklook.ps1 (src\ql-1214c\dist, lines 86-568).
 $ErrorActionPreference = "Stop"
 Add-Type -ReferencedAssemblies System.Drawing -TypeDefinition @'
@@ -352,19 +352,19 @@ public static class Qlb {
     // ---- one measured preview -----------------------------------------------------------------
     // space: press Space now (the caller has selected <file> in Explorer and brought it to the
     //        front); the preview window may belong to any process of the roots' trees.
-    // qliteExe != null: start "qliteExe <file>" and follow that process.
+    // quickloopExe != null: start "quickloopExe <file>" and follow that process.
     // otherwise: send QuickLook's Invoke message for <file>; QuickLook.exe (roots[0]) owns the window.
-    public static QlbResult Measure(string qliteExe, string file, uint[] roots, string[] extraNames,
+    public static QlbResult Measure(string quickloopExe, string file, uint[] roots, string[] extraNames,
                                     string[] residentNames, int timeoutMs, int stableMs, string pngPath, bool space) {
         var res = new QlbResult();
         var tr = new Tracker();
         tr.ExtraNames = extraNames ?? new string[0];
         tr.ResidentNames = residentNames ?? new string[0];
         // PowerShell passes $null to a string parameter as "", so test for empty, not null.
-        if (string.IsNullOrEmpty(qliteExe)) qliteExe = null;
+        if (string.IsNullOrEmpty(quickloopExe)) quickloopExe = null;
         if (string.IsNullOrEmpty(pngPath)) pngPath = null;
-        if (space) qliteExe = null;
-        if (qliteExe == null && roots != null) foreach (var rootPid in roots) tr.Roots.Add(rootPid);
+        if (space) quickloopExe = null;
+        if (quickloopExe == null && roots != null) foreach (var rootPid in roots) tr.Roots.Add(rootPid);
         tr.Refresh(true);
         double bp, bw; tr.Sample(out bp, out bw);
         res.BasePrivateMB = bp; res.BaseWorkingSetMB = bw;
@@ -374,8 +374,8 @@ public static class Qlb {
         var sw = Stopwatch.StartNew();
         if (space) {
             PressPreviewKey();
-        } else if (qliteExe != null) {
-            var psi = new ProcessStartInfo(qliteExe, "\"" + file + "\"");
+        } else if (quickloopExe != null) {
+            var psi = new ProcessStartInfo(quickloopExe, "\"" + file + "\"");
             psi.UseShellExecute = false;
             var p = Process.Start(psi);
             windowPid = (uint)p.Id;
@@ -486,18 +486,18 @@ public static class Qlb {
 '@
 
 # ------------------------------------------------------------------------------------------------
-# Interleaved driver (2026-12-15): two qlite builds, same file back to back, alternating which goes
-# first. Before each build's turn every qlite.exe is stopped and that build's Helper is started
+# Interleaved driver (2026-12-15): two Quickloop builds, same file back to back, alternating which goes
+# first. Before each build's turn every quickloop.exe is stopped and that build's Helper is started
 # (with --debug, so the debug log shows viewer_spawn container true/false). Rows go to runs.csv
 # as they happen and summary.md is rewritten after every file, so a stopped run is still usable.
 # ------------------------------------------------------------------------------------------------
 $Out = $PSScriptRoot
-$Builds = [ordered]@{ stable = (Join-Path $Out "stable\qlite.exe"); beta = (Join-Path $Out "beta\qlite.exe") }
+$Builds = [ordered]@{ stable = (Join-Path $Out "stable\quickloop.exe"); beta = (Join-Path $Out "beta\quickloop.exe") }
 foreach ($b in $Builds.Keys) { if (-not (Test-Path -LiteralPath $Builds[$b])) { throw "missing $($Builds[$b])" } }
 # The bench corpus: every file in manifest.csv, nothing else (see bench/corpus/README.md in the repo).
 # On the bench PC the result folder sits beside the corpus (bench\<run>\ and bench\corpus\);
-# set QLITE_BENCH_CORPUS to use a corpus folder somewhere else.
-$Corpus = if ($env:QLITE_BENCH_CORPUS) { $env:QLITE_BENCH_CORPUS } else { Join-Path (Split-Path -Parent $PSScriptRoot) "corpus" }
+# set QUICKLOOP_BENCH_CORPUS to use a corpus folder somewhere else.
+$Corpus = if ($env:QUICKLOOP_BENCH_CORPUS) { $env:QUICKLOOP_BENCH_CORPUS } else { Join-Path (Split-Path -Parent $PSScriptRoot) "corpus" }
 $Manifest = Join-Path $Corpus "manifest.csv"
 $Sets = [ordered]@{ A = (Join-Path $Corpus "A"); B = (Join-Path $Corpus "B"); C = (Join-Path $Corpus "C") }
 # Refuse to start unless the corpus folder matches the manifest exactly (count, names, SHA-256).
@@ -520,7 +520,7 @@ $Runs = 3; $StableMs = 1000; $PauseMs = 150; $TimeoutMs = 20000
 $runsCsv = Join-Path $Out "runs.csv"
 $filesCsv = Join-Path $Out "files.csv"
 $summaryMd = Join-Path $Out "summary.md"
-$logPath = Join-Path $env:LOCALAPPDATA "qlite\qlite-debug.log"
+$logPath = Join-Path $env:LOCALAPPDATA "quickloop\quickloop-debug.log"
 $stopFlag = Join-Path $Out "STOP"   # create this file to stop cleanly after the current file
 New-Item -ItemType Directory -Force -Path (Join-Path $Out "shots") | Out-Null
 $mySession = (Get-Process -Id $PID).SessionId
@@ -548,8 +548,8 @@ $done = @{}
 if (Test-Path -LiteralPath $filesCsv) { Import-Csv -LiteralPath $filesCsv | ForEach-Object { $done["$($_.Set)|$($_.File)"] = $true } }
 
 function Get-SessionProcs($name) { @(Get-CimInstance Win32_Process -Filter "Name='$name'" | Where-Object { $_.SessionId -eq $mySession }) }
-function Stop-QLiteAll {
-  $procs = @(Get-SessionProcs "qlite.exe")
+function Stop-QuickloopAll {
+  $procs = @(Get-SessionProcs "quickloop.exe")
   foreach ($p in $procs) { Stop-Process -Id $p.ProcessId -Force -ErrorAction SilentlyContinue }
   foreach ($p in $procs) { Wait-Process -Id $p.ProcessId -Timeout 5 -ErrorAction SilentlyContinue }
 }
@@ -636,7 +636,7 @@ $containerSeen = @{ true = 0; false = 0; missing = 0 }
 
 function One-Turn($build, $entry, $firstOrSecond) {
   $file = $entry.File
-  Stop-QLiteAll
+  Stop-QuickloopAll
   [void](Read-NewLog)
   $exe = $Builds[$build]
   $h = Start-Process -FilePath $exe -ArgumentList "--debug" -WorkingDirectory (Split-Path -Parent $exe) -PassThru
@@ -679,12 +679,12 @@ function Write-Summary($note) {
   $fr = @(if (Test-Path -LiteralPath $filesCsv) { Import-Csv -LiteralPath $filesCsv })
   $both = @($fr | Where-Object { $_.Comparable -eq "True" })
   $md = New-Object System.Collections.Generic.List[string]
-  $md.Add("# qlite 0.2.1 stable vs 0.2.2-beta.142 (AppContainer on): interleaved bench, $(Get-Date -Format 'yyyy-MM-dd')")
+  $md.Add("# Quickloop 0.2.1 stable vs 0.2.2-beta.142 (AppContainer on): interleaved bench, $(Get-Date -Format 'yyyy-MM-dd')")
   $md.Add("")
   $md.Add("**Status:** $note. Files done: $($fr.Count) of $($order.Count) (started $($startedAt.ToString('HH:mm')), updated $(Get-Date -Format 'HH:mm:ss')).")
   $md.Add("")
   foreach ($b in $Builds.Keys) { $md.Add("- **$b**: ``$($Builds[$b])`` $($info[$b])") }
-  $md.Add("- **Method:** Space pressed in Explorer (compare-quicklook.ps1 measuring code), qlite only. Per file: stable and beta back to back, alternating which goes first; before each build's turn every qlite.exe is stopped and that build's Helper started fresh with ``--debug``. 1 warm-up + $Runs runs, StableMs $StableMs, PauseMs $PauseMs, TimeoutMs $TimeoutMs. Corpus bench\corpus (all $($man.Count) files of manifest.csv; A = round-7 A + Adl, B = B + Bdl, C), in round-robin order by type.")
+  $md.Add("- **Method:** Space pressed in Explorer (compare-quicklook.ps1 measuring code), Quickloop only. Per file: stable and beta back to back, alternating which goes first; before each build's turn every quickloop.exe is stopped and that build's Helper started fresh with ``--debug``. 1 warm-up + $Runs runs, StableMs $StableMs, PauseMs $PauseMs, TimeoutMs $TimeoutMs. Corpus bench\corpus (all $($man.Count) files of manifest.csv; A = round-7 A + Adl, B = B + Bdl, C), in round-robin order by type.")
   $md.Add("- **Columns:** Time = Space press until the preview stops changing (ms). Peak RAM = peak private bytes of the Helper plus everything under it (Viewer, contained Viewer, decoders), MB. CPU = all cores, ms. Helper after = the Helper's own private bytes after the file's runs.")
   $md.Add("- **Container (beta):** $($containerSeen.true) beta files logged container true, $($containerSeen.false) false, $($containerSeen.missing) with no spawn logged.")
   $md.Add("")
@@ -767,7 +767,7 @@ try {
   Write-Host $note
   throw
 } finally {
-  Stop-QLiteAll
+  Stop-QuickloopAll
   Write-Summary $note
 }
 

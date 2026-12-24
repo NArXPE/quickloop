@@ -5,7 +5,7 @@
 
 use std::{io::Cursor, path::Path};
 
-use qlite::documents::{self, icon, image, picture_decoding, psd, raw, svg::Svg, Color, Rect, Size};
+use quickloop::documents::{self, icon, image, picture_decoding, psd, raw, svg::Svg, Color, Rect, Size};
 
 fn sz(width: i32, height: i32) -> Size {
     Size { width, height }
@@ -142,11 +142,11 @@ fn an_svg_is_drawn_at_the_size_shown_and_in_tiles() {
     let svg = br##"<svg xmlns="http://www.w3.org/2000/svg" width="20" height="10">
         <rect width="10" height="10" fill="#ff0000"/><rect x="10" width="10" height="10" fill="#0000ff"/></svg>"##;
     let mut s = Svg::from_bytes(svg, None).unwrap();
-    use qlite::documents::image::Source;
+    use quickloop::documents::image::Source;
     assert_eq!(s.size(), sz(image::VECTOR_SIDE, image::VECTOR_SIDE / 2));
     let b = s.decode(sz(40, 40), Color::WHITE).unwrap();
     assert_eq!((b.width, b.height), (40, 20));
-    let px = |b: &qlite::documents::Bitmap, x: i32, y: i32| b.bgrx[((y * b.width + x) * 4) as usize..][..3].to_vec();
+    let px = |b: &quickloop::documents::Bitmap, x: i32, y: i32| b.bgrx[((y * b.width + x) * 4) as usize..][..3].to_vec();
     assert_eq!(px(&b, 5, 10), vec![0, 0, 255], "red on the left (BGR)");
     assert_eq!(px(&b, 35, 10), vec![255, 0, 0], "blue on the right");
     // The right half's tile of the drawing at 400 x 200.
@@ -167,7 +167,7 @@ fn pictures_embedded_in_an_svg_are_drawn() {
             r#"<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="10" height="10"><image {attr}="data:image/png;base64,{b64}" width="10" height="10"/></svg>"#
         );
         let mut s = Svg::from_bytes(svg.as_bytes(), None).unwrap();
-        use qlite::documents::image::Source;
+        use quickloop::documents::image::Source;
         let b = s.decode(sz(20, 20), Color::WHITE).unwrap();
         let i = ((10 * b.width + 10) * 4) as usize;
         assert_eq!(&b.bgrx[i..i + 3], &[0, 0, 255], "{attr}: the picture is drawn, red");
@@ -352,6 +352,7 @@ fn no_jpeg_inside_means_no_preview() {
 // --- Photoshop -------------------------------------------------------------------------------
 
 /// A PSD: header, empty sections, then the picture with `compression` and `data`.
+#[allow(clippy::too_many_arguments)]
 fn psd_file(channels: u16, w: u32, h: u32, depth: u16, mode: u16, colour: &[u8], compression: u16, data: &[u8]) -> Vec<u8> {
     let mut b = b"8BPS\0\x01\0\0\0\0\0\0".to_vec();
     b.extend(channels.to_be_bytes());
@@ -368,7 +369,7 @@ fn psd_file(channels: u16, w: u32, h: u32, depth: u16, mode: u16, colour: &[u8],
     b
 }
 
-fn rgb_at(b: &qlite::documents::Bitmap, x: i32, y: i32) -> [u8; 3] {
+fn rgb_at(b: &quickloop::documents::Bitmap, x: i32, y: i32) -> [u8; 3] {
     let i = ((y * b.width + x) * 4) as usize;
     [b.bgrx[i + 2], b.bgrx[i + 1], b.bgrx[i]]
 }
@@ -429,19 +430,19 @@ fn a_damaged_or_zip_compressed_psd_says_so() {
 
 #[test]
 fn psd_and_svg_files_open_as_pictures_from_disk() {
-    let dir = std::env::temp_dir().join(format!("qlite-more-pictures-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("quickloop-more-pictures-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let p = dir.join("art.psd");
     std::fs::write(&p, psd_file(3, 2, 1, 8, 3, &[], 0, &[10, 20, 30, 40, 50, 60])).unwrap();
-    let b = picture_decoding::open(&p, &qlite::documents::platform::PORTABLE).unwrap().decode(sz(10, 10), Color::WHITE).unwrap();
+    let b = picture_decoding::open(&p, &quickloop::documents::platform::PORTABLE).unwrap().decode(sz(10, 10), Color::WHITE).unwrap();
     assert_eq!(rgb_at(&b, 0, 0), [10, 30, 50]);
     let s = dir.join("d.svg");
     std::fs::write(&s, br#"<svg xmlns="http://www.w3.org/2000/svg" width="4" height="4"><rect width="4" height="4" fill="lime"/></svg>"#).unwrap();
-    let b = picture_decoding::open(&s, &qlite::documents::platform::PORTABLE).unwrap().decode(sz(8, 8), Color::WHITE).unwrap();
+    let b = picture_decoding::open(&s, &quickloop::documents::platform::PORTABLE).unwrap().decode(sz(8, 8), Color::WHITE).unwrap();
     assert_eq!(rgb_at(&b, 4, 4), [0, 255, 0]);
     let doc = documents::open(&s, &documents::OpenContext::default());
     assert_eq!(doc.kind(), "image");
-    let text = documents::open(&s, &documents::OpenContext { types: qlite::settings::TypeSet::default().without("svg"), ..Default::default() });
+    let text = documents::open(&s, &documents::OpenContext { types: quickloop::settings::TypeSet::default().without("svg"), ..Default::default() });
     assert_eq!(text.kind(), "text", "the svg switch off shows the XML");
     std::fs::remove_dir_all(&dir).ok();
 }
@@ -451,10 +452,7 @@ fn a_small_raw_preview_is_offered_at_the_photos_size() {
     // Like a DNG with only a 256-pixel preview: the raw directory says 6000 x 4000.
     let preview = jpeg(0xC0, 256, 171, 100);
     let data_at = 8 + 2 + 6 * 12 + 4;
-    let file_head = tiff(
-        &[(256, 4, 1, 6000), (257, 4, 1, 4000), (259, 3, 1, 7), (273, 4, 1, data_at), (279, 4, 1, preview.len() as u32), (274, 3, 1, 1)],
-        0,
-    );
+    let file_head = tiff(&[(256, 4, 1, 6000), (257, 4, 1, 4000), (259, 3, 1, 7), (273, 4, 1, data_at), (279, 4, 1, preview.len() as u32), (274, 3, 1, 1)], 0);
     let mut file = file_head;
     file.extend(&preview);
     let p = raw::find_preview(&mut Cursor::new(&file)).unwrap();
@@ -466,12 +464,12 @@ fn a_small_raw_preview_is_offered_at_the_photos_size() {
         fn size(&self) -> Size {
             sz(256, 171)
         }
-        fn decode(&mut self, _: Size, _: Color) -> Result<qlite::documents::Bitmap, String> {
+        fn decode(&mut self, _: Size, _: Color) -> Result<quickloop::documents::Bitmap, String> {
             Err("never: the enlarged source renders instead".into())
         }
-        fn render_page(&mut self, _: usize, full: Size, src: Rect, _: Color) -> Result<qlite::documents::Bitmap, String> {
+        fn render_page(&mut self, _: usize, full: Size, src: Rect, _: Color) -> Result<quickloop::documents::Bitmap, String> {
             self.0.set(full);
-            Ok(qlite::documents::Bitmap { alpha: false, width: src.w, height: src.h, bgrx: vec![0; (src.w * src.h * 4) as usize] })
+            Ok(quickloop::documents::Bitmap { alpha: false, width: src.w, height: src.h, bgrx: vec![0; (src.w * src.h * 4) as usize] })
         }
     }
     let asked = std::rc::Rc::new(std::cell::Cell::new(sz(0, 0)));
@@ -487,12 +485,14 @@ fn a_small_raw_preview_is_offered_at_the_photos_size() {
 
 /// A PSD with a blank white flattened picture and `layers` (rect top, left, bottom, right;
 /// opacity; visible; raw channel rows for R, G, B and optionally transparency).
+#[allow(clippy::type_complexity)]
 fn psd_with_layers(w: u32, h: u32, layers: &[([i32; 4], u8, bool, Vec<Vec<u8>>)]) -> Vec<u8> {
     let plain: Vec<_> = layers.iter().map(|l| (l.0, l.1, l.2, l.3.clone(), 0u32)).collect();
     psd_with_sections(w, h, &plain)
 }
 
 /// [`psd_with_layers`] with a group marker (`lsct` type) per layer.
+#[allow(clippy::type_complexity)]
 fn psd_with_sections(w: u32, h: u32, layers: &[([i32; 4], u8, bool, Vec<Vec<u8>>, u32)]) -> Vec<u8> {
     let mut records = Vec::new();
     let mut data = Vec::new();

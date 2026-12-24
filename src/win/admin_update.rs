@@ -1,13 +1,13 @@
-//! `qlite.exe --admin-update [zip]` and `qlite.exe --admin-update --rollback`: an administrator
-//! updating (or rolling back) the one shared copy of qlite, from an administrator command
-//! prompt. The decisions and file work are `qlite::update`; the download is the one Update now
-//! uses (`update.rs`), through the same update run (`qlite::update::run`). No window, no self-elevation, and no touching a running Helper: each one
-//! sees qlite.exe change and moves over by itself (`self_watch.rs`).
+//! `quickloop.exe --admin-update [zip]` and `quickloop.exe --admin-update --rollback`: an administrator
+//! updating (or rolling back) the one shared copy of quickloop, from an administrator command
+//! prompt. The decisions and file work are `quickloop::update`; the download is the one Update now
+//! uses (`update.rs`), through the same update run (`quickloop::update::run`). No window, no self-elevation, and no touching a running Helper: each one
+//! sees quickloop.exe change and moves over by itself (`self_watch.rs`).
 //!
 //! The administrator's update window (`admin_window.rs`) runs the same [`act`], writing its
 //! lines into the window instead of a console, and closing this session's Previews first.
 //!
-//! qlite.exe is a GUI-subsystem program, so it has no console of its own: it attaches to the
+//! quickloop.exe is a GUI-subsystem program, so it has no console of its own: it attaches to the
 //! one it was started from and writes there (or to the file or pipe its output was redirected
 //! to). Note cmd.exe doesn't wait for such a program; the README says how to.
 
@@ -17,9 +17,9 @@ use std::{
     time::{SystemTime, UNIX_EPOCH},
 };
 
-use qlite::cli::AdminUpdate;
-use qlite::update::run::{self, FrontEnd, LocalZip, Outcome, Progress, ReleaseSource};
-use qlite::update::{self, exit, LogEntry};
+use quickloop::cli::AdminUpdate;
+use quickloop::update::run::{self, FrontEnd, LocalZip, Outcome, Progress, ReleaseSource};
+use quickloop::update::{self, exit, LogEntry};
 use windows::Win32::{
     Foundation::{HANDLE, INVALID_HANDLE_VALUE},
     Storage::FileSystem::{GetFileType, WriteFile, FILE_TYPE_UNKNOWN},
@@ -60,7 +60,6 @@ impl Out {
             Err(_) => Out { handle: None, _console: None },
         }
     }
-
 }
 
 impl Say for Out {
@@ -80,7 +79,7 @@ impl Say for Out {
     }
 }
 
-/// Runs the update or rollback; the exit code (see `qlite::update::exit`).
+/// Runs the update or rollback; the exit code (see `quickloop::update::exit`).
 pub fn run(args: &AdminUpdate) -> i32 {
     act(&Out::open(), args)
 }
@@ -89,10 +88,10 @@ pub fn run(args: &AdminUpdate) -> i32 {
 pub fn act(out: &dyn Say, args: &AdminUpdate) -> i32 {
     if super::package::packaged() {
         // The Store owns the package's files and updates them; this copy never goes online.
-        out.line("This copy of qlite comes from the Microsoft Store, which updates it. Nothing was changed.");
+        out.line("This copy of Quickloop comes from the Microsoft Store, which updates it. Nothing was changed.");
         return exit::NOT_WRITABLE;
     }
-    // The folder now: once qlite.exe is renamed aside this process's own path moves with it.
+    // The folder now: once quickloop.exe is renamed aside this process's own path moves with it.
     let folder = this_copy();
     let Some(target) = target(out, args) else { return exit::INSTALL };
     if args.rollback && args.zip.is_some() {
@@ -122,8 +121,8 @@ pub fn act(out: &dyn Say, args: &AdminUpdate) -> i32 {
 }
 
 /// Adds `line` to the update log (see [`log_target`]), through a handle checked once open:
-/// `%ProgramData%\qlite\update.log` only if it and its folder are an administrator's and it
-/// isn't a link, else `qlite-update.log` beside qlite.exe if that isn't a link.
+/// `%ProgramData%\quickloop\update.log` only if it and its folder are an administrator's and it
+/// isn't a link, else `quickloop-update.log` beside quickloop.exe if that isn't a link.
 fn write_log(out: &dyn Say, exe_dir: Option<&std::path::Path>, line: &str) {
     use super::trust::{open_checked, How, Refused, Whose};
     let beside = exe_dir.map(|d| (d.join(update::LOG_BESIDE), Whose::Anyone));
@@ -148,10 +147,10 @@ fn write_log(out: &dyn Say, exe_dir: Option<&std::path::Path>, line: &str) {
     out.line("Warning: there is nowhere safe to write the update log.");
 }
 
-/// Where the log goes first: `%ProgramData%\qlite\update.log` if that folder is an
+/// Where the log goes first: `%ProgramData%\quickloop\update.log` if that folder is an
 /// administrator's (made now, closed to other users, when elevated and it isn't there yet),
-/// else `qlite-update.log` beside qlite.exe, a folder this run just proved it can write.
-/// Never makes `%ProgramData%\qlite` for a process that isn't elevated, since whoever makes it
+/// else `quickloop-update.log` beside quickloop.exe, a folder this run just proved it can write.
+/// Never makes `%ProgramData%\quickloop` for a process that isn't elevated, since whoever makes it
 /// owns it.
 fn log_target(exe_dir: Option<&std::path::Path>) -> Option<(std::path::PathBuf, super::trust::Whose)> {
     use super::trust::Whose;
@@ -189,33 +188,33 @@ impl FrontEnd for Console<'_> {
     fn progress(&mut self, step: Progress) {
         let out = self.0;
         match step {
-            Progress::Folder(dir) => out.line(&format!("qlite {} in {}", update::CURRENT, dir.display())),
+            Progress::Folder(dir) => out.line(&format!("Quickloop {} in {}", update::CURRENT, dir.display())),
             Progress::AskingLatest => out.line("Asking GitHub for the latest release..."),
-            Progress::Latest(v) => out.line(&format!("The latest release is qlite {v}.")),
+            Progress::Latest(v) => out.line(&format!("The latest release is Quickloop {v}.")),
             Progress::CheckingZip(zip) => out.line(&format!("Checking {} against its SHA256SUMS.txt...", zip.display())),
-            Progress::Downloading(v) => out.line(&format!("Downloading qlite {v}...")),
+            Progress::Downloading(v) => out.line(&format!("Downloading Quickloop {v}...")),
             Progress::CheckingDownload => out.line("Checking the download..."),
             Progress::Reinstalling => out.line("That is the version already installed; installing it again."),
-            Progress::Installing(v) => out.line(&format!("Installing qlite {v}...")),
+            Progress::Installing(v) => out.line(&format!("Installing Quickloop {v}...")),
             Progress::RollingBack => out.line("Swapping in the previous version..."),
         }
     }
 }
 
-/// The qlite.exe a run updates: the main copy's (this one's, or the one beside this test
+/// The quickloop.exe a run updates: the main copy's (this one's, or the one beside this test
 /// copy), or with `--test-copy` the test copy's, which is made from the main copy first if it
 /// isn't there yet. None (said why) if there is nothing to update.
 fn target(out: &dyn Say, args: &AdminUpdate) -> Option<std::path::PathBuf> {
     let Some(here) = this_copy() else {
-        out.line("Can't find qlite.exe's folder, or this copy isn't named qlite.exe, so it can't be updated.");
+        out.line("Can't find quickloop.exe's folder, or this copy isn't named quickloop.exe, so it can't be updated.");
         return None;
     };
-    let main = qlite::test_copy::main_of(&here, qlite::test_copy::has_exe);
+    let main = quickloop::test_copy::main_of(&here, quickloop::test_copy::has_exe);
     if !args.test {
-        return Some(main.join("qlite.exe"));
+        return Some(main.join("quickloop.exe"));
     }
-    let test = qlite::test_copy::test_of(&here, qlite::test_copy::has_exe);
-    let exe = test.join("qlite.exe");
+    let test = quickloop::test_copy::test_of(&here, quickloop::test_copy::has_exe);
+    let exe = test.join("quickloop.exe");
     // A test copy is only used from, or made in, a folder only administrators can change, beside
     // a main copy in such a folder.
     if test.exists() {
@@ -227,7 +226,7 @@ fn target(out: &dyn Say, args: &AdminUpdate) -> Option<std::path::PathBuf> {
             ));
             return None;
         }
-        // A test copy made by an earlier qlite has a folder AppContainers can't read from, so
+        // A test copy made by an earlier quickloop has a folder AppContainers can't read from, so
         // every first preview there failed: give it the rights a new one gets.
         if exe.is_file() && !super::trust::packages_may_run_any(&exe) {
             match super::trust::let_packages_run(&test) {
@@ -250,7 +249,7 @@ fn target(out: &dyn Say, args: &AdminUpdate) -> Option<std::path::PathBuf> {
 }
 
 /// Copies the main copy's files into a new test copy folder. The folder is made owned by
-/// Administrators with users only reading (as `%ProgramData%\qlite` is) and AppContainers
+/// Administrators with users only reading (as `%ProgramData%\quickloop` is) and AppContainers
 /// reading and running (as in Program Files), checked once made,
 /// and nothing is copied unless the main copy's folder is one only administrators can change
 /// too. A folder that is already there is only used if it passes the same check.
@@ -266,7 +265,7 @@ fn make_test_copy(main: &std::path::Path, test: &std::path::Path) -> std::io::Re
     if !admin_only_folder(test) {
         return Err(refused());
     }
-    for name in ["qlite.exe", "pdfium.dll", "LICENSE.txt", "THIRD-PARTY-NOTICES.txt"] {
+    for name in ["quickloop.exe", "pdfium.dll", "LICENSE.txt", "THIRD-PARTY-NOTICES.txt"] {
         let from = main.join(name);
         if from.is_file() {
             std::fs::copy(&from, test.join(name))?;
@@ -275,7 +274,7 @@ fn make_test_copy(main: &std::path::Path, test: &std::path::Path) -> std::io::Re
     Ok(())
 }
 
-/// The version a qlite.exe says it is (its version resource's ProductVersion), read as data
+/// The version a quickloop.exe says it is (its version resource's ProductVersion), read as data
 /// without running it or loading it as a program. None if it has none or can't be read.
 pub fn file_version(exe: &std::path::Path) -> Option<update::Version> {
     use std::os::windows::ffi::OsStrExt;
@@ -283,13 +282,14 @@ pub fn file_version(exe: &std::path::Path) -> Option<update::Version> {
         FindResourceW, LoadLibraryExW, LoadResource, LockResource, SizeofResource, LOAD_LIBRARY_AS_DATAFILE, LOAD_LIBRARY_AS_IMAGE_RESOURCE,
     };
     // Always the file on disk, even for this program's own path: once an update has renamed
-    // this window's file to qlite.exe.old, Windows still names it qlite.exe, and its own
+    // this window's file to quickloop.exe.old, Windows still names it quickloop.exe, and its own
     // version would make the new one look missing (a second update then failed on the
     // .old this window holds).
     let wide: Vec<u16> = exe.as_os_str().encode_wide().chain(Some(0)).collect();
     unsafe {
         let module = LoadLibraryExW(windows::core::PCWSTR(wide.as_ptr()), None, LOAD_LIBRARY_AS_DATAFILE | LOAD_LIBRARY_AS_IMAGE_RESOURCE).ok()?;
-        // RT_VERSION is 16, the resource is id 1.
+        // RT_VERSION is 16, the resource is id 1. MAKEINTRESOURCE is the integer itself, not a pointer.
+        #[allow(clippy::manual_dangling_ptr)]
         let found = FindResourceW(module, windows::core::PCWSTR(1 as *const u16), windows::core::PCWSTR(16 as *const u16));
         let text = (!found.is_invalid())
             .then(|| {
@@ -327,7 +327,7 @@ fn steps(out: &dyn Say, args: &AdminUpdate, exe: &std::path::Path, installed: Op
     }
     let channel = if args.test {
         // The test copy's own channel, from the administrator's file (beta unless it says test).
-        qlite::test_copy::channel(super::trust::admin_file().text().unwrap_or_default())
+        quickloop::test_copy::channel(super::trust::admin_file().text().unwrap_or_default())
     } else {
         // The channel the administrator's settings file names (or the user's, where it doesn't).
         super::load_settings().settings.update_channel
@@ -344,11 +344,11 @@ fn steps(out: &dyn Say, args: &AdminUpdate, exe: &std::path::Path, installed: Op
 fn say_install(out: &dyn Say, outcome: &Outcome, dir: Option<&std::path::Path>) {
     let dir = dir.map_or_else(String::new, |d| d.display().to_string());
     match outcome {
-        Outcome::NotQliteCopy => out.line("Can't find qlite.exe's folder, or this copy isn't named qlite.exe, so it can't be updated."),
+        Outcome::NotQuickloopCopy => out.line("Can't find quickloop.exe's folder, or this copy isn't named quickloop.exe, so it can't be updated."),
         Outcome::NoRelease { why, .. } | Outcome::Failed { why, .. } => out.line(&format!("Not installed: {why}")),
-        Outcome::UpToDate(v) => out.line(&format!("qlite {v} is already installed: nothing to do.")),
+        Outcome::UpToDate(v) => out.line(&format!("Quickloop {v} is already installed: nothing to do.")),
         Outcome::Older(v) => {
-            out.line(&format!("Not installed: the latest release on GitHub, qlite {v}, is older than the {} installed here.", update::CURRENT));
+            out.line(&format!("Not installed: the latest release on GitHub, Quickloop {v}, is older than the {} installed here.", update::CURRENT));
             out.line(if out.window() {
                 "To go back on purpose, use Roll back or Install from zip with that release."
             } else {
@@ -357,14 +357,14 @@ fn say_install(out: &dyn Say, outcome: &Outcome, dir: Option<&std::path::Path>) 
         }
         Outcome::NotWritable { .. } => out.line(&format!("Can't write to {dir}. {}", run_as_admin(out))),
         Outcome::Installed { to, left_alone } => {
-            out.line(&format!("Done. qlite {to} is in {dir}."));
+            out.line(&format!("Done. Quickloop {to} is in {dir}."));
             for note in left_alone {
                 out.line(&format!("Note: {note}."));
             }
             out.line(if out.window() {
-                "The previous version is kept as qlite.exe.old and pdfium.dll.old; Roll back goes back to it."
+                "The previous version is kept as quickloop.exe.old and pdfium.dll.old; Roll back goes back to it."
             } else {
-                "The previous version is kept as qlite.exe.old and pdfium.dll.old; --admin-update --rollback goes back to it."
+                "The previous version is kept as quickloop.exe.old and pdfium.dll.old; --admin-update --rollback goes back to it."
             });
             out.line("Running copies move over by themselves once their previews are closed.");
         }
@@ -374,9 +374,9 @@ fn say_install(out: &dyn Say, outcome: &Outcome, dir: Option<&std::path::Path>) 
 
 fn say_rollback(out: &dyn Say, outcome: &Outcome) {
     match outcome {
-        Outcome::NotQliteCopy => out.line("Can't find qlite.exe's folder, or this copy isn't named qlite.exe, so it can't be rolled back."),
+        Outcome::NotQuickloopCopy => out.line("Can't find quickloop.exe's folder, or this copy isn't named quickloop.exe, so it can't be rolled back."),
         Outcome::RolledBack => {
-            out.line("Done. qlite.exe and pdfium.dll are the previous version again.");
+            out.line("Done. quickloop.exe and pdfium.dll are the previous version again.");
             out.line(if out.window() {
                 "What you rolled back from is kept as .old; Roll back again returns to it."
             } else {
@@ -402,7 +402,7 @@ fn run_as_admin(out: &dyn Say) -> &'static str {
     }
 }
 
-/// This exe's folder, if the exe is a `qlite.exe` (the only name the swap replaces).
+/// This exe's folder, if the exe is a `quickloop.exe` (the only name the swap replaces).
 fn this_copy() -> Option<std::path::PathBuf> {
     run::copy_dir(&std::env::current_exe().ok()?).map(std::path::Path::to_path_buf)
 }

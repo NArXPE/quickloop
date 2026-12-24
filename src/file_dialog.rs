@@ -61,11 +61,8 @@ pub fn item_in(folder: &Path, name: &str) -> Option<PathBuf> {
     if exact.exists() {
         return Some(exact);
     }
-    let mut matches = std::fs::read_dir(folder)
-        .ok()?
-        .filter_map(Result::ok)
-        .map(|e| e.path())
-        .filter(|p| p.is_file() && p.file_stem().is_some_and(|s| s == name));
+    let mut matches =
+        std::fs::read_dir(folder).ok()?.filter_map(Result::ok).map(|e| e.path()).filter(|p| p.is_file() && p.file_stem().is_some_and(|s| s == name));
     let only = matches.next()?;
     matches.next().is_none().then_some(only)
 }

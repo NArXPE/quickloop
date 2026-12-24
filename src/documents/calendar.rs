@@ -3,7 +3,7 @@
 //!
 //! Times written in UTC are shown in local time. Times tied to a named time zone are shown as
 //! written, followed by the zone's name, since converting them needs a time zone database
-//! qlite doesn't carry. All-day events show their dates only.
+//! quickloop doesn't carry. All-day events show their dates only.
 
 use std::path::Path;
 
@@ -294,13 +294,7 @@ fn when_text(start: &When, end: Option<&When>) -> String {
         Some(e) if same_day(start.at, e.at) => {
             format!("{}, {} \u{2013} {}{zone}", date_text(start.at), time_text(start.at), time_text(e.at))
         }
-        Some(e) => format!(
-            "{}, {} \u{2013} {}, {}{zone}",
-            date_text(start.at),
-            time_text(start.at),
-            date_text(e.at),
-            time_text(e.at)
-        ),
+        Some(e) => format!("{}, {} \u{2013} {}, {}{zone}", date_text(start.at), time_text(start.at), date_text(e.at), time_text(e.at)),
         None => format!("{}, {}{zone}", date_text(start.at), time_text(start.at)),
     }
 }

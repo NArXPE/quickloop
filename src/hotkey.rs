@@ -29,9 +29,13 @@ pub mod vk {
     pub const A: u16 = 0x41;
     pub const C: u16 = 0x43;
     pub const F: u16 = 0x46;
+    pub const L: u16 = 0x4C;
     pub const P: u16 = 0x50;
     pub const T: u16 = 0x54;
+    pub const Z: u16 = 0x5A;
+    pub const ZERO: u16 = 0x30;
     pub const F5: u16 = 0x74;
+    pub const F11: u16 = 0x7A;
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -67,7 +71,7 @@ impl Hotkey {
                     if key.is_some() {
                         return Err("more than one key; join modifiers and one key with +".into());
                     }
-                    key = Some(key_code(name).ok_or_else(|| format!("{name:?} is not a key qlite knows"))?);
+                    key = Some(key_code(name).ok_or_else(|| format!("{name:?} is not a key Quickloop knows"))?);
                     continue;
                 }
             };
@@ -86,7 +90,7 @@ impl Hotkey {
     pub fn from_press(vk: u16, mods: Modifiers) -> Result<Hotkey, String> {
         let known = key_code(&key_name(vk)) == Some(vk);
         if !known {
-            return Err("qlite can't use that key; try Space, a letter, a digit or F1 to F24".into());
+            return Err("Quickloop can't use that key; try Space, a letter, a digit or F1 to F24".into());
         }
         Hotkey { vk, mods }.free()
     }
@@ -177,6 +181,14 @@ pub enum Action {
     ToggleView,
     /// Page thumbnails shown or hidden.
     ToggleThumbnails,
+    /// F11: fill the monitor, or go back to the window.
+    Fullscreen,
+    /// Ctrl+0: zoom back to 100%.
+    ResetZoom,
+    /// Alt+Z: wrap or unwrap long lines in a text preview.
+    ToggleWordWrap,
+    /// Alt+L: show or hide line numbers in a text preview.
+    ToggleLineNumbers,
     Reload,
     /// Audio and video only; other documents ignore it.
     Play(PlayKey),
@@ -197,6 +209,8 @@ enum Held {
     /// Any mix of Ctrl, Shift and Win. Alt turns a press into a system key, which the
     /// Preview leaves to Windows (Alt+Space opens the window menu).
     AnyButAlt,
+    /// Alt and nothing else (Alt+Z, Alt+L arrive as system keys).
+    Alt,
 }
 
 struct Entry {
@@ -218,6 +232,10 @@ const KEYS: &[Entry] = &[
     Entry { vk: vk::P, held: Held::None, action: Action::Pin, does: "pins it" },
     Entry { vk: vk::F, held: Held::None, action: Action::ToggleView, does: "switches between fill and fit" },
     Entry { vk: vk::T, held: Held::None, action: Action::ToggleThumbnails, does: "shows or hides page thumbnails" },
+    Entry { vk: vk::F11, held: Held::None, action: Action::Fullscreen, does: "fills the screen" },
+    Entry { vk: vk::ZERO, held: Held::Ctrl, action: Action::ResetZoom, does: "resets the zoom" },
+    Entry { vk: vk::Z, held: Held::Alt, action: Action::ToggleWordWrap, does: "wraps long lines" },
+    Entry { vk: vk::L, held: Held::Alt, action: Action::ToggleLineNumbers, does: "shows line numbers" },
     Entry { vk: vk::F5, held: Held::None, action: Action::Reload, does: "reloads the file" },
     Entry { vk: vk::ENTER, held: Held::AnyButAlt, action: Action::Play(PlayKey::Toggle), does: "plays and pauses audio and video" },
     Entry { vk: vk::LEFT, held: Held::AnyButAlt, action: Action::Move { play: Some(PlayKey::Back), nav: Nav::LineLeft }, does: "moves" },
@@ -232,11 +250,13 @@ const KEYS: &[Entry] = &[
 
 fn map_entry(vk: u16, held: Modifiers) -> Option<&'static Entry> {
     let ctrl_only = Modifiers { ctrl: true, ..Modifiers::default() };
+    let alt_only = Modifiers { alt: true, ..Modifiers::default() };
     KEYS.iter().find(|e| {
         e.vk == vk
             && match e.held {
                 Held::None => !held.any(),
                 Held::Ctrl => held == ctrl_only,
+                Held::Alt => held == alt_only,
                 Held::AnyButAlt => !held.alt,
             }
     })

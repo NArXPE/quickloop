@@ -9,9 +9,9 @@
 
 use std::{collections::HashMap, path::Path};
 
-use super::flow::{Block, Cell, Inline, Para, Table};
 use super::docx::bullet;
 use super::flow::{budget, family_for, hex_color, labels, Budget, FlowDocument, RunStyle};
+use super::flow::{Block, Cell, Inline, Para, Table};
 use super::ooxml::{Child, Node, Package};
 use super::{Align, Color, Document, Format, OpenContext};
 
@@ -118,12 +118,14 @@ struct RunProps {
 }
 
 fn run_props(t: &Node) -> RunProps {
-    let mut r = RunStyle::default();
-    r.bold = t.attr("font-weight").map(|w| w == "bold" || w.parse::<u32>().is_ok_and(|n| n >= 600));
-    r.italic = t.attr("font-style").map(|s| s == "italic" || s == "oblique");
-    r.underline = t.attr("text-underline-style").map(|s| s != "none");
-    r.color = t.attr("color").and_then(color);
-    r.family = t.attr("font-name").or_else(|| t.attr("font-family")).map(|f| family_for(f.trim_matches(['\'', '"'])));
+    let mut r = RunStyle {
+        bold: t.attr("font-weight").map(|w| w == "bold" || w.parse::<u32>().is_ok_and(|n| n >= 600)),
+        italic: t.attr("font-style").map(|s| s == "italic" || s == "oblique"),
+        underline: t.attr("text-underline-style").map(|s| s != "none"),
+        color: t.attr("color").and_then(color),
+        family: t.attr("font-name").or_else(|| t.attr("font-family")).map(|f| family_for(f.trim_matches(['\'', '"']))),
+        ..RunStyle::default()
+    };
     let mut pct = None;
     if let Some(size) = t.attr("font-size") {
         if let Some(p) = size.strip_suffix('%') {
@@ -182,10 +184,7 @@ impl Styles {
                             parent: st.attr("parent-style-name").map(String::from),
                             para: st.child("paragraph-properties").map(ParaProps::parse).unwrap_or_default(),
                             run: st.child("text-properties").map(run_props).unwrap_or_default(),
-                            shade: st
-                                .child("table-cell-properties")
-                                .and_then(|c| c.attr("background-color"))
-                                .and_then(color),
+                            shade: st.child("table-cell-properties").and_then(|c| c.attr("background-color")).and_then(color),
                             width: st.child("table-column-properties").and_then(|c| c.attr("column-width")).and_then(twips),
                         };
                         self.defs.insert(format!("{family}:{name}"), def);
@@ -331,9 +330,8 @@ impl Parser<'_> {
                 "p" | "h" => out.push(Block::Para(self.para(n, None))),
                 "list" => self.list(n, None, 0, out),
                 "table" => out.push(Block::Table(self.table(n))),
-                "section" | "index-body" | "index-title" | "table-of-content" | "illustration-index" | "alphabetical-index"
-                | "user-index" | "object-index" | "table-index" | "bibliography" | "change-start" | "deletion"
-                | "inserted" => self.blocks_into(n, out),
+                "section" | "index-body" | "index-title" | "table-of-content" | "illustration-index" | "alphabetical-index" | "user-index" | "object-index"
+                | "table-index" | "bibliography" | "change-start" | "deletion" | "inserted" => self.blocks_into(n, out),
                 _ => {}
             }
         }
@@ -499,9 +497,22 @@ impl Parser<'_> {
                         self.inlines(b, style, out, space);
                     }
                 }
-                "annotation" | "note-body" | "bookmark" | "bookmark-start" | "bookmark-end" | "reference-mark"
-                | "reference-mark-start" | "reference-mark-end" | "soft-page-break" | "annotation-end" | "change"
-                | "change-start" | "change-end" | "toc-mark" | "alphabetical-index-mark" | "user-index-mark" => {}
+                "annotation"
+                | "note-body"
+                | "bookmark"
+                | "bookmark-start"
+                | "bookmark-end"
+                | "reference-mark"
+                | "reference-mark-start"
+                | "reference-mark-end"
+                | "soft-page-break"
+                | "annotation-end"
+                | "change"
+                | "change-start"
+                | "change-end"
+                | "toc-mark"
+                | "alphabetical-index-mark"
+                | "user-index-mark" => {}
                 // Fields and other wrappers show the text they hold.
                 _ => self.inlines(n, style, out, space),
             }
@@ -556,8 +567,9 @@ impl Parser<'_> {
                         grid.push(w);
                     }
                 }
-                "table-columns" | "table-header-columns" | "table-column-group" | "table-header-rows" | "table-rows"
-                | "table-row-group" => self.table_parts(e, grid, rows),
+                "table-columns" | "table-header-columns" | "table-column-group" | "table-header-rows" | "table-rows" | "table-row-group" => {
+                    self.table_parts(e, grid, rows)
+                }
                 "table-row" => {
                     let rep = (e.int("number-rows-repeated").unwrap_or(1).max(1) as usize).min(MAX_REPEAT);
                     for _ in 0..rep {
@@ -569,7 +581,7 @@ impl Parser<'_> {
             }
         }
         // Widths the columns leave out: equal shares.
-        if grid.iter().any(|w| *w == 0) {
+        if grid.contains(&0) {
             grid.clear();
         }
     }

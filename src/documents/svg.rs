@@ -4,7 +4,7 @@
 //! Windows' fonts are loaded only for a drawing with text in it. Pictures embedded in a
 //! drawing (PNG, JPEG, GIF, WebP: Canva and Figma exports are mostly one) are decoded by
 //! resvg itself. With the `svg` setting off, an .svg file shows
-//! as XML text, as it did before qlite drew them.
+//! as XML text, as it did before quickloop drew them.
 
 use std::{path::Path, sync::Arc};
 
@@ -16,7 +16,7 @@ use super::{
     Bitmap, Color, Document, Format, OpenContext, Rect, Size,
 };
 
-pub const EXTENSIONS: &[&str] = &["svg"];
+pub const EXTENSIONS: &[&str] = &["svg", "svgz"];
 
 pub const FORMAT: Format = Format { name: "svg", extensions: EXTENSIONS, folders: false, open };
 
@@ -43,7 +43,16 @@ impl Svg {
                 &own
             }
         };
-        super::with_file_bytes(path, |bytes| Self::from_bytes(bytes, Some(links))).map_err(|e| e.to_string())?
+        let svgz = path.extension().is_some_and(|e| e.eq_ignore_ascii_case("svgz"));
+        super::with_file_bytes(path, |bytes| {
+            if svgz {
+                let unpacked = super::web::gunzip(bytes, super::picture_decoding::SVG_BYTES as usize).ok_or("This .svgz drawing is damaged or too large")?;
+                Self::from_bytes(&unpacked, Some(links))
+            } else {
+                Self::from_bytes(bytes, Some(links))
+            }
+        })
+        .map_err(|e| e.to_string())?
     }
 
     /// Parses a drawing. `links` judges the pictures it links by path; with `None` (a drawing

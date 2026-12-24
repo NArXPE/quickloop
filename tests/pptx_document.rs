@@ -3,8 +3,12 @@
 
 mod support;
 
-use qlite::documents::{self, platform::{Platform, PORTABLE}, Bitmap, Host, Brush, Color, Dash, FixedMeasure, Frame, Item, Nav, OpenContext, Pen, Rect, Seg, TextStyle, Vector, ViewMode, Viewport};
-use qlite::preview::Preview;
+use quickloop::documents::{
+    self,
+    platform::{Platform, PORTABLE},
+    Bitmap, Brush, Color, Dash, FixedMeasure, Frame, Host, Item, Nav, OpenContext, Pen, Rect, Seg, TextStyle, Vector, ViewMode, Viewport,
+};
+use quickloop::preview::Preview;
 use support::{write_zip, TempDir};
 
 const NS: &str = r#"xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main""#;
@@ -71,10 +75,8 @@ impl Pptx {
         let ct = r#"<?xml version="1.0" encoding="UTF-8"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/></Types>"#;
         let mut ids = String::new();
         let mut pres_rels = vec![r("rIdM", "slideMaster", "slideMasters/slideMaster1.xml")];
-        let mut entries: Vec<(String, Vec<u8>)> = vec![
-            ("[Content_Types].xml".into(), ct.into()),
-            ("_rels/.rels".into(), rels(&[r("rId1", "officeDocument", "ppt/presentation.xml")]).into_bytes()),
-        ];
+        let mut entries: Vec<(String, Vec<u8>)> =
+            vec![("[Content_Types].xml".into(), ct.into()), ("_rels/.rels".into(), rels(&[r("rId1", "officeDocument", "ppt/presentation.xml")]).into_bytes())];
         for (i, s) in self.slides.iter().enumerate() {
             let n = i + 1;
             ids.push_str(&format!(r#"<p:sldId id="{}" r:id="rIdS{n}"/>"#, 255 + n));
@@ -96,7 +98,12 @@ impl Pptx {
         );
         entries.push(("ppt/presentation.xml".into(), pres.into_bytes()));
         entries.push(("ppt/_rels/presentation.xml.rels".into(), rels(&pres_rels).into_bytes()));
-        let tree = |shapes: &str, bg: Option<&str>| format!(r#"<p:cSld>{}<p:spTree><p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr/>{shapes}</p:spTree></p:cSld>"#, bg.map(|b| format!("<p:bg>{b}</p:bg>")).unwrap_or_default());
+        let tree = |shapes: &str, bg: Option<&str>| {
+            format!(
+                r#"<p:cSld>{}<p:spTree><p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr/>{shapes}</p:spTree></p:cSld>"#,
+                bg.map(|b| format!("<p:bg>{b}</p:bg>")).unwrap_or_default()
+            )
+        };
         let layout = format!(r#"<?xml version="1.0" encoding="UTF-8"?><p:sldLayout {NS}>{}</p:sldLayout>"#, tree(&self.layout, self.layout_bg));
         entries.push(("ppt/slideLayouts/slideLayout1.xml".into(), layout.into_bytes()));
         entries.push((
@@ -185,10 +192,7 @@ fn fills(f: &Frame, color: Color) -> Vec<Rect> {
 #[test]
 fn slides_stack_down_the_window_fitted_to_its_width() {
     let dir = TempDir::new("pptx");
-    let deck = Pptx::new(vec![
-        slide(text_box(96, 72, 400, 100, &para("First slide"))),
-        slide(text_box(96, 72, 400, 100, &para("Second slide"))),
-    ]);
+    let deck = Pptx::new(vec![slide(text_box(96, 72, 400, 100, &para("First slide"))), slide(text_box(96, 72, 400, 100, &para("Second slide")))]);
     let mut doc = open(&dir, &deck);
     assert_eq!(doc.kind(), "pptx");
     // 976 px window: 960 px of slide between 8 px margins, so 1 px per 96-dpi px.
@@ -313,7 +317,7 @@ fn frame(uri: &str, x: i64, y: i64, w: i64, h: i64) -> String {
 }
 
 fn placeholder_boxes(f: &Frame) -> Vec<Rect> {
-    fills(f, qlite::documents::theme::Palette::LIGHT.edge)
+    fills(f, quickloop::documents::theme::Palette::LIGHT.edge)
 }
 
 #[test]
@@ -558,7 +562,8 @@ fn embedded_objects_and_picture_filled_shapes_show_their_pictures() {
             emu_xfrm("p:xfrm", 10, 10, 200, 100)
         )
     };
-    let preview = r#"<p:pic><p:nvPicPr><p:cNvPr id="0" name="O"/><p:cNvPicPr/><p:nvPr/></p:nvPicPr><p:blipFill><a:blip r:embed="rIdImg"/></p:blipFill><p:spPr/></p:pic>"#;
+    let preview =
+        r#"<p:pic><p:nvPicPr><p:cNvPr id="0" name="O"/><p:cNvPicPr/><p:nvPr/></p:nvPicPr><p:blipFill><a:blip r:embed="rIdImg"/></p:blipFill><p:spPr/></p:pic>"#;
     let filled = shape(300, 10, 200, 100, r#"<a:blipFill><a:blip r:embed="rIdImg"/><a:stretch><a:fillRect/></a:stretch></a:blipFill>"#, "");
     let no_preview = ole("").replace(&emu_xfrm("p:xfrm", 10, 10, 200, 100), &emu_xfrm("p:xfrm", 600, 10, 200, 100));
     let shapes = [ole(preview), filled].concat();
@@ -595,6 +600,7 @@ fn points(v: &Vector) -> Vec<(i32, i32)> {
 }
 
 /// A shape with a preset outline: `geom` is the `<a:prstGeom>` name, `xfrm_attrs` go on `<a:xfrm>`.
+#[allow(clippy::too_many_arguments)]
 fn geom_shape(geom: &str, xfrm_attrs: &str, x: i64, y: i64, w: i64, h: i64, props: &str, rest: &str) -> String {
     format!(
         r#"<p:sp><p:nvSpPr><p:cNvPr id="7" name="G"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm{xfrm_attrs}><a:off x="{}" y="{}"/><a:ext cx="{}" cy="{}"/></a:xfrm><a:prstGeom prst="{geom}"><a:avLst/></a:prstGeom>{props}</p:spPr>{rest}</p:sp>"#,
@@ -610,11 +616,7 @@ fn preset_shapes_are_drawn_with_their_outline_and_line() {
     let dir = TempDir::new("pptx");
     let red = r#"<a:solidFill><a:srgbClr val="FF0000"/></a:solidFill>"#;
     let line = r#"<a:ln w="19050"><a:solidFill><a:srgbClr val="0000FF"/></a:solidFill><a:prstDash val="dash"/></a:ln>"#;
-    let shapes_xml = [
-        geom_shape("ellipse", "", 100, 100, 200, 100, red, ""),
-        geom_shape("rect", "", 400, 100, 200, 100, &format!("{red}{line}"), ""),
-    ]
-    .concat();
+    let shapes_xml = [geom_shape("ellipse", "", 100, 100, 200, 100, red, ""), geom_shape("rect", "", 400, 100, 200, 100, &format!("{red}{line}"), "")].concat();
     let mut doc = open(&dir, &Pptx::new(vec![slide(shapes_xml)]));
     let f = view(&mut doc, 976, 800);
     let all = shapes(&f);
@@ -633,11 +635,9 @@ fn preset_shapes_are_drawn_with_their_outline_and_line() {
 fn shapes_turn_and_flip_about_their_centre() {
     let dir = TempDir::new("pptx");
     let line = r#"<a:ln w="9525"><a:solidFill><a:srgbClr val="000000"/></a:solidFill></a:ln>"#;
-    let shapes_xml = [
-        geom_shape("rtTriangle", r#" rot="5400000""#, 100, 100, 200, 100, line, ""),
-        geom_shape("line", r#" flipH="1""#, 400, 100, 200, 100, line, ""),
-    ]
-    .concat();
+    let shapes_xml =
+        [geom_shape("rtTriangle", r#" rot="5400000""#, 100, 100, 200, 100, line, ""), geom_shape("line", r#" flipH="1""#, 400, 100, 200, 100, line, "")]
+            .concat();
     let mut doc = open(&dir, &Pptx::new(vec![slide(shapes_xml)]));
     let f = view(&mut doc, 976, 800);
     let all = shapes(&f);
@@ -721,7 +721,7 @@ fn one_picture_shown_at_two_sizes_settles_instead_of_decoding_forever() {
         ..Pptx::new(vec![Slide { rels: vec![("rIdImg", "image", "../media/image1.png")], ..slide(shapes) }])
     };
     let mut doc = open(&dir, &deck);
-    let decoded = |f: &Frame| -> Vec<std::sync::Arc<qlite::documents::Bitmap>> {
+    let decoded = |f: &Frame| -> Vec<std::sync::Arc<quickloop::documents::Bitmap>> {
         f.items
             .iter()
             .filter_map(|i| match i {

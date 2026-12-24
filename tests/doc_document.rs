@@ -3,7 +3,7 @@
 
 mod support;
 
-use qlite::documents::{self, Align, FixedMeasure, Frame, Item, OpenContext, Rect, TextStyle, Viewport};
+use quickloop::documents::{self, Align, FixedMeasure, Frame, Item, OpenContext, Rect, TextStyle, Viewport};
 use support::{write_compound, TempDir, PNG_1X1};
 
 const TEXT_FC: u32 = 1024;
@@ -156,14 +156,8 @@ fn text_runs_tables_and_pictures() {
     let pic: &[u8] = &[0x55, 0x08, 0x01, 0x03, 0x6A, 0, 0, 0, 0];
     let chars = [Run(11, &[]), Run(4, &[0x35, 0x08, 0x01]), Run(10, &[]), Run(1, pic), Run(7, &[])];
     // sprmPFInTable, sprmPFTtp, sprmPJc centre.
-    let paras = [
-        Run(16, &[]),
-        Run(2, &[0x16, 0x24, 1]),
-        Run(2, &[0x16, 0x24, 1]),
-        Run(1, &[0x16, 0x24, 1, 0x17, 0x24, 1]),
-        Run(6, &[0x03, 0x24, 1]),
-        Run(6, &[]),
-    ];
+    let paras =
+        [Run(16, &[]), Run(2, &[0x16, 0x24, 1]), Run(2, &[0x16, 0x24, 1]), Run(1, &[0x16, 0x24, 1, 0x17, 0x24, 1]), Run(6, &[0x03, 0x24, 1]), Run(6, &[])];
     write_doc(&p, text, &chars, &paras);
     let mut doc = documents::open(&p, &OpenContext::default());
     assert_eq!(doc.kind(), "doc", "{:?}", doc.view(&Viewport::new(800, 600), &FixedMeasure).texts());
@@ -221,7 +215,7 @@ fn a_run_page_claiming_too_many_runs_is_read_not_a_crash() {
 
 /// Replaces the piece table with one whose character positions are `cps` (one piece between
 /// each pair, all pointing at the text), claiming `lcb` bytes (`None`: its true length).
-fn piece_table(word: &mut Vec<u8>, table: &mut Vec<u8>, cps: &[u32], lcb: Option<u32>) {
+fn piece_table(word: &mut [u8], table: &mut Vec<u8>, cps: &[u32], lcb: Option<u32>) {
     let at = table.len() as u32;
     let n = cps.len().saturating_sub(1);
     table.push(2u8);

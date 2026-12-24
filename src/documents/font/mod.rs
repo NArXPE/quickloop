@@ -73,7 +73,7 @@ struct Registered(Vec<u16>);
 
 /// The private name a face is loaded under (see [`sfnt::private_copy`]).
 fn private_name(id: u16) -> String {
-    format!("qlite preview {id}")
+    format!("Quickloop preview {id}")
 }
 
 impl Registered {
@@ -146,11 +146,8 @@ fn open(path: &Path, ctx: &OpenContext) -> Result<Box<dyn Document>, String> {
 impl Font {
     /// Reads a font file's faces and has Windows load it with `load` (WOFF2 unpacked with
     /// `woff2` first).
-    pub fn load(
-        bytes: &[u8],
-        load: fn(&[u8]) -> Result<Box<dyn Any>, String>,
-        woff2: fn(&[u8]) -> Result<Vec<u8>, String>,
-    ) -> Result<Font, String> {
+    #[allow(clippy::type_complexity)]
+    pub fn load(bytes: &[u8], load: fn(&[u8]) -> Result<Box<dyn Any>, String>, woff2: fn(&[u8]) -> Result<Vec<u8>, String>) -> Result<Font, String> {
         let container = sfnt::container(bytes).ok_or("This isn't a font file, or it is damaged")?;
         let unpacked;
         let sfnt_bytes: &[u8] = match container {

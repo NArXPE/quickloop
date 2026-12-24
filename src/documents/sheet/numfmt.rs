@@ -486,11 +486,7 @@ fn format_frac(a: f64, f: &Frac) -> String {
         Den::Digits(n) => n,
     };
     let blank = " ".repeat(f.num_w + 1 + den_w);
-    let frac = if num == 0 && f.whole {
-        blank.clone()
-    } else {
-        format!("{num:>nw$}/{den:<dw$}", nw = f.num_w, dw = den_w)
-    };
+    let frac = if num == 0 && f.whole { blank.clone() } else { format!("{num:>nw$}/{den:<dw$}", nw = f.num_w, dw = den_w) };
     if !f.whole {
         return frac;
     }
@@ -536,9 +532,7 @@ fn resolve_minutes(toks: &mut [Tok]) {
     }
 }
 
-const MONTHS: [&str; 12] = [
-    "January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December",
-];
+const MONTHS: [&str; 12] = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 const DAYS: [&str; 7] = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 
 fn format_date(sec: &Section, v: f64, date1904: bool) -> String {
@@ -810,7 +804,13 @@ fn scientific(a: f64, s: &NumSpec) -> String {
         frac.pop();
     }
     let mant = if frac.is_empty() { int } else { format!("{int}.{frac}") };
-    let sign = if e < 0 { "-" } else if plus { "+" } else { "" };
+    let sign = if e < 0 {
+        "-"
+    } else if plus {
+        "+"
+    } else {
+        ""
+    };
     format!("{mant}E{sign}{:0w$}", e.abs(), w = exp_digits)
 }
 

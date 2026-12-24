@@ -22,9 +22,8 @@ use windows::{
     Win32::{
         Foundation::{CloseHandle, HANDLE, HWND, LPARAM, WPARAM},
         Storage::FileSystem::{
-            CreateFileW, ReadDirectoryChangesW, FILE_FLAG_BACKUP_SEMANTICS, FILE_LIST_DIRECTORY,
-            FILE_NOTIFY_CHANGE_FILE_NAME, FILE_NOTIFY_CHANGE_LAST_WRITE, FILE_NOTIFY_CHANGE_SIZE, FILE_NOTIFY_INFORMATION,
-            FILE_SHARE_DELETE, FILE_SHARE_READ, FILE_SHARE_WRITE, OPEN_EXISTING,
+            CreateFileW, ReadDirectoryChangesW, FILE_FLAG_BACKUP_SEMANTICS, FILE_LIST_DIRECTORY, FILE_NOTIFY_CHANGE_FILE_NAME, FILE_NOTIFY_CHANGE_LAST_WRITE,
+            FILE_NOTIFY_CHANGE_SIZE, FILE_NOTIFY_INFORMATION, FILE_SHARE_DELETE, FILE_SHARE_READ, FILE_SHARE_WRITE, OPEN_EXISTING,
         },
         System::IO::CancelSynchronousIo,
         UI::WindowsAndMessaging::{PostMessageW, WM_APP},
@@ -46,16 +45,12 @@ impl Watch {
         let dir = path.parent()?;
         let name: Vec<u16> = path.file_name()?.to_string_lossy().to_lowercase().encode_utf16().collect();
         // Through file access: a contained Viewer can't open the folder by name.
-        let handle = qlite::documents::file_access::open_folder(dir)
-            .ok()
-            .map(|f| HANDLE(std::os::windows::io::IntoRawHandle::into_raw_handle(f)))?;
+        let handle = quickloop::documents::file_access::open_folder(dir).ok().map(|f| HANDLE(std::os::windows::io::IntoRawHandle::into_raw_handle(f)))?;
         let stop = Arc::new(AtomicBool::new(false));
         let thread_stop = stop.clone();
         let (hwnd, handle) = (hwnd.0 as isize, handle.0 as isize);
-        let thread = std::thread::Builder::new()
-            .stack_size(64 * 1024)
-            .spawn(move || watch(HWND(hwnd as *mut _), HANDLE(handle as *mut _), &name, &thread_stop))
-            .ok()?;
+        let thread =
+            std::thread::Builder::new().stack_size(64 * 1024).spawn(move || watch(HWND(hwnd as *mut _), HANDLE(handle as *mut _), &name, &thread_stop)).ok()?;
         Some(Watch { thread, stop })
     }
 
@@ -95,9 +90,7 @@ fn watch(hwnd: HWND, dir: HANDLE, name: &[u16], stop: &AtomicBool) {
             break;
         }
         let mut bytes = 0u32;
-        let read = unsafe {
-            ReadDirectoryChangesW(dir, buf.as_mut_ptr().cast(), (buf.len() * 4) as u32, false, filter, Some(&mut bytes), None, None)
-        };
+        let read = unsafe { ReadDirectoryChangesW(dir, buf.as_mut_ptr().cast(), (buf.len() * 4) as u32, false, filter, Some(&mut bytes), None, None) };
         if stop.load(Ordering::SeqCst) {
             break;
         }

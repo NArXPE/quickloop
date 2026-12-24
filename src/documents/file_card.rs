@@ -13,7 +13,6 @@ use super::{
     theme, Document, Frame, Measure, Rect, Selectable, Size, Steps, TextStyle, Viewport,
 };
 
-
 pub struct FileCard {
     name: String,
     /// "PDF file", "Folder", "File".
@@ -73,10 +72,7 @@ pub fn moved_or_deleted(path: &Path) -> Box<dyn Document> {
 }
 
 fn card(path: &Path, meta: Option<std::fs::Metadata>, reason: String) -> Box<dyn Document> {
-    let name = path
-        .file_name()
-        .map(|n| n.to_string_lossy().into_owned())
-        .unwrap_or_else(|| path.display().to_string());
+    let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| path.display().to_string());
     let is_dir = meta.as_ref().is_some_and(|m| m.is_dir());
     let kind = if is_dir {
         "Folder".to_string()

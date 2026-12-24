@@ -2,8 +2,8 @@
 
 mod support;
 
-use qlite::file_managers::{by_class, Switches};
-use qlite::helper::{hook_wants, Focus, Key, Modifiers};
+use quickloop::file_managers::{by_class, Switches};
+use quickloop::helper::{hook_wants, Focus, Key, Modifiers};
 
 const NONE: Modifiers = Modifiers { ctrl: false, shift: false, alt: false, win: false };
 
@@ -31,12 +31,7 @@ fn typing_a_file_name_with_a_space_in_the_dialog_is_left_alone() {
 
 #[test]
 fn any_modifier_in_the_dialogs_list_keeps_its_normal_behaviour() {
-    let mods = [
-        Modifiers { ctrl: true, ..NONE },
-        Modifiers { shift: true, ..NONE },
-        Modifiers { alt: true, ..NONE },
-        Modifiers { win: true, ..NONE },
-    ];
+    let mods = [Modifiers { ctrl: true, ..NONE }, Modifiers { shift: true, ..NONE }, Modifiers { alt: true, ..NONE }, Modifiers { win: true, ..NONE }];
     for m in mods {
         assert!(!hook_wants(Key::Space, m, in_dialog("DirectUIHWND")), "{m:?}");
     }
@@ -47,7 +42,7 @@ mod selected_item {
     //! bar's text and the selected item's name) and turns that into a path.
 
     use super::support::TempDir;
-    use qlite::file_dialog::{address, folder_from_address, item_in, item_in_any, Address};
+    use quickloop::file_dialog::{address, folder_from_address, item_in, item_in_any, Address};
     use std::path::PathBuf;
 
     #[test]

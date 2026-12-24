@@ -10,5 +10,5 @@ Every README/BENCHMARKS run uses the whole corpus: every file listed in `manifes
   refuses to start on any difference. Each result folder records the manifest's commit.
 - Sets: A = main set (2026-12-06), B = newer formats (2026-12-06), C = newest types (2026-12-09).
 
-- `bench-interleaved.ps1` is the runner: two qlite builds, Space in Explorer, interleaved per file, results written after every file. It does the manifest check above and stops if it fails. Interrupted runs can be resumed: it skips files already in files.csv.
+- `bench-interleaved.ps1` is the runner: two Quickloop builds, Space in Explorer, interleaved per file, results written after every file. It does the manifest check above and stops if it fails. Interrupted runs can be resumed: it skips files already in files.csv.
 - The PC copy of the folder was built on 2026-12-15 by copying round7\bench-sets (A + Adl, B + Bdl, C). The originals were left in place. SHA-256 values come from those copies.

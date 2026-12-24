@@ -35,8 +35,12 @@ pub fn unpack(b: &[u8]) -> Result<Vec<u8>, String> {
     for i in 0..n {
         let e = 44 + 20 * i;
         let tag = b.get(e..e + 4).ok_or(BAD)?;
-        let (off, comp, orig, sum) =
-            (u32_at(b, e + 4).ok_or(BAD)? as usize, u32_at(b, e + 8).ok_or(BAD)? as usize, u32_at(b, e + 12).ok_or(BAD)? as usize, u32_at(b, e + 16).ok_or(BAD)?);
+        let (off, comp, orig, sum) = (
+            u32_at(b, e + 4).ok_or(BAD)? as usize,
+            u32_at(b, e + 8).ok_or(BAD)? as usize,
+            u32_at(b, e + 12).ok_or(BAD)? as usize,
+            u32_at(b, e + 16).ok_or(BAD)?,
+        );
         let data = b.get(off..off.checked_add(comp).ok_or(BAD)?).ok_or(BAD)?;
         if comp > orig || out.len() + orig > MAX_SFNT {
             return Err(BAD.to_string());

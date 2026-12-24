@@ -6,7 +6,7 @@ mod support;
 
 use std::io::Write;
 
-use qlite::{
+use quickloop::{
     documents::{self, show_all::AllCost, Color, Document, FixedMeasure, Frame, Host, Item, Measure, OpenContext, Rect, Size, Steps, Viewport},
     preview::Preview,
     shown::ShownFile,
@@ -279,7 +279,9 @@ fn a_word_document_too_large_to_preview_quickly_offers_show_all() {
     let p = dir.join("long.docx");
     let para = r#"<w:p><w:r><w:t xml:space="preserve">A paragraph of a long report, written out many times over.</w:t></w:r></w:p>"#;
     let body: String = std::iter::repeat_n(para, (3 << 20) / para.len()).collect::<String>() + r#"<w:p><w:r><w:t>The end.</w:t></w:r></w:p>"#;
-    let doc = format!(r#"<?xml version="1.0" encoding="UTF-8"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>{body}</w:body></w:document>"#);
+    let doc = format!(
+        r#"<?xml version="1.0" encoding="UTF-8"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>{body}</w:body></w:document>"#
+    );
     let ct = r#"<?xml version="1.0" encoding="UTF-8"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>"#;
     let root = r#"<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>"#;
     support::write_zip(&p, &[("[Content_Types].xml", ct.as_bytes()), ("_rels/.rels", root.as_bytes()), ("word/document.xml", doc.as_bytes())]);

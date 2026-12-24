@@ -5,7 +5,7 @@ mod support;
 
 use std::io::Write;
 
-use qlite::documents::{self, Document, FixedMeasure, Item, OpenContext, Viewport};
+use quickloop::documents::{self, Document, FixedMeasure, Item, OpenContext, Viewport};
 use support::TempDir;
 
 const BACK: &str = "\u{2039}  Back to the archive";
@@ -41,7 +41,7 @@ fn click(doc: &mut Box<dyn Document>, name: &str) -> Option<Viewport> {
 
 /// Copies of `name` in this process's temporary folders.
 fn copies(name: &str) -> usize {
-    let prefix = format!("qlite-archive-{}-", std::process::id());
+    let prefix = format!("quickloop-archive-{}-", std::process::id());
     let mut n = 0;
     for d in std::fs::read_dir(std::env::temp_dir()).unwrap().flatten() {
         if !d.file_name().to_string_lossy().starts_with(&prefix) {

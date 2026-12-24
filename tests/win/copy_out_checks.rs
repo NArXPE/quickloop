@@ -9,7 +9,7 @@ use std::fs;
 struct Scratch(PathBuf);
 impl Scratch {
     fn new(tag: &str) -> Scratch {
-        let p = std::env::temp_dir().join(format!("qlite-copytest-{tag}-{}", std::process::id()));
+        let p = std::env::temp_dir().join(format!("quickloop-copytest-{tag}-{}", std::process::id()));
         let _ = fs::remove_dir_all(&p);
         fs::create_dir_all(&p).unwrap();
         Scratch(p)
@@ -30,6 +30,7 @@ fn kind(p: &Path) -> &'static str {
     match open_plain(p).unwrap() {
         Opened::File(_) => "file",
         Opened::Dir(_) => "dir",
+        Opened::Sparse => "sparse",
         Opened::Skip => "skip",
     }
 }
@@ -79,7 +80,7 @@ fn the_copy_takes_only_plain_files_and_marks_them() {
 #[test]
 fn a_held_staging_folder_is_the_senders_and_cant_be_moved() {
     let pid = std::process::id();
-    let archive = std::env::temp_dir().join(format!("qlite-archive-{pid}-98765"));
+    let archive = std::env::temp_dir().join(format!("quickloop-archive-{pid}-98765"));
     let _ = fs::remove_dir_all(&archive);
     let staging = archive.join("out-1");
     fs::create_dir_all(&staging).unwrap();
@@ -87,7 +88,7 @@ fn a_held_staging_folder_is_the_senders_and_cant_be_moved() {
     assert!(hold_staging(&staging, pid + 1).is_none(), "another process's staging folder");
     let held = hold_staging(&staging, pid).expect("own staging folder");
     assert!(fs::rename(&staging, archive.join("out-2")).is_err(), "staging folder renamed while held");
-    let moved = std::env::temp_dir().join(format!("qlite-archive-{pid}-98766"));
+    let moved = std::env::temp_dir().join(format!("quickloop-archive-{pid}-98766"));
     assert!(fs::rename(&archive, &moved).is_err(), "folder above renamed while held");
     drop(held);
     assert!(fs::rename(&staging, archive.join("out-2")).is_ok());
@@ -98,9 +99,9 @@ fn a_held_staging_folder_is_the_senders_and_cant_be_moved() {
 fn a_staging_folder_reached_through_a_junction_is_refused() {
     let pid = std::process::id();
     let s = Scratch::new("junction");
-    let elsewhere = s.0.join(format!("qlite-archive-{pid}-1"));
+    let elsewhere = s.0.join(format!("quickloop-archive-{pid}-1"));
     fs::create_dir_all(elsewhere.join("out-1")).unwrap();
-    let link = std::env::temp_dir().join(format!("qlite-archive-{pid}-98767"));
+    let link = std::env::temp_dir().join(format!("quickloop-archive-{pid}-98767"));
     let _ = fs::remove_dir(&link);
     junction(&link, &elsewhere);
     assert!(hold_staging(&link.join("out-1"), pid).is_none());
@@ -108,7 +109,7 @@ fn a_staging_folder_reached_through_a_junction_is_refused() {
 }
 
 #[test]
-fn the_destination_is_refused_inside_qlites_low_folder() {
+fn the_destination_is_refused_inside_quickloops_low_folder() {
     let s = Scratch::new("dest");
     assert!(hold_destination(&s.0).is_ok());
     if let Some(low) = super::super::low_dir().filter(|d| d.is_dir()) {

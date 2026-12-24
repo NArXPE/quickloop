@@ -3,12 +3,12 @@
 
 use std::path::PathBuf;
 
-use qlite::handover::{
-    allow_servers_text, copy_out_request, decoder_request, file_request, parse_allow_servers, parse_file_request, parse_servers_answer, servers_answer, FileKind, FileRequest, COPY_OUT, FILE_REQUEST, LOOK_UP_HASH, PINNED, PIN_REFUSED, RELOAD_SETTINGS, RETIRED, SAVE_SETTING,
-    SPAWN_DECODER, UNPINNED,
+use quickloop::handover::{
+    allow_servers_text, copy_out_request, decoder_request, file_request, parse_allow_servers, parse_file_request, parse_servers_answer, servers_answer,
+    FileKind, FileRequest, COPY_OUT, FILE_REQUEST, LOOK_UP_HASH, PINNED, PIN_REFUSED, RELOAD_SETTINGS, RETIRED, SAVE_SETTING, SPAWN_DECODER, UNPINNED,
 };
-use qlite::helper::intake::{preview_path, read, Request, Window};
-use qlite::helper::Event;
+use quickloop::helper::intake::{preview_path, read, Request, Window};
+use quickloop::helper::Event;
 
 fn helper(tag: usize, data: Option<&str>) -> Option<Request> {
     read(Window::Helper, tag, data)
@@ -55,7 +55,7 @@ fn saves_and_lookups_are_checked() {
 
 #[test]
 fn copy_out_is_parsed_here() {
-    let data = copy_out_request(0x1234, 2, std::path::Path::new(r"C:\Users\u\AppData\Local\qlite\tmp\qlite-archive-1-1\out-1"));
+    let data = copy_out_request(0x1234, 2, std::path::Path::new(r"C:\Users\u\AppData\Local\quickloop\tmp\quickloop-archive-1-1\out-1"));
     let Some(Request::CopyOut(r)) = helper(COPY_OUT, Some(&data)) else { panic!() };
     assert_eq!((r.hwnd, r.items), (0x1234, 2));
     assert!(helper(COPY_OUT, Some("0|1|C:\\x")).is_none());
@@ -64,12 +64,12 @@ fn copy_out_is_parsed_here() {
 #[test]
 fn copy_out_refuses_staging_paths_of_the_wrong_shape() {
     for bad in [
-        r"\\server\share\qlite-archive-1-1\out-1",
-        r"\\?\C:\t\qlite-archive-1-1\out-1",
-        r"C:\t\..\qlite-archive-1-1\out-1",
-        r"C:/t/qlite-archive-1-1/out-1",
-        r"C:\t\qlite-archive-1-1\out-1\x",
-        r"relative\qlite-archive-1-1\out-1",
+        r"\\server\share\quickloop-archive-1-1\out-1",
+        r"\\?\C:\t\quickloop-archive-1-1\out-1",
+        r"C:\t\..\quickloop-archive-1-1\out-1",
+        r"C:/t/quickloop-archive-1-1/out-1",
+        r"C:\t\quickloop-archive-1-1\out-1\x",
+        r"relative\quickloop-archive-1-1\out-1",
     ] {
         assert!(helper(COPY_OUT, Some(&format!("5|1|{bad}"))).is_none(), "{bad}");
     }
@@ -89,9 +89,9 @@ fn each_window_takes_only_its_own_tags() {
 
 #[test]
 fn player_requests_go_to_the_broker_only() {
-    let player = qlite::handover::player_request(42, 4, 8);
-    assert!(matches!(read(Window::DecoderBroker, qlite::handover::SPAWN_PLAYER, Some(&player)), Some(Request::SpawnPlayer(_))));
-    assert!(helper(qlite::handover::SPAWN_PLAYER, Some(&player)).is_none());
+    let player = quickloop::handover::player_request(42, 4, 8);
+    assert!(matches!(read(Window::DecoderBroker, quickloop::handover::SPAWN_PLAYER, Some(&player)), Some(Request::SpawnPlayer(_))));
+    assert!(helper(quickloop::handover::SPAWN_PLAYER, Some(&player)).is_none());
 }
 
 #[test]

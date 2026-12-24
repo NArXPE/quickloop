@@ -25,7 +25,7 @@ pub mod msg;
 pub mod rtf;
 pub mod stack;
 
-pub const EXTENSIONS: &[&str] = &["msg", "eml"];
+pub const EXTENSIONS: &[&str] = &["msg", "eml", "wdseml"];
 
 pub const FORMAT: Format = Format { name: "mail", extensions: EXTENSIONS, folders: false, open };
 
@@ -112,7 +112,6 @@ impl Attachment {
             Content::Message(_) => None,
         }
     }
-
 }
 
 /// Lower-case extension of a file name.

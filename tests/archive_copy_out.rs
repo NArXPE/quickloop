@@ -10,9 +10,13 @@ use std::{
     sync::Mutex,
 };
 
-use qlite::{
+use quickloop::{
     copy_out,
-    documents::{self, later, platform::{Platform, PORTABLE}, Document, FixedMeasure, Host, Item, OpenContext, Viewport},
+    documents::{
+        self, later,
+        platform::{Platform, PORTABLE},
+        Document, FixedMeasure, Host, Item, OpenContext, Viewport,
+    },
     handover::{self, CopyOutcome},
 };
 use support::TempDir;
@@ -214,13 +218,13 @@ fn links_in_the_staging_folder_are_never_followed() {
 fn only_a_previews_staging_folder_is_accepted() {
     let dir = TempDir::new("copy-staging");
     let root = dir.join("tmp");
-    let good = root.join("qlite-archive-12-3").join("out-1");
+    let good = root.join("quickloop-archive-12-3").join("out-1");
     std::fs::create_dir_all(&good).unwrap();
     let roots = vec![root.clone()];
     assert!(copy_out::is_staging(&good, &roots));
-    let other = root.join("qlite-archive-12-3");
+    let other = root.join("quickloop-archive-12-3");
     assert!(!copy_out::is_staging(&other, &roots));
-    let elsewhere = dir.join("x").join("qlite-archive-1-1").join("out-1");
+    let elsewhere = dir.join("x").join("quickloop-archive-1-1").join("out-1");
     std::fs::create_dir_all(&elsewhere).unwrap();
     assert!(!copy_out::is_staging(&elsewhere, &roots));
     assert!(!copy_out::is_staging(&good.join(".."), &roots));
@@ -228,8 +232,8 @@ fn only_a_previews_staging_folder_is_accepted() {
 
 #[test]
 fn copy_messages_round_trip() {
-    let r = handover::parse_copy_out(&handover::copy_out_request(42, 3, Path::new("C:\\t\\qlite-archive-1-0\\out-1"))).unwrap();
-    assert_eq!((r.hwnd, r.items, r.staging), (42, 3, PathBuf::from("C:\\t\\qlite-archive-1-0\\out-1")));
+    let r = handover::parse_copy_out(&handover::copy_out_request(42, 3, Path::new("C:\\t\\quickloop-archive-1-0\\out-1"))).unwrap();
+    assert_eq!((r.hwnd, r.items, r.staging), (42, 3, PathBuf::from("C:\\t\\quickloop-archive-1-0\\out-1")));
     assert!(handover::parse_copy_out("0|1|C:\\x").is_none());
     for o in [CopyOutcome::Done("Copied 1 file".into()), CopyOutcome::Failed("no".into()), CopyOutcome::Cancelled] {
         let (s, back) = handover::parse_copy_done(&handover::copy_done(Path::new("C:\\s"), &o)).unwrap();
@@ -311,14 +315,14 @@ fn every_copied_file_gets_the_mark_and_folders_do_not() {
 fn a_staging_folder_names_the_preview_it_belongs_to() {
     let dir = TempDir::new("copy-pid");
     let root = dir.join("tmp");
-    let good = root.join("qlite-archive-4321-7").join("out-2");
+    let good = root.join("quickloop-archive-4321-7").join("out-2");
     std::fs::create_dir_all(&good).unwrap();
     let roots = vec![root.clone()];
     assert_eq!(copy_out::staging_pid(&good, &roots), Some(4321));
-    let elsewhere = dir.join("x").join("qlite-archive-4321-7").join("out-2");
+    let elsewhere = dir.join("x").join("quickloop-archive-4321-7").join("out-2");
     std::fs::create_dir_all(&elsewhere).unwrap();
     assert_eq!(copy_out::staging_pid(&elsewhere, &roots), None);
-    let unnamed = root.join("qlite-archive-x-7").join("out-2");
+    let unnamed = root.join("quickloop-archive-x-7").join("out-2");
     std::fs::create_dir_all(&unnamed).unwrap();
     assert_eq!(copy_out::staging_pid(&unnamed, &roots), None);
 }
@@ -371,18 +375,20 @@ fn names(dir: &Path) -> Vec<String> {
     v
 }
 
+// These fixtures need file names Windows cannot create (`:`, `?`, trailing dots, device
+// names); the sanitizing itself runs on Windows and is covered by safe_name's unit tests.
+#[cfg(not(windows))]
 #[test]
 fn staged_names_are_made_safe_at_every_level() {
     let dir = TempDir::new("copy-names");
-    let (staging, out) = staged(
-        &dir,
-        &[("x.", b"1"), ("y ", b"2"), ("CON", b"3"), ("aux.txt", b"4"), ("a:b", b"5"), ("d:1/z.", b"6"), ("d:1/NUL.txt", b"7"), ("ok.txt", b"8")],
-    );
+    let (staging, out) =
+        staged(&dir, &[("x.", b"1"), ("y ", b"2"), ("CON", b"3"), ("aux.txt", b"4"), ("a:b", b"5"), ("d:1/z.", b"6"), ("d:1/NUL.txt", b"7"), ("ok.txt", b"8")]);
     copy_out::copy_into(&staging, &out, None, copy_out::open_portable, copy_out::Volume::UNKNOWN).unwrap();
     assert_eq!(names(&out), ["_CON", "_aux.txt", "a_b", "d_1", "ok.txt", "x", "y"]);
     assert_eq!(names(&out.join("d_1")), ["_NUL.txt", "z"]);
 }
 
+#[cfg(not(windows))]
 #[test]
 fn names_that_come_out_the_same_are_numbered_not_refused() {
     let dir = TempDir::new("copy-same");
@@ -433,6 +439,9 @@ fn sparse_files_are_skipped_and_counted() {
     assert!(c.message(&out).ends_with("(2 sparse files were skipped)"));
 }
 
+// On Windows creating the stream also creates the base file, so an existing mark for a
+// not-yet-copied file cannot be set up this way.
+#[cfg(not(windows))]
 #[test]
 fn marks_that_could_not_be_written_are_counted_where_the_volume_holds_them() {
     let dir = TempDir::new("copy-unmarked");

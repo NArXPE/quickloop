@@ -1,44 +1,44 @@
 //! Command line: one exe, two roles.
 //!
-//!   qlite.exe                     run the Helper (tray, Space hook)
-//!   qlite.exe --helper            same
-//!   qlite.exe <path> [--bench] [--trace] [--pdfium <dll>]   run a Viewer for <path>
-//!   qlite.exe [flags] -- <path>   the same; after `--` nothing is a flag (how the Helper starts Viewers)
-//!   qlite.exe <path> --bench-scroll   as --bench, then time End and Page Up (qlite-bench-scroll.csv)
-//!   qlite.exe --settings          the settings window (the tray's "Settings" opens it)
-//!   qlite.exe --settings --updated-from <version>   the same, right after an update from <version>
-//!   qlite.exe --admin-update [zip]   install a release over this copy (an administrator's, from a
+//!   quickloop.exe                     run the Helper (tray, Space hook)
+//!   quickloop.exe --helper            same
+//!   quickloop.exe <path> [--bench] [--trace] [--pdfium <dll>]   run a Viewer for <path>
+//!   quickloop.exe [flags] -- <path>   the same; after `--` nothing is a flag (how the Helper starts Viewers)
+//!   quickloop.exe <path> --bench-scroll   as --bench, then time End and Page Up (quickloop-bench-scroll.csv)
+//!   quickloop.exe --settings          the settings window (the tray's "Settings" opens it)
+//!   quickloop.exe --settings --updated-from <version>   the same, right after an update from <version>
+//!   quickloop.exe --admin-update [zip]   install a release over this copy (an administrator's, from a
 //!                                 zip with its SHA256SUMS.txt beside it, else from GitHub)
-//!   qlite.exe --admin-update --rollback   swap the previous version back in
-//!   qlite.exe --admin-update --test-copy [--rollback]   the same for the test copy beside this
+//!   quickloop.exe --admin-update --rollback   swap the previous version back in
+//!   quickloop.exe --admin-update --test-copy [--rollback]   the same for the test copy beside this
 //!                                 one (made from this copy first if need be; see `test_copy`)
-//!   qlite.exe --admin-window      the administrator's "Update qlite for everyone" window (the
+//!   quickloop.exe --admin-window      the administrator's "Update Quickloop for everyone" window (the
 //!                                 About tab starts it elevated; so does an elevated plain start
 //!                                 of a shared copy)
-//!   qlite.exe --admin-settings    the settings window over the administrator's file
-//!                                 (`%ProgramData%\qlite\settings.toml`): settings for every user,
+//!   quickloop.exe --admin-settings    the settings window over the administrator's file
+//!                                 (`%ProgramData%\quickloop\settings.toml`): settings for every user,
 //!                                 opened elevated from the administrator's window
-//!   qlite.exe --helper --restart <pid>   the Helper started by the one it replaces, which has process
-//!                                 id <pid> (see `qlite::cli::restart_flag`); a bare --restart still works
-//!   qlite.exe --toggle <path>     as `qlite.exe <path>`, but closes the Preview if it already
+//!   quickloop.exe --helper --restart <pid>   the Helper started by the one it replaces, which has process
+//!                                 id <pid> (see `quickloop::cli::restart_flag`); a bare --restart still works
+//!   quickloop.exe --toggle <path>     as `quickloop.exe <path>`, but closes the Preview if it already
 //!                                 shows <path> (for other file managers' custom commands)
-//!   qlite.exe --switch <path>     move the open Preview to <path>; nothing if none is open
-//!   qlite.exe --close             close the open Preview, if any (pinned windows stay)
+//!   quickloop.exe --switch <path>     move the open Preview to <path>; nothing if none is open
+//!   quickloop.exe --close             close the open Preview, if any (pinned windows stay)
 //!   ... --host "<spec>"           with --toggle, --switch or a path: show the Preview inside
-//!                                 another program's frame (see `qlite::host_frame`)
-//!   qlite.exe <path> --failed     a Viewer showing a File card: the last Viewer died on <path>
-//!   qlite.exe --refused <why> -- <path>  a Viewer showing a card: <path> wasn't opened
+//!                                 another program's frame (see `quickloop::host_frame`)
+//!   quickloop.exe <path> --failed     a Viewer showing a File card: the last Viewer died on <path>
+//!   quickloop.exe --refused <why> -- <path>  a Viewer showing a card: <path> wasn't opened
 //!                                 because the AppContainer can't start (<why>)
-//!   qlite.exe --decode-photo <path>   a Viewer's short-lived photo decoder (see `qlite::photo_pipe`)
-//!   qlite.exe --decode-photo-stdin    the same for a photo the Viewer sends on stdin
-//!   qlite.exe --play-media        a Viewer's throwaway player for a file whose decoder writes
-//!                                 code as it runs (see `qlite::media_pipe`); the file comes
+//!   quickloop.exe --decode-photo <path>   a Viewer's short-lived photo decoder (see `quickloop::photo_pipe`)
+//!   quickloop.exe --decode-photo-stdin    the same for a photo the Viewer sends on stdin
+//!   quickloop.exe --play-media        a Viewer's throwaway player for a file whose decoder writes
+//!                                 code as it runs (see `quickloop::media_pipe`); the file comes
 //!                                 through stdin
-//!   qlite.exe --copy-out <window> <items> -- <staging> <reply> [archive...]   the Helper's
+//!   quickloop.exe --copy-out <window> <items> -- <staging> <reply> [archive...]   the Helper's
 //!                                 short-lived "Copy to..." process: the folder dialog and the
 //!                                 copy, then it exits, so the shell dialog's memory goes with it
 //!                                 (see `copy_out_args`)
-//!   --debug (either role)         log every event and metric to qlite-debug.log (see `qlite::debug`)
+//!   --debug (either role)         log every event and metric to quickloop-debug.log (see `quickloop::debug`)
 
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
@@ -51,7 +51,7 @@ pub enum Role {
     Viewer(ViewerArgs),
     /// Decode one photo for a Viewer over stdin/stdout, then exit.
     DecodePhoto(PhotoInput),
-    /// Play one file for a Viewer over stdin/stdout (`qlite::media_pipe`), then exit.
+    /// Play one file for a Viewer over stdin/stdout (`quickloop::media_pipe`), then exit.
     PlayMedia,
     /// An administrator updating (or rolling back) the copy this exe is in; no window.
     AdminUpdate(AdminUpdate),
@@ -122,12 +122,12 @@ pub struct AdminUpdate {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ViewerArgs {
     pub file: PathBuf,
-    /// Render the first view, append timings to qlite-bench.csv (in AppData\LocalLow\qlite), exit.
+    /// Render the first view, append timings to quickloop-bench.csv (in AppData\LocalLow\quickloop), exit.
     pub bench: bool,
     /// After the `bench` row, time End and Page Up through the document and append them to
-    /// qlite-bench-scroll.csv (see `qlite::bench::scroll_script`). Implies `bench`.
+    /// quickloop-bench-scroll.csv (see `quickloop::bench::scroll_script`). Implies `bench`.
     pub bench_scroll: bool,
-    /// Append timestamps to qlite-trace.log (implied by `bench`).
+    /// Append timestamps to quickloop-trace.log (implied by `bench`).
     pub trace: bool,
     pub pdfium: Option<PathBuf>,
     /// The last Viewer died on `file`: show a "couldn't be previewed" File card instead of
@@ -205,7 +205,7 @@ pub fn parse(args: Vec<String>) -> Role {
             "--decode-photo" => decode = it.next().map(|p| PhotoInput::File(PathBuf::from(p))),
             "--decode-photo-stdin" => decode = Some(PhotoInput::Stdin),
             "--play-media" => play_media = true,
-            // A flag this version doesn't know (one a newer qlite.exe passes, such as an
+            // A flag this version doesn't know (one a newer quickloop.exe passes, such as an
             // About tab starting `--admin-window` just after an update put an older
             // version in place) is skipped, never previewed as a file. Paths from a file
             // manager are absolute, so none starts with `--`.
@@ -280,20 +280,20 @@ fn flags(args: &[String]) -> &[String] {
     &args[..args.iter().position(|a| a == "--").unwrap_or(args.len())]
 }
 
-/// Whether `--debug` is among `args` (either role; see `qlite::debug`).
+/// Whether `--debug` is among `args` (either role; see `quickloop::debug`).
 pub fn debug_flag(args: &[String]) -> bool {
     flags(args).iter().any(|a| a == "--debug")
 }
 
 /// Whether `--restart` is among `args`: this Helper was started by the one it replaces, after
-/// qlite.exe in its folder changed, so the old one may still hold the single-instance lock
+/// quickloop.exe in its folder changed, so the old one may still hold the single-instance lock
 /// for a moment.
 pub fn restart_flag(args: &[String]) -> bool {
     flags(args).iter().any(|a| a == "--restart")
 }
 
 /// The process id after `--restart`: the Helper being replaced, for the new one to wait for.
-/// None for a bare `--restart` (started by an older qlite.exe) or a value that isn't a number.
+/// None for a bare `--restart` (started by an older quickloop.exe) or a value that isn't a number.
 pub fn restart_pid(args: &[String]) -> Option<u32> {
     let args = flags(args);
     let at = args.iter().position(|a| a == "--restart")?;

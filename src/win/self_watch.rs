@@ -1,25 +1,25 @@
-//! The Helper moving over to a new qlite.exe by itself, so an update (the user's Update now,
+//! The Helper moving over to a new quickloop.exe by itself, so an update (the user's Update now,
 //! or an administrator's `--admin-update` on a shared copy) reaches a running Helper without
 //! anyone signing out.
 //!
-//! One thread of 64 KB, asleep in `ReadDirectoryChangesW` on the folder qlite.exe is in (as
+//! One thread of 64 KB, asleep in `ReadDirectoryChangesW` on the folder quickloop.exe is in (as
 //! `watch.rs` does for a pinned file): no polling, no network, nothing to do until something in
-//! that folder is renamed or written under the name `qlite.exe` (or, once as the watch starts,
-//! if qlite.exe was already replaced while the Helper started up). Then:
+//! that folder is renamed or written under the name `quickloop.exe` (or, once as the watch starts,
+//! if quickloop.exe was already replaced while the Helper started up). Then:
 //! 1. wait for the file to settle: its size and time unchanged across 2 s, and a file there at
 //!    all (an update renames the old one aside a moment before the new one takes its name);
 //! 2. check it is a different file from the one this Helper started from, by identity (volume
 //!    serial and file index, not the path, which an update keeps);
 //! 3. wait for every Preview to close (a Preview runs from the old files), looking again every
 //!    5 s. This is the only repeated wake-up, and only while an update is pending;
-//! 4. start `qlite.exe --helper --restart <this pid> [--debug]`, check it is still running
+//! 4. start `quickloop.exe --helper --restart <this pid> [--debug]`, check it is still running
 //!    1.5 s later, and only then exit as the tray's Exit does. The new Helper waits for this
 //!    process to end, then takes the single-instance lock (`helper::claim_helper`).
 //!
 //! A restart that can't happen (no MZ header, the spawn fails, the new one dies at once) is
 //! logged and this Helper carries on; the same file isn't tried twice. A folder that refuses
 //! change notifications (some network shares) just means no watching: the new version starts
-//! the next time qlite does.
+//! the next time quickloop does.
 
 use std::{
     fs::File,
@@ -29,8 +29,8 @@ use std::{
     time::{Duration, Instant},
 };
 
-use qlite::debug::Event as DebugEvent;
-use qlite::update::FileId;
+use quickloop::debug::Event as DebugEvent;
+use quickloop::update::FileId;
 use windows::Win32::{
     Foundation::{CloseHandle, HANDLE},
     Storage::FileSystem::{
@@ -67,10 +67,10 @@ fn look(path: &Path) -> Option<FileId> {
 }
 
 fn is_program(path: &Path) -> bool {
-    qlite::update::program_at(path).unwrap_or(false)
+    quickloop::update::program_at(path).unwrap_or(false)
 }
 
-/// The file this process's qlite.exe is now, for [`start`]. The Helper takes it first thing,
+/// The file this process's quickloop.exe is now, for [`start`]. The Helper takes it first thing,
 /// before the lock, the hook or the message loop, so an update that lands while it starts up
 /// still counts as a change.
 pub fn started_from() -> Option<FileId> {
@@ -88,7 +88,7 @@ fn run(exit: fn(), started: FileId) {
     let Ok(exe) = std::env::current_exe() else { return };
     let Some(dir) = exe.parent() else { return };
     let Some(mut handle) = watch::open_dir(dir) else { return };
-    let name: Vec<u16> = "qlite.exe".encode_utf16().collect();
+    let name: Vec<u16> = "quickloop.exe".encode_utf16().collect();
     let filter = FILE_NOTIFY_CHANGE_FILE_NAME | FILE_NOTIFY_CHANGE_LAST_WRITE | FILE_NOTIFY_CHANGE_SIZE;
     // The file a restart was tried for and failed, so it isn't tried again.
     let mut failed: Option<FileId> = None;
@@ -113,15 +113,15 @@ fn run(exit: fn(), started: FileId) {
                 let _ = CloseHandle(handle);
             }
             match reopen(dir) {
-                // Whatever happened to qlite.exe while nothing watched is looked at now.
+                // Whatever happened to quickloop.exe while nothing watched is looked at now.
                 Some(h) => handle = h,
                 None => {
-                    debug::emit(|| DebugEvent::SelfRestartFailed { error: &"can't watch qlite's folder any more" });
+                    debug::emit(|| DebugEvent::SelfRestartFailed { error: &"can't watch Quickloop's folder any more" });
                     return;
                 }
             }
         } else if bytes != 0 && !watch::names_file(&buf, bytes as usize, &name) {
-            // Zero bytes would be too many changes to list, and one may be qlite.exe.
+            // Zero bytes would be too many changes to list, and one may be quickloop.exe.
             continue;
         }
         let Some(new) = due(&exe, &started, failed.as_ref()) else { continue };
@@ -134,7 +134,7 @@ fn run(exit: fn(), started: FileId) {
     }
 }
 
-/// Hands this Helper over to the copy of qlite at `exe` (the test copy, or back to the main
+/// Hands this Helper over to the copy of quickloop at `exe` (the test copy, or back to the main
 /// one): waits for every Preview to close, starts it as a restarted Helper and calls `exit`
 /// once it is up. False, logged, if it couldn't (this Helper carries on).
 pub fn hand_over(exe: &Path, exit: fn()) -> bool {
@@ -148,7 +148,7 @@ pub fn hand_over(exe: &Path, exit: fn()) -> bool {
 /// Starts the new Helper from `new` (the file now at `exe`) and calls `exit` once it is up.
 /// False, with `new` kept in `failed` so it isn't tried again, if it couldn't be.
 fn try_restart(exe: &Path, exit: fn(), new: FileId, failed: &mut Option<FileId>) -> bool {
-    let tried = if !is_program(exe) { Err("the new qlite.exe isn't a Windows program".to_string()) } else { restart(exe) };
+    let tried = if !is_program(exe) { Err("the new quickloop.exe isn't a Windows program".to_string()) } else { restart(exe) };
     match tried {
         Ok(child_pid) => {
             debug::emit(|| DebugEvent::SelfRestart { child_pid });
@@ -174,7 +174,7 @@ fn reopen(dir: &Path) -> Option<HANDLE> {
     None
 }
 
-/// Waits until qlite.exe has settled as a file other than `started` (and not `failed`) and no
+/// Waits until quickloop.exe has settled as a file other than `started` (and not `failed`) and no
 /// Preview is open, and returns it. None if it settles as the same file, or never settles.
 fn due(exe: &Path, started: &FileId, failed: Option<&FileId>) -> Option<FileId> {
     loop {
@@ -209,18 +209,18 @@ fn restart(exe: &Path) -> Result<u32, String> {
     let mut cmd = Command::new(exe);
     // Our process id: the new Helper waits for this one to exit before it takes the lock.
     cmd.args(["--helper", "--restart", &std::process::id().to_string()]);
-    if qlite::cli::debug_flag(&std::env::args().skip(1).collect::<Vec<_>>()) {
+    if quickloop::cli::debug_flag(&std::env::args().skip(1).collect::<Vec<_>>()) {
         cmd.arg("--debug");
     }
     let spawned = {
         let _spawning = super::low_spawn::spawn_lock();
         cmd.spawn()
     };
-    let mut child = spawned.map_err(|e| format!("couldn't start the new qlite.exe: {e}"))?;
+    let mut child = spawned.map_err(|e| format!("couldn't start the new quickloop.exe: {e}"))?;
     let until = Instant::now() + CHILD_UP;
     while Instant::now() < until {
         if let Ok(Some(status)) = child.try_wait() {
-            return Err(format!("the new qlite.exe stopped at once ({status})"));
+            return Err(format!("the new quickloop.exe stopped at once ({status})"));
         }
         std::thread::sleep(Duration::from_millis(100));
     }

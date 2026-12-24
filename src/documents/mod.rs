@@ -22,18 +22,17 @@ mod tabs;
 mod view;
 
 pub use frame::{Align, Bitmap, Brush, Color, Dash, Family, FixedMeasure, Frame, Item, Measure, Pen, Rect, Seg, TextStyle, Vector, Wrapped};
-pub use tabs::{view_with_tabs, TabStrip};
-pub use select::Selectable;
-pub use view::{Nav, Size, Steps, ViewMode, Viewport, MAX_ZOOM, MIN_ZOOM, ZOOM_STEP};
 pub use platform::Host;
+pub use select::Selectable;
+pub use tabs::{view_with_tabs, TabStrip};
+pub use view::{Nav, Size, Steps, ViewMode, Viewport, MAX_ZOOM, MIN_ZOOM, ZOOM_STEP};
 
-use std::path::{Path, PathBuf};
 use std::cell::Cell;
+use std::path::{Path, PathBuf};
 
 use crate::settings::Shown;
 
 pub mod archive;
-pub mod file_access;
 pub mod calendar;
 pub mod cards;
 pub mod cert;
@@ -41,59 +40,64 @@ pub mod codec;
 pub mod contact;
 pub mod csv;
 pub mod doc;
+pub mod docx;
 pub mod drawing;
+pub mod emf_profiles;
 pub mod eps;
 pub mod epub;
-pub mod docx;
+pub mod file_access;
 pub mod file_card;
 pub mod flow;
 pub mod folder;
 pub mod font;
+pub mod forensic;
 pub mod grid;
 pub mod icon;
-pub mod emf_profiles;
 pub mod image;
 pub mod json;
+pub mod later;
 pub mod link_strip;
 pub mod linked;
-pub mod later;
-pub mod locale;
 pub mod listing;
+pub mod locale;
 pub mod mail;
-pub mod notebook;
 pub mod markdown;
 pub mod media;
+pub mod mesh;
+pub mod notebook;
 pub mod odt;
 pub mod ooxml;
+pub mod packages;
 pub mod page_stack;
 #[cfg(windows)]
 pub mod pdf;
 pub mod picture_decoding;
 pub mod pictures;
 pub mod pin_button;
-pub mod title_bar;
-pub mod thumb_strip;
-pub mod shield;
 pub mod platform;
 pub mod ppt;
-pub mod program;
 pub mod pptx;
+pub mod program;
 pub mod psd;
 pub mod raw;
 pub mod rich;
-pub mod rtf;
 pub mod row_index;
+pub mod rtf;
 pub mod select;
-pub mod show_all;
 pub mod sheet;
+pub mod shield;
+pub mod show_all;
 pub mod sqlite;
 pub mod svg;
 pub mod syntax;
 pub mod text;
 pub mod theme;
+pub mod thumb_strip;
+pub mod title_bar;
 pub mod toggle;
 pub mod torrent;
 pub mod vtext;
+pub mod web;
 pub mod webp;
 pub mod wrap;
 
@@ -104,6 +108,10 @@ static FORMATS: &[Format] = &[
     sheet::FORMAT,
     csv::FORMAT,
     markdown::FORMAT,
+    web::FORMAT,
+    forensic::FORMAT,
+    packages::FORMAT,
+    mesh::FORMAT,
     svg::FORMAT,
     eps::FORMAT,
     text::FORMAT,
@@ -207,6 +215,16 @@ pub trait Document {
     /// [`Viewport::mode`] only when this is `Some`.
     fn view_key(&self) -> Option<&'static str> {
         None
+    }
+
+    /// Turns word wrap on or off (Alt+Z). False for documents that don't wrap text.
+    fn set_word_wrap(&mut self, _on: bool) -> bool {
+        false
+    }
+
+    /// Shows or hides line numbers (Alt+L). False for documents without line numbers.
+    fn set_line_numbers(&mut self, _on: bool) -> bool {
+        false
     }
 
     /// True if the document runs something of the system's (an audio or video player) that is
@@ -324,11 +342,32 @@ pub struct OpenContext {
     /// "Show all" was clicked on this file: the caps that keep a preview fast (a sheet's row
     /// cap, a calendar's first events) give way to much higher ceilings. For that preview only.
     pub show_all: bool,
+    /// Text previews wrap long lines (`[view] word_wrap`).
+    pub word_wrap: bool,
+    /// Text previews show line numbers (`[view] line_numbers`).
+    pub line_numbers: bool,
 }
 
 impl Default for OpenContext {
     fn default() -> Self {
-        OpenContext { max_rows: 5_000, max_cols: 60, pdfium: None, types: crate::settings::TypeSet::default(), copy_files: false, mapped: Cell::new(false), embedded_rows: None, autoplay: true, volume: 100, program_hash: false, virustotal: false, trusted_servers: Vec::new(), host: Host::THREADS, show_all: false }
+        OpenContext {
+            max_rows: 5_000,
+            max_cols: 60,
+            pdfium: None,
+            types: crate::settings::TypeSet::default(),
+            copy_files: false,
+            mapped: Cell::new(false),
+            embedded_rows: None,
+            autoplay: true,
+            volume: 100,
+            program_hash: false,
+            virustotal: false,
+            trusted_servers: Vec::new(),
+            host: Host::THREADS,
+            show_all: false,
+            word_wrap: true,
+            line_numbers: false,
+        }
     }
 }
 
@@ -496,10 +535,16 @@ pub fn handles(path: &Path) -> bool {
 /// A file opened to show inside another document (an email's attachment) by [`open_embedded`].
 pub enum Embedded {
     /// A picture, and its size to fit its box to.
-    Picture { doc: Box<dyn Document>, size: Size },
+    Picture {
+        doc: Box<dyn Document>,
+        size: Size,
+    },
     /// A workbook of more than one sheet: the first sheet's document, and the book to open the
     /// others from when they are wanted, one document each.
-    Workbook { book: sheet::Book, first: Box<dyn Document> },
+    Workbook {
+        book: sheet::Book,
+        first: Box<dyn Document>,
+    },
     Document(Box<dyn Document>),
 }
 
@@ -540,11 +585,9 @@ pub fn embeddable(name: &Path) -> Result<&'static Format, String> {
     let ext = extension(name);
     // Audio and video are not played inside another document: they get a card there.
     let media = |f: &Format| f.name == media::AUDIO.name || f.name == media::VIDEO.name;
-    FORMATS.iter().find(|f| !f.folders && !media(f) && !ext.is_empty() && f.extensions.contains(&ext.as_str())).ok_or_else(|| {
-        match name.extension() {
-            Some(e) => format!("No preview for .{} files", e.to_string_lossy()),
-            None => "No preview for this file type".to_string(),
-        }
+    FORMATS.iter().find(|f| !f.folders && !media(f) && !ext.is_empty() && f.extensions.contains(&ext.as_str())).ok_or_else(|| match name.extension() {
+        Some(e) => format!("No preview for .{} files", e.to_string_lossy()),
+        None => "No preview for this file type".to_string(),
     })
 }
 
@@ -571,7 +614,7 @@ static REFUSE_FILES: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBo
 
 /// What the card says when [`refuse_files`] is on.
 pub const SANDBOX_FAILED: &str =
-    "Not previewed: qlite's sandbox couldn't start. To preview without it, untick \"Lock each Preview down\" in Settings, Advanced";
+    "Not previewed: Quickloop's sandbox couldn't start. To preview without it, untick \"Lock each Preview down\" in Settings, Advanced";
 
 /// From now on, [`open`] shows a card instead of opening any file: the sandbox the settings
 /// ask for couldn't be put in place, and a file is never read without it.

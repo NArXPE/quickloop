@@ -21,13 +21,15 @@ use super::{html, Attachment, Body, Content, Copier, Message, ATTACHMENT_ROWS, M
 use crate::documents::{
     self,
     codec::picture,
-    Embedded,
     file_card::{date_text_civil, size_text},
-    flow::{Block, FlowView, Inline, Para},
-    theme::Palette,
-    image::fit_within,
     flow::RunStyle,
-    platform::Host, page_stack, rtf, sheet, theme, Align, Color, Document, Frame, Item, Measure, OpenContext, Rect, Size, TextStyle, Viewport,
+    flow::{Block, FlowView, Inline, Para},
+    image::fit_within,
+    page_stack,
+    platform::Host,
+    rtf, sheet, theme,
+    theme::Palette,
+    Align, Color, Document, Embedded, Frame, Item, Measure, OpenContext, Rect, Size, TextStyle, Viewport,
 };
 
 const BAR_BG: Color = Color::hex(0x3C3C3C);
@@ -235,8 +237,7 @@ impl MailDocument {
             })
             .collect();
 
-        let chips: Vec<(String, usize)> =
-            pages.iter().zip(&ids).map(|(a, id)| (chip_text(a), *id)).collect();
+        let chips: Vec<(String, usize)> = pages.iter().zip(&ids).map(|(a, id)| (chip_text(a), *id)).collect();
         let fields = Box::new(Fields { subject, from, to, cc, date, extra });
         self.push(Kind::Header { flow: fields.flow(&theme::palette()), chips, fields }, label, None);
 
@@ -287,8 +288,7 @@ impl MailDocument {
         // have left its folder behind): whatever is in it was written by this preview.
         let mut err = None;
         for _ in 0..16 {
-            let dir = std::env::temp_dir()
-                .join(format!("qlite-mail-{}-{}", std::process::id(), N.fetch_add(1, Ordering::Relaxed)));
+            let dir = std::env::temp_dir().join(format!("quickloop-mail-{}-{}", std::process::id(), N.fetch_add(1, Ordering::Relaxed)));
             match std::fs::create_dir(&dir) {
                 Ok(()) => {
                     self.temp = Some(dir.clone());
@@ -344,12 +344,7 @@ impl MailDocument {
                     let mut later = Vec::new();
                     for (n, name) in names.iter().enumerate().skip(1) {
                         later.push(section(Kind::Bar { title: name.clone(), detail: String::new(), sub: true }));
-                        later.push(section(Kind::Pending(Pending {
-                            name: p.name.clone(),
-                            size: p.size,
-                            copier: None,
-                            sheet: Some((book_index, n)),
-                        })));
+                        later.push(section(Kind::Pending(Pending { name: p.name.clone(), size: p.size, copier: None, sheet: Some((book_index, n)) })));
                     }
                     let at = i + 1;
                     self.sections.splice(at..at, later);
@@ -409,9 +404,7 @@ impl MailDocument {
             Kind::Pending(_) => vp.height.max(vp.px(200)),
             Kind::Card { .. } => vp.px(CARD_H),
             Kind::Image { size, .. } => image_box(*size, vp).height + 2 * vp.px(MARGIN_Y),
-            Kind::Doc(doc) => {
-                doc.view(&Viewport { height: 0, scroll_x: 0, scroll_y: 0, ..*vp }, m).extent.height + note_h(doc.as_ref(), vp)
-            }
+            Kind::Doc(doc) => doc.view(&Viewport { height: 0, scroll_x: 0, scroll_y: 0, ..*vp }, m).extent.height + note_h(doc.as_ref(), vp),
         };
         self.sections[i].height = Some((key, h));
         h
@@ -477,12 +470,7 @@ fn header_blocks(fields: &Fields, pal: &Palette) -> Vec<Block> {
     let mut blocks = Vec::new();
     let subject = if subject.trim().is_empty() { "(no subject)" } else { subject.trim() };
     let title = RunStyle { bold: Some(true), size_pt: Some(14.0), ..RunStyle::default() };
-    blocks.push(Block::Para(Para {
-        inlines: vec![Inline::Text(subject.to_string(), title)],
-        after: 100,
-        mark: title,
-        ..Para::default()
-    }));
+    blocks.push(Block::Para(Para { inlines: vec![Inline::Text(subject.to_string(), title)], after: 100, mark: title, ..Para::default() }));
     let label = RunStyle { size_pt: Some(9.0), color: Some(pal.label), ..RunStyle::default() };
     let value = RunStyle { size_pt: Some(10.0), ..RunStyle::default() };
     let mut field = |name: &str, v: &str| {
@@ -735,7 +723,9 @@ impl Document for MailDocument {
                     if nh > 0 {
                         // Rows for anything whose cells can be selected (a sheet, a CSV).
                         let text = match doc.selectable().kind() {
-                            documents::select::Kind::Cells => format!("Only the first {ATTACHMENT_ROWS} rows are shown here: open the attachment to see the rest"),
+                            documents::select::Kind::Cells => {
+                                format!("Only the first {ATTACHMENT_ROWS} rows are shown here: open the attachment to see the rest")
+                            }
                             _ => "Only the first part is shown here: open the attachment to see the rest".to_string(),
                         };
                         note(&mut f, Rect::new(0, y + doc_h - top, vp.width, nh), &text, vp, m, &pal);
@@ -763,8 +753,7 @@ impl Document for MailDocument {
         f.fill(r, LABEL_BG);
         f.text(Rect::new(r.x + ui.px(8), ui.px(4), (r.w - 2 * ui.px(8)).max(0), ui.px(18)), text, style);
 
-        self.busy = self.pending_before(vp, m, lookahead).is_some()
-            || self.sections.iter().any(|s| matches!(&s.kind, Kind::Body { flow, .. } if flow.busy()));
+        self.busy = self.pending_before(vp, m, lookahead).is_some() || self.sections.iter().any(|s| matches!(&s.kind, Kind::Body { flow, .. } if flow.busy()));
         f
     }
 

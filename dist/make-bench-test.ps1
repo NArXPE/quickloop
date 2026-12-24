@@ -1,4 +1,4 @@
-# make-bench-test.ps1: fill a folder with small, medium and large files of every type qlite
+# make-bench-test.ps1: fill a folder with small, medium and large files of every type Quickloop
 # previews, for compare-quicklook.ps1 and bench.ps1.
 #
 #   .\make-bench-test.ps1                       # writes ".\Bench Test" next to this script
@@ -76,7 +76,7 @@ foreach ($s in $sizes.Keys) {
   [IO.File]::WriteAllText((P "data-$s.xml"), "<?xml version=`"1.0`" encoding=`"utf-8`"?>`n<items>`n" + ($items -join "`n") + "`n</items>`n", $utf8)
 }
 
-# Other text types qlite shows: tsv (grid), html, yaml, ini and source code (text view).
+# Other text types Quickloop shows: tsv (grid), html, yaml, ini and source code (text view).
 Say "tsv, html, yaml, ini, py, rs"
 $tsvSizes = [ordered]@{ small = 20KB; medium = 5MB; large = 100MB }
 foreach ($s in $sizes.Keys) {
@@ -101,7 +101,7 @@ foreach ($s in $sizes.Keys) {
     $st = $t0.AddHours(9 + 24 * $i)
     "BEGIN:VEVENT`r`nUID:bench-$i@example.com`r`nDTSTAMP:20261101T090000Z`r`nDTSTART:{0:yyyyMMddTHHmmss}Z`r`nDTEND:{1:yyyyMMddTHHmmss}Z`r`nSUMMARY:Planning meeting $i`r`nLOCATION:Room $($i % 12)`r`nDESCRIPTION:$(Sentence 12)`r`nORGANIZER;CN=Alex Example:mailto:alex@example.com`r`nATTENDEE;CN=Sam Example:mailto:sam@example.com`r`nEND:VEVENT" -f $st, $st.AddHours(1)
   }
-  [IO.File]::WriteAllText((P "calendar-$s.ics"), "BEGIN:VCALENDAR`r`nVERSION:2.0`r`nPRODID:-//qlite bench//EN`r`n" + ($ev -join "`r`n") + "`r`nEND:VCALENDAR`r`n", $utf8)
+  [IO.File]::WriteAllText((P "calendar-$s.ics"), "BEGIN:VCALENDAR`r`nVERSION:2.0`r`nPRODID:-//quickloop bench//EN`r`n" + ($ev -join "`r`n") + "`r`nEND:VCALENDAR`r`n", $utf8)
 
   $n = @{ small = 1; medium = 100; large = 3000 }[$s]
   $vc = for ($i = 0; $i -lt $n; $i++) { "BEGIN:VCARD`r`nVERSION:3.0`r`nFN:Person $i Example`r`nN:Example;Person $i;;;`r`nORG:Example Ltd`r`nTITLE:Engineer`r`nTEL;TYPE=WORK:+44 20 7946 $('{0:D4}' -f ($i % 10000))`r`nEMAIL:person$i@example.com`r`nADR;TYPE=WORK:;;$i High Street;London;;N1 1AA;UK`r`nEND:VCARD" }
@@ -129,7 +129,7 @@ function New-Picture([int]$w, [int]$h, [int]$seed) {
     $br.Dispose()
   }
   $font = New-Object System.Drawing.Font "Segoe UI", ([single]([math]::Max(12, $h / 20)))
-  $g.DrawString("qlite bench $($w)x$h", $font, [System.Drawing.Brushes]::White, 20, 20)
+  $g.DrawString("Quickloop bench $($w)x$h", $font, [System.Drawing.Brushes]::White, 20, 20)
   $g.Dispose()
   return $b
 }
@@ -268,7 +268,7 @@ if ($ppt) {
 # ------------------------------------------------------------------------------------------------
 function B64File($path) { if (Test-Path -LiteralPath $path) { [Convert]::ToBase64String([IO.File]::ReadAllBytes($path)) -replace '(.{76})', "`$1`r`n" } }
 function Write-Eml($name, $html, $attach) {
-  $bd = "----=_qlite_bench_" + $rand.Next()
+  $bd = "----=_quickloop_bench_" + $rand.Next()
   $sb = New-Object System.Text.StringBuilder
   [void]$sb.Append("From: Alex Example <alex@example.com>`r`nTo: Sam Example <sam@example.com>`r`nSubject: Bench mail $name`r`nDate: Mon, 30 Nov 2026 09:00:00 +0000`r`nMIME-Version: 1.0`r`nContent-Type: multipart/mixed; boundary=`"$bd`"`r`n`r`n")
   [void]$sb.Append("--$bd`r`nContent-Type: text/html; charset=utf-8`r`n`r`n$html`r`n")

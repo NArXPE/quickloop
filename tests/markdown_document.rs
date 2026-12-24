@@ -3,7 +3,7 @@
 
 mod support;
 
-use qlite::documents::{self, markdown, Family, FixedMeasure, Frame, Item, OpenContext, Rect, TextStyle, Viewport};
+use quickloop::documents::{self, markdown, Family, FixedMeasure, Frame, Item, OpenContext, Rect, TextStyle, Viewport};
 use support::TempDir;
 
 fn open_with(dir: &TempDir, text: &str, ctx: &OpenContext) -> Box<dyn documents::Document> {
@@ -178,10 +178,12 @@ fn raw_html_shows_its_text() {
 #[test]
 fn off_or_too_big_shows_plain_text() {
     let dir = TempDir::new("md");
-    let off = OpenContext { types: qlite::settings::TypeSet::default().without("markdown"), ..OpenContext::default() };
+    let off = OpenContext { types: quickloop::settings::TypeSet::default().without("markdown"), ..OpenContext::default() };
     let mut doc = open_with(&dir, "# Title\n", &off);
     assert_eq!(doc.kind(), "text");
     assert_eq!(view(&mut doc).texts(), vec!["# Title"]);
+    // On Windows the mapped file can't be rewritten until the first document is dropped.
+    drop(doc);
     let big = "word ".repeat(markdown::MAX_BYTES as usize / 5 + 10);
     assert_eq!(open(&dir, &big).kind(), "text");
 }
@@ -189,8 +191,49 @@ fn off_or_too_big_shows_plain_text() {
 #[test]
 fn header_sizes_of_common_picture_types() {
     let gif = b"GIF89a\x40\x01\xF0\x00";
-    assert_eq!(qlite::documents::codec::picture::header_size(gif), Some((320, 240)));
+    assert_eq!(quickloop::documents::codec::picture::header_size(gif), Some((320, 240)));
     let jpeg = [0xFF, 0xD8, 0xFF, 0xE0, 0x00, 0x04, 0, 0, 0xFF, 0xC0, 0x00, 0x11, 0x08, 0x01, 0x00, 0x02, 0x00, 0x03];
-    assert_eq!(qlite::documents::codec::picture::header_size(&jpeg), Some((512, 256)));
-    assert_eq!(qlite::documents::codec::picture::header_size(b"nope"), None);
+    assert_eq!(quickloop::documents::codec::picture::header_size(&jpeg), Some((512, 256)));
+    assert_eq!(quickloop::documents::codec::picture::header_size(b"nope"), None);
+}
+
+#[test]
+fn frontmatter_mdx_asciidoc_and_rst_render_as_markdown() {
+    let dir = TempDir::new("md-ext");
+    let mut doc = open_with(&dir, "---\ntitle: Ignored\n---\n# After frontmatter\n\nBody\n", &OpenContext::default());
+    let f = view(&mut doc);
+    assert!(f.texts().contains(&"After frontmatter") && f.texts().contains(&"Body"), "{:?}", f.texts());
+    assert!(!f.texts().iter().any(|s| s.contains("title: Ignored")), "{:?}", f.texts());
+    drop(doc);
+
+    // MDX: imports/exports and JSX tags do not show.
+    let p = dir.join("post.mdx");
+    std::fs::write(&p, "import X from './x'\nexport const meta = 1\n# MDX title\n\n<Note>Inside note</Note>\n").unwrap();
+    let mut doc = documents::open(&p, &OpenContext::default());
+    let f = view(&mut doc);
+    let t = f.texts();
+    assert!(t.contains(&"MDX title"), "{t:?}");
+    assert!(t.contains(&"Inside note"), "{t:?}");
+    assert!(!t.iter().any(|s| s.contains("import ") || s.contains("<Note>")), "{t:?}");
+    drop(doc);
+
+    // AsciiDoc: = Heading and url[text] link.
+    let p = dir.join("doc.adoc");
+    std::fs::write(&p, "= AsciiDoc title\n\nSome text with https://example.com[a link].\n").unwrap();
+    let mut doc = documents::open(&p, &OpenContext::default());
+    let f = view(&mut doc);
+    let t = f.texts();
+    assert!(t.contains(&"AsciiDoc title"), "{t:?}");
+    assert!(t.iter().any(|s| s.contains("a link")), "{t:?}");
+    assert!(!t.iter().any(|s| s.contains("https://example.com[a")), "{t:?}");
+    drop(doc);
+
+    // reStructuredText: underlined heading.
+    let p = dir.join("doc.rst");
+    std::fs::write(&p, "RST heading\n===========\n\nA paragraph.\n").unwrap();
+    let mut doc = documents::open(&p, &OpenContext::default());
+    let f = view(&mut doc);
+    let t = f.texts();
+    assert!(t.contains(&"RST heading") && t.contains(&"A paragraph."), "{t:?}");
+    assert!(!t.iter().any(|s| s.contains("====")), "{t:?}");
 }

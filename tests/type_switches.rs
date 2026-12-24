@@ -3,8 +3,8 @@
 
 mod support;
 
-use qlite::documents::{self, Embedded, FixedMeasure, OpenContext, Viewport};
-use qlite::settings::{Shown, TypeSet, SWITCHES, TYPES};
+use quickloop::documents::{self, Embedded, FixedMeasure, OpenContext, Viewport};
+use quickloop::settings::{Shown, TypeSet, SWITCHES, TYPES};
 use support::TempDir;
 
 fn off(name: &str) -> OpenContext {
@@ -90,7 +90,7 @@ fn the_switch_set_starts_all_on_and_off_means_text_only_for_markdown_and_svg() {
     assert!(TYPES.iter().all(|t| !none.is_on(t)));
     for t in SWITCHES {
         let s = all.without(t.name);
-        let want = if matches!(t.name, "markdown" | "svg") { Shown::Text } else { Shown::Off };
+        let want = if matches!(t.name, "markdown" | "svg" | "web") { Shown::Text } else { Shown::Off };
         assert_eq!(s.shown(t.name), want, "{}", t.name);
         assert_eq!(s.without("text").shown(t.name), Shown::Off, "{} with text off too", t.name);
     }

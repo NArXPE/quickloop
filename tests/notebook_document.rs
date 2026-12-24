@@ -2,7 +2,7 @@
 
 mod support;
 
-use qlite::documents::{self, syntax, Document, FixedMeasure, Frame, Item, OpenContext, Rect, Viewport};
+use quickloop::documents::{self, syntax, Document, FixedMeasure, Frame, Item, OpenContext, Rect, Viewport};
 use support::TempDir;
 
 fn png_b64(w: u32, h: u32) -> String {
@@ -88,7 +88,7 @@ fn json_that_isnt_a_notebook_gets_a_card() {
 
 #[test]
 fn json_with_too_many_values_is_refused() {
-    use qlite::documents::json::{parse, MAX_VALUES};
+    use quickloop::documents::json::{parse, MAX_VALUES};
     let at_cap = format!("[{}]", vec!["1"; MAX_VALUES - 1].join(","));
     assert!(parse(at_cap.as_bytes()).is_some());
     let over = format!("[{}]", vec!["1"; MAX_VALUES].join(","));

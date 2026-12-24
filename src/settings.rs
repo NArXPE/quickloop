@@ -45,7 +45,11 @@ pub const SWITCHES: &[TypeSwitch] = &[
     TypeSwitch { name: "sheet", label: "Spreadsheets (xlsx, xls, ods)", readme: "xlsx", off: WhenOff::Nothing },
     TypeSwitch { name: "csv", label: "CSV and TSV", readme: "csv", off: WhenOff::Nothing },
     TypeSwitch { name: "text", label: "Text, logs, code, JSON, XML", readme: "text", off: WhenOff::Nothing },
-    TypeSwitch { name: "markdown", label: "Markdown, formatted", readme: "Markdown", off: WhenOff::AsText },
+    TypeSwitch { name: "markdown", label: "Markdown and friends (AsciiDoc, rST, MDX)", readme: "Markdown", off: WhenOff::AsText },
+    TypeSwitch { name: "web", label: "Web pages and help (HTML, MHTML, CHM, .url)", readme: "HTML", off: WhenOff::AsText },
+    TypeSwitch { name: "forensic", label: "Programs and forensics (ELF, Mach-O, prefetch, dumps, .lnk, hex)", readme: "ELF", off: WhenOff::Nothing },
+    TypeSwitch { name: "package", label: "Packages and containers (asar, cfb, dmg, deb, rpm, ipa, vsd...)", readme: "asar", off: WhenOff::Nothing },
+    TypeSwitch { name: "mesh", label: "3D models (OBJ, STL, PLY, glTF/GLB)", readme: "OBJ", off: WhenOff::Nothing },
     TypeSwitch { name: "svg", label: "SVG drawings", readme: "SVG", off: WhenOff::AsText },
     TypeSwitch { name: "eps", label: "Illustrator and EPS (ai, eps)", readme: "EPS", off: WhenOff::Nothing },
     TypeSwitch { name: "image", label: "Pictures, incl. HEIC, AVIF, icons", readme: "png", off: WhenOff::Nothing },
@@ -160,17 +164,16 @@ pub fn switch(name: &str) -> Option<&'static TypeSwitch> {
 
 /// Documents with a Fill/Fit toggle, by [view key](crate::documents::Document::view_key), and
 /// how each opens until the user picks.
-pub const VIEWS: &[(&str, ViewMode)] =
-    &[("pdf", ViewMode::Fill), ("pptx", ViewMode::Fit), ("tiff", ViewMode::Fill), ("image", ViewMode::Fit)];
+pub const VIEWS: &[(&str, ViewMode)] = &[("pdf", ViewMode::Fill), ("pptx", ViewMode::Fit), ("tiff", ViewMode::Fill), ("image", ViewMode::Fit)];
 
 /// Paged documents whose wheel can turn whole pages (see `[wheel_turns_pages]`), by
 /// [view key](crate::documents::Document::view_key). Off for each until the user turns it on.
 pub const PAGE_WHEELS: &[&str] = &["pdf", "pptx", "tiff"];
 
 /// What a fresh settings file says. Parsing it gives [`Settings::default`].
-pub const DEFAULT_FILE: &str = r#"# qlite settings. Settings in the tray menu edits this file for you and applies changes at
+pub const DEFAULT_FILE: &str = r#"# Quickloop settings. Settings in the tray menu edits this file for you and applies changes at
 # once. Edited by hand, changes apply to the next Preview (file types: the next time the
-# Helper starts). A value qlite can't read falls back to its default, and the tray says so
+# Helper starts). A value Quickloop can't read falls back to its default, and the tray says so
 # once.
 
 [types]
@@ -180,7 +183,11 @@ sheet = true    # xlsx, xlsm, xlsb, xls, ods
 csv = true      # csv, tsv
 text = true     # txt, log, code and other plain text; code, JSON and XML are coloured. Also any
                 # type not listed here whose start looks like text (README, .bashrc)
-markdown = true # .md formatted; false shows it as plain text
+markdown = true # .md formatted (also AsciiDoc, rST, MDX); false shows it as plain text
+web = true      # HTML, MHTML, CHM and .url rendered natively; false shows the source text
+forensic = true # ELF/Mach-O, Prefetch, crash dumps, .lnk, .winmd, .resources and hex view
+package = true  # ASAR, LZ, OLE compound files, AppViewer cards (dmg, deb, rpm, ipa, hap, wgt...), Visio
+mesh = true     # 3D models: OBJ, STL, PLY, glTF/GLB, drawn in software (click to rotate)
 svg = true      # SVG drawings drawn as pictures; false shows them as XML text
 eps = true      # Illustrator .ai (its PDF copy) and EPS (the preview picture saved in it)
 image = true    # png, jpg, gif, bmp, tiff, webp, heic, avif, ico, cur, emf, wmf, jxr
@@ -230,6 +237,12 @@ image = "fit"   # single pictures; fill scrolls a tall screenshot at window widt
 # A strip of page thumbnails on the left of PDFs, slide decks and multi-page TIFFs (when the
 # window is wide enough); click one to go to that page. T in a Preview hides or shows it.
 thumbnails = true
+# The Preview window's backdrop: "opaque" (default), "mica" or "acrylic". Mica and Acrylic
+# need Windows 11 22H2 or later; older systems stay opaque.
+backdrop = "opaque"
+# Text previews: wrap long lines (Alt+Z toggles and saves) and show line numbers (Alt+L).
+word_wrap = true
+line_numbers = false
 
 [wheel_turns_pages]
 # true: one mouse wheel notch goes to the next or previous page, as Page Down does in Fit.
@@ -238,6 +251,30 @@ thumbnails = true
 pdf = false     # PDFs and Illustrator .ai
 pptx = false    # PowerPoint and OpenDocument slides
 tiff = false    # multi-page TIFF scans and faxes
+
+[general]
+# Close the live Preview when the preview key is released after being held for 750 ms or more
+# (a quick tap leaves it open).
+auto_close_holding = true
+# Close the live Preview when it loses the keyboard focus.
+close_on_lost_focus = false
+# Give the Preview the keyboard focus when it opens (off: the file manager keeps it).
+focus_window_on_open = false
+# Keep Preview windows above other windows.
+topmost = true
+# Reload the live Preview when its file changes on disk (pinned previews always reload).
+auto_reload = false
+# Interface language: "system" (follow Windows: Spanish, or English for any other language),
+# "en" or "es".
+language = "system"
+
+[filter]
+# Which files Space previews, on top of [types]: "off" (everything [types] allows), "allow"
+# (only the extensions listed in allow) or "block" (everything except those in block).
+# Extensions are quoted, with or without a leading dot, e.g. [".txt", ".md"].
+mode = "off"
+allow = []
+block = []
 
 [media]
 # Audio and video start playing as soon as the Preview opens; false shows a video's first
@@ -253,7 +290,7 @@ volume = 100
 # whole file in the background, which keeps a core busy for a moment on a big installer.
 hash = false
 # A "Look up on VirusTotal" link next to that hash: it opens VirusTotal's page for the hash
-# in your browser. qlite itself sends nothing. Needs hash = true.
+# in your browser. Quickloop itself sends nothing. Needs hash = true.
 virustotal = false
 
 [keys]
@@ -265,31 +302,31 @@ preview = "space"
 [apps]
 # Experimental, not yet tested with these apps: Space in other file managers. Turning one on
 # also turns on debug mode (see [debug]); if something goes wrong, please open an issue at
-# https://github.com/davidmoffatt-web/qlite/issues. Applies at once from the settings
+# https://github.com/quickloop/quickloop/issues. Applies at once from the settings
 # window, else when the Helper next starts.
 # Everything (voidtools): Space, the arrow keys and clicks in its results. Everything 1.4
-# can't tell other programs which file is selected, so there qlite asks it to copy the path,
+# can't tell other programs which file is selected, so there Quickloop asks it to copy the path,
 # reads it from the clipboard, then puts your clipboard back. Space only in 1.4.
 everything = false
-# File Pilot can't tell other programs which file is selected, so qlite presses its
+# File Pilot can't tell other programs which file is selected, so Quickloop presses its
 # copy-path keys (Ctrl+Shift+C), reads the path from the clipboard, then puts your clipboard
 # back. The path may show up in clipboard history (Win+V). Space only; arrows don't follow.
 filepilot = false
 # One Commander, the same way (its copy-path keys are also Ctrl+Shift+C).
 onecommander = false
-# RustyFiles, Arke and other apps that send the selected file to QuickLook themselves: qlite
+# RustyFiles, Arke and other apps that send the selected file to QuickLook themselves: Quickloop
 # answers on QuickLook's pipe in its place. Turn on the app's QuickLook option (RustyFiles:
 # Settings > DirectLook > "Space opens QuickLook"); the preview follows the selection. Quit
 # QuickLook first, or it keeps the pipe.
 quicklook_apps = false
-# Whether Space also reaches File Pilot or One Commander after qlite opens or closes a
+# Whether Space also reaches File Pilot or One Commander after Quickloop opens or closes a
 # preview there. Off, so their own Space actions (File Pilot's side panel, One Commander's
-# preview) don't open alongside qlite's; turn on to keep them.
+# preview) don't open alongside Quickloop's; turn on to keep them.
 space_to_app = false
 
 [debug]
 # Log every event and metric (timings, memory, handles, key presses, selections) to
-# qlite-debug.log in %LOCALAPPDATA%\qlite. Applies at once from the settings window, else when
+# quickloop-debug.log in %LOCALAPPDATA%\quickloop. Applies at once from the settings window, else when
 # the Helper next starts.
 enabled = false
 
@@ -310,15 +347,15 @@ trusted_servers = []
 # Preview opens as before. Needs sandbox = true. Applies to the next Preview.
 container = true
 # Only ever open a file in the AppContainer: if it can't start, the Preview says why
-# (for example a qlite folder AppContainers can't read) and doesn't open the file.
+# (for example a Quickloop folder AppContainers can't read) and doesn't open the file.
 container_only = false
 # A shield in each Preview's title bar: green while the Preview runs in the AppContainer,
 # grey and crossed out while it doesn't (hover it for why). Off by default.
 shield = false
 
 [updates]
-# Look for a newer qlite when the settings window opens: one plain request to github.com,
-# the only time qlite uses the network. false turns it off (Check now still works).
+# Look for a newer Quickloop when the settings window opens: one plain request to github.com,
+# the only time Quickloop uses the network. false turns it off (Check now still works).
 check = true
 # Which builds the check offers: "stable" (releases), "beta" (beta builds too) or "test"
 # (test builds too: the newest work, least tried). Going back to "stable" keeps the build
@@ -326,9 +363,56 @@ check = true
 channel = "stable"
 
 [window]
-# Where the Preview was last left, in screen pixels. qlite writes these when a Preview
+# Where the Preview was last left, in screen pixels. Quickloop writes these when a Preview
 # closes; delete them to have the next Preview open beside Explorer again.
 "#;
+
+/// The Preview window's backdrop (`[view] backdrop`): opaque everywhere, or Windows 11's
+/// Mica/Acrylic materials where the system offers them (22H2 and later; else opaque).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Backdrop {
+    #[default]
+    Opaque,
+    Mica,
+    Acrylic,
+}
+
+impl Backdrop {
+    pub const ALL: [Backdrop; 3] = [Backdrop::Opaque, Backdrop::Mica, Backdrop::Acrylic];
+    pub fn name(self) -> &'static str {
+        match self {
+            Backdrop::Opaque => "opaque",
+            Backdrop::Mica => "mica",
+            Backdrop::Acrylic => "acrylic",
+        }
+    }
+    pub fn from_name(s: &str) -> Option<Backdrop> {
+        Self::ALL.into_iter().find(|b| b.name() == s)
+    }
+}
+
+/// How the extension lists under `[filter]` apply (`mode = "off" | "allow" | "block"`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum ExtensionMode {
+    #[default]
+    Off,
+    Allow,
+    Block,
+}
+
+impl ExtensionMode {
+    pub const ALL: [ExtensionMode; 3] = [ExtensionMode::Off, ExtensionMode::Allow, ExtensionMode::Block];
+    pub fn name(self) -> &'static str {
+        match self {
+            ExtensionMode::Off => "off",
+            ExtensionMode::Allow => "allow",
+            ExtensionMode::Block => "block",
+        }
+    }
+    pub fn from_name(s: &str) -> Option<ExtensionMode> {
+        Self::ALL.into_iter().find(|m| m.name() == s)
+    }
+}
 
 /// The Preview's outer window rectangle, in physical screen pixels.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -385,12 +469,36 @@ pub struct Settings {
     /// The opt-in file managers switched on under `[apps]` (experimental, all off unless
     /// asked): one key per [`crate::file_managers::Spec::setting`].
     pub apps: Switches,
-    /// Let Space through to File Pilot and One Commander too, after qlite acts on it.
+    /// Let Space through to File Pilot and One Commander too, after quickloop acts on it.
     pub space_to_app: bool,
     /// Whether the settings window looks for a newer version when it opens.
     pub update_check: bool,
     /// Which builds the update check offers.
     pub update_channel: crate::update::Channel,
+    /// Close the live Preview when the preview key is released after holding it 750 ms or more.
+    pub auto_close_holding: bool,
+    /// Close the live Preview when it loses the keyboard focus.
+    pub close_on_lost_focus: bool,
+    /// Give the Preview the keyboard focus when it opens.
+    pub focus_window_on_open: bool,
+    /// Keep Preview windows above other windows.
+    pub topmost: bool,
+    /// Reload the live Preview when its file changes on disk (pinned ones always reload).
+    pub auto_reload: bool,
+    /// Extension filter mode (`[filter] mode`).
+    pub extension_mode: ExtensionMode,
+    /// Extensions allowed when `extension_mode = "allow"` (with or without a leading dot).
+    pub extension_allowlist: Vec<String>,
+    /// Extensions blocked when `extension_mode = "block"`.
+    pub extension_blocklist: Vec<String>,
+    /// Preview window backdrop.
+    pub backdrop: Backdrop,
+    /// Text previews wrap long lines (`Alt+Z` toggles and saves).
+    pub word_wrap: bool,
+    /// Text previews show line numbers (`Alt+L` toggles and saves).
+    pub line_numbers: bool,
+    /// UI language: follow Windows, English or Spanish.
+    pub language: crate::i18n::Language,
 }
 
 impl Default for Settings {
@@ -419,6 +527,18 @@ impl Default for Settings {
             space_to_app: false,
             update_check: true,
             update_channel: crate::update::Channel::Stable,
+            auto_close_holding: true,
+            close_on_lost_focus: false,
+            focus_window_on_open: false,
+            topmost: true,
+            auto_reload: false,
+            extension_mode: ExtensionMode::Off,
+            extension_allowlist: Vec::new(),
+            extension_blocklist: Vec::new(),
+            backdrop: Backdrop::Opaque,
+            word_wrap: true,
+            line_numbers: false,
+            language: crate::i18n::Language::System,
         }
     }
 }
@@ -440,7 +560,7 @@ pub struct Loaded {
     /// The `(section, key)` pairs the administrator's file sets (see [`admin_path`]); their
     /// values in `settings` are the administrator's. Empty without such a file.
     pub locked: Vec<(&'static str, &'static str)>,
-    /// Names in the administrator's `[admin] lock` that are no section qlite can lock (for the
+    /// Names in the administrator's `[admin] lock` that are no section quickloop can lock (for the
     /// debug log: a typo there locks nothing).
     pub unknown_locks: Vec<String>,
 }
@@ -450,6 +570,23 @@ impl Settings {
     pub fn type_enabled(&self, name: &str) -> bool {
         // Markdown and SVG switched off still preview, as plain text.
         self.types.shown(name) != Shown::Off
+    }
+
+    /// Whether the `[filter]` extension lists let `path` through (in addition to `[types]`).
+    /// Extensions compare without case and without the leading dot.
+    pub fn extension_allowed(&self, path: &std::path::Path) -> bool {
+        let list = match self.extension_mode {
+            ExtensionMode::Off => return true,
+            ExtensionMode::Allow => &self.extension_allowlist,
+            ExtensionMode::Block => &self.extension_blocklist,
+        };
+        let ext = std::path::Path::new(path).extension().and_then(|e| e.to_str()).map(|e| e.trim_start_matches('.').to_ascii_lowercase()).unwrap_or_default();
+        let listed = !ext.is_empty() && list.iter().any(|x| x.trim().trim_start_matches('.').eq_ignore_ascii_case(&ext));
+        match self.extension_mode {
+            ExtensionMode::Off => true,
+            ExtensionMode::Allow => listed,
+            ExtensionMode::Block => !listed,
+        }
     }
 
     /// How documents with view key `key` open (Fill for an unknown key).
@@ -494,11 +631,7 @@ impl Settings {
     /// Debug mode: asked for, or on because an experimental file manager support is.
     /// What the Helper's keyboard hook goes by (see [`HookKeys`]).
     pub fn keys(&self) -> HookKeys {
-        HookKeys {
-            preview_key: self.preview_key,
-            space_to_app: self.space_to_app,
-            apps: self.apps,
-        }
+        HookKeys { preview_key: self.preview_key, space_to_app: self.space_to_app, apps: self.apps }
     }
 
     pub fn debug_on(&self) -> bool {
@@ -517,6 +650,8 @@ impl Settings {
             program_hash: self.program_hash,
             virustotal: self.virustotal,
             trusted_servers: self.trusted_servers.clone(),
+            word_wrap: self.word_wrap,
+            line_numbers: self.line_numbers,
             ..OpenContext::default()
         }
     }
@@ -744,11 +879,63 @@ const FIELDS: &[Field] = &[
     },
     flag!("view", "thumbnails", thumbnails),
     Field {
+        section: "view",
+        keys: Keys::One("backdrop"),
+        write: |s, _| quoted(s.backdrop.name()),
+        read: |s, _, v| {
+            s.backdrop = Backdrop::from_name(v.trim_matches('"')).ok_or_else(|| "should be \"opaque\", \"mica\" or \"acrylic\"".to_string())?;
+            Ok(())
+        },
+    },
+    flag!("view", "word_wrap", word_wrap),
+    flag!("view", "line_numbers", line_numbers),
+    Field {
         section: "wheel_turns_pages",
         keys: Keys::PageWheels,
         write: |s, k| s.wheel_turns_pages(k).to_string(),
         read: |s, k, v| {
             s.set_wheel_turns_pages(k, want_bool(v)?);
+            Ok(())
+        },
+    },
+    flag!("general", "auto_close_holding", auto_close_holding),
+    flag!("general", "close_on_lost_focus", close_on_lost_focus),
+    flag!("general", "focus_window_on_open", focus_window_on_open),
+    flag!("general", "topmost", topmost),
+    flag!("general", "auto_reload", auto_reload),
+    Field {
+        section: "general",
+        keys: Keys::One("language"),
+        write: |s, _| quoted(s.language.name()),
+        read: |s, _, v| {
+            s.language = crate::i18n::Language::from_name(v.trim_matches('"')).ok_or_else(|| "should be \"system\", \"en\" or \"es\"".to_string())?;
+            Ok(())
+        },
+    },
+    Field {
+        section: "filter",
+        keys: Keys::One("mode"),
+        write: |s, _| quoted(s.extension_mode.name()),
+        read: |s, _, v| {
+            s.extension_mode = ExtensionMode::from_name(v.trim_matches('"')).ok_or_else(|| "should be \"off\", \"allow\" or \"block\"".to_string())?;
+            Ok(())
+        },
+    },
+    Field {
+        section: "filter",
+        keys: Keys::One("allow"),
+        write: |s, _| write_list(&s.extension_allowlist),
+        read: |s, _, v| {
+            s.extension_allowlist = parse_list(v).ok_or_else(|| "should be a list of extensions, like [\".txt\", \".md\"]".to_string())?;
+            Ok(())
+        },
+    },
+    Field {
+        section: "filter",
+        keys: Keys::One("block"),
+        write: |s, _| write_list(&s.extension_blocklist),
+        read: |s, _, v| {
+            s.extension_blocklist = parse_list(v).ok_or_else(|| "should be a list of extensions, like [\".exe\", \".iso\"]".to_string())?;
             Ok(())
         },
     },
@@ -792,7 +979,8 @@ const FIELDS: &[Field] = &[
         keys: Keys::One("trusted_servers"),
         write: |s, _| write_list(&s.trusted_servers),
         read: |s, _, v| {
-            s.trusted_servers = parse_list(v).ok_or_else(|| "should be a list of names, like [\"fs01\", \"files.corp.local\", \"*.corp.local\"]".to_string())?;
+            s.trusted_servers =
+                parse_list(v).ok_or_else(|| "should be a list of names, like [\"fs01\", \"files.corp.local\", \"*.corp.local\"]".to_string())?;
             Ok(())
         },
     },
@@ -805,13 +993,14 @@ const FIELDS: &[Field] = &[
         keys: Keys::One("channel"),
         write: |s, _| quoted(s.update_channel.name()),
         read: |s, _, v| {
-            s.update_channel = crate::update::Channel::from_name(v.trim_matches('"')).ok_or_else(|| "should be \"stable\", \"beta\" or \"test\"".to_string())?;
+            s.update_channel =
+                crate::update::Channel::from_name(v.trim_matches('"')).ok_or_else(|| "should be \"stable\", \"beta\" or \"test\"".to_string())?;
             Ok(())
         },
     },
 ];
 
-/// The row for `section.key`, if qlite knows that setting.
+/// The row for `section.key`, if quickloop knows that setting.
 fn field(section: &str, key: &str) -> Option<&'static Field> {
     FIELDS.iter().find(|f| f.section == section && f.keys.has(key))
 }
@@ -822,8 +1011,8 @@ pub fn known_keys() -> Vec<(&'static str, &'static str)> {
     FIELDS.iter().flat_map(|f| f.keys.each().into_iter().map(move |k| (f.section, k))).collect()
 }
 
-/// The settings file: `settings.toml` beside qlite.exe if there is one (portable use, say
-/// from a USB stick), else `%APPDATA%\qlite\settings.toml` (roaming, so it follows the user
+/// The settings file: `settings.toml` beside quickloop.exe if there is one (portable use, say
+/// from a USB stick), else `%APPDATA%\quickloop\settings.toml` (roaming, so it follows the user
 /// between Shared hosts).
 ///
 /// Worked out once per process. The Helper passes its answer to the processes it starts
@@ -845,40 +1034,41 @@ pub fn default_path() -> Option<PathBuf> {
     .clone()
 }
 
-/// [`default_path`], given qlite.exe's folder, `%APPDATA%`, and whether a settings file beside
-/// qlite.exe may be used (see [`beside_exe_usable`]).
+/// [`default_path`], given quickloop.exe's folder, `%APPDATA%`, and whether a settings file beside
+/// quickloop.exe may be used (see [`beside_exe_usable`]).
 pub fn choose_path(exe_dir: Option<&Path>, appdata: Option<&Path>, usable: &dyn Fn(&Path) -> bool) -> Option<PathBuf> {
     let beside = exe_dir.map(|d| d.join(PORTABLE_FILE));
-    beside.filter(|p| p.is_file() && usable(p)).or_else(|| appdata.map(|d| d.join("qlite").join("settings.toml")))
+    beside.filter(|p| p.is_file() && usable(p)).or_else(|| appdata.map(|d| d.join("quickloop").join("settings.toml")))
 }
 
-/// How [`default_path`] asks whether the settings file beside qlite.exe may be used; set once
+/// How [`default_path`] asks whether the settings file beside quickloop.exe may be used; set once
 /// at start by the Windows side (`win::trust::check_beside_exe`). Unset (tests, other
 /// systems), any such file is used.
-static BESIDE_EXE_CHECK: std::sync::OnceLock<fn(&Path) -> Result<(), NotUsed>> = std::sync::OnceLock::new();
+type BesideExeCheck = fn(&Path) -> Result<(), NotUsed>;
+static BESIDE_EXE_CHECK: std::sync::OnceLock<BesideExeCheck> = std::sync::OnceLock::new();
 
-/// Why [`default_path`] passed over a settings file beside qlite.exe, if it did.
+/// Why [`default_path`] passed over a settings file beside quickloop.exe, if it did.
 static PORTABLE_IGNORED: std::sync::Mutex<Option<NotUsed>> = std::sync::Mutex::new(None);
 
-/// Sets how [`default_path`] checks a settings file beside qlite.exe. Call before it is first
+/// Sets how [`default_path`] checks a settings file beside quickloop.exe. Call before it is first
 /// asked; a second call does nothing.
 pub fn check_beside_exe_with(check: fn(&Path) -> Result<(), NotUsed>) {
     let _ = BESIDE_EXE_CHECK.set(check);
 }
 
-/// Why a settings file beside qlite.exe was passed over, if one was (for the debug log).
+/// Why a settings file beside quickloop.exe was passed over, if one was (for the debug log).
 pub fn portable_file_ignored() -> Option<NotUsed> {
     *PORTABLE_IGNORED.lock().unwrap_or_else(|e| e.into_inner())
 }
 
-/// The settings file's name beside qlite.exe that makes qlite portable.
+/// The settings file's name beside quickloop.exe that makes quickloop portable.
 pub const PORTABLE_FILE: &str = "settings.toml";
 
-/// `%LOCALAPPDATA%\qlite`: the user's own folder for the debug log and the logs of every
-/// process but the Viewer, which writes in `AppData\LocalLow\qlite` (`win::low_dir`). The
+/// `%LOCALAPPDATA%\quickloop`: the user's own folder for the debug log and the logs of every
+/// process but the Viewer, which writes in `AppData\LocalLow\quickloop` (`win::low_dir`). The
 /// exe's folder is shared (and often read-only) on a Shared host.
 pub fn log_dir() -> Option<PathBuf> {
-    std::env::var_os("LOCALAPPDATA").map(|d| PathBuf::from(d).join("qlite"))
+    std::env::var_os("LOCALAPPDATA").map(|d| PathBuf::from(d).join("quickloop"))
 }
 
 /// Reads the settings file, creating it with [`DEFAULT_FILE`] if there is none. Never fails:
@@ -902,29 +1092,25 @@ pub fn load_or_create(path: &Path) -> Loaded {
     }
 }
 
-/// The administrator's settings file: `%ProgramData%\qlite\settings.toml`, in the same format
-/// as the user's. Every key it sets overrides the user's value in every qlite process (see
-/// [`merge_admin`]). qlite only reads it: it never writes or creates it. None without
+/// The administrator's settings file: `%ProgramData%\quickloop\settings.toml`, in the same format
+/// as the user's. Every key it sets overrides the user's value in every quickloop process (see
+/// [`merge_admin`]). quickloop only reads it: it never writes or creates it. None without
 /// `%ProgramData%`. Any user can create files here, so a caller must only honour the file
 /// when [`admin_file_trusted`] says so (`win::trust` gathers what it needs).
 pub fn admin_path() -> Option<PathBuf> {
     admin_dir().map(|d| d.join("settings.toml"))
 }
 
-/// `%ProgramData%\qlite`, the folder of the administrator's settings file and (for an
+/// `%ProgramData%\quickloop`, the folder of the administrator's settings file and (for an
 /// elevated `--admin-update`) the update log.
 pub fn admin_dir() -> Option<PathBuf> {
     let dir = std::env::var_os("PROGRAMDATA").filter(|d| !d.is_empty())?;
-    Some(PathBuf::from(dir).join("qlite"))
+    Some(PathBuf::from(dir).join("quickloop"))
 }
 
-/// The owners whose files in `%ProgramData%\qlite` count as the administrator's:
+/// The owners whose files in `%ProgramData%\quickloop` count as the administrator's:
 /// BUILTIN\Administrators, SYSTEM and TrustedInstaller, as string SIDs.
-pub const ADMIN_OWNERS: [&str; 3] = [
-    "S-1-5-32-544",
-    "S-1-5-18",
-    "S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464",
-];
+pub const ADMIN_OWNERS: [&str; 3] = ["S-1-5-32-544", "S-1-5-18", "S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464"];
 
 /// Whether an owner (a string SID, None when it couldn't be read) is an administrator
 /// principal.
@@ -954,7 +1140,7 @@ impl Seen<'_> {
     }
 }
 
-/// What was seen of qlite.exe, or of a file beside it, for [`beside_exe_usable`].
+/// What was seen of quickloop.exe, or of a file beside it, for [`beside_exe_usable`].
 #[derive(Clone, Copy, Debug)]
 pub struct BesideExe<'a> {
     pub seen: Seen<'a>,
@@ -971,13 +1157,13 @@ impl BesideExe<'_> {
     }
 }
 
-/// Why a file beside qlite.exe isn't used.
+/// Why a file beside quickloop.exe isn't used.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum NotUsed {
     /// It is a link, junction or one of several names of a file.
     Link,
     /// Someone other than this user or an administrator owns it, or other users may change
-    /// it, while qlite.exe itself is closed to them.
+    /// it, while quickloop.exe itself is closed to them.
     Others,
     /// It couldn't be opened to be checked.
     Unreadable,
@@ -987,20 +1173,20 @@ impl NotUsed {
     pub fn reason(self) -> &'static str {
         match self {
             NotUsed::Link => "it is a link or a second name of another file",
-            NotUsed::Others => "it isn't yours or an administrator's, or other users can change it, and they can't change qlite.exe",
+            NotUsed::Others => "it isn't yours or an administrator's, or other users can change it, and they can't change quickloop.exe",
             NotUsed::Unreadable => "it couldn't be opened to check who owns it",
         }
     }
 }
 
-/// Whether `file` beside qlite.exe (the portable `settings.toml`, `pdfium.dll`) may be used,
-/// given what was seen of qlite.exe itself (`exe`; None if it couldn't be) and this user's
+/// Whether `file` beside quickloop.exe (the portable `settings.toml`, `pdfium.dll`) may be used,
+/// given what was seen of quickloop.exe itself (`exe`; None if it couldn't be) and this user's
 /// SID. On a Shared host the exe's folder can be one other users may add files to without
-/// being able to change qlite.exe: a file one of them put there could turn the sandbox off, or
-/// be a DLL that runs as every user. So when qlite.exe is closed to other users (this user's
+/// being able to change quickloop.exe: a file one of them put there could turn the sandbox off, or
+/// be a DLL that runs as every user. So when quickloop.exe is closed to other users (this user's
 /// or an administrator's, and their permissions can't change it), a file beside it must be
 /// too. When it isn't (a USB stick, a folder everyone may change), whoever could plant the
-/// file could replace qlite.exe as well, so the file is used as before. A link is never used.
+/// file could replace quickloop.exe as well, so the file is used as before. A link is never used.
 pub fn beside_exe_usable(file: BesideExe, exe: Option<BesideExe>, user: Option<&str>) -> Result<(), NotUsed> {
     if !file.seen.plain() {
         return Err(NotUsed::Link);
@@ -1051,9 +1237,9 @@ pub enum AdminFileState {
     /// There is none: every user's own settings apply.
     #[default]
     Missing,
-    /// It is the administrator's, and every user's qlite follows this text.
+    /// It is the administrator's, and every user's quickloop follows this text.
     Honoured(String),
-    /// It is there, but every user's qlite ignores it.
+    /// It is there, but every user's quickloop ignores it.
     Ignored(Ignored),
 }
 
@@ -1071,7 +1257,7 @@ pub enum Ignored {
 }
 
 impl Ignored {
-    /// Why, as the end of "qlite ignores it because ...".
+    /// Why, as the end of "Quickloop ignores it because ...".
     pub fn reason(&self) -> &str {
         match self {
             Ignored::Unreadable(why) => why,
@@ -1093,11 +1279,11 @@ impl Ignored {
     pub fn fix(&self) -> &'static str {
         match self {
             Ignored::Folder | Ignored::File => {
-                "In Explorer: right-click C:\\ProgramData\\qlite > Properties > Security > Advanced, change the owner to this computer's \
-                 Administrators group and tick \"Replace owner on subcontainers and objects\". Or delete that folder and qlite makes a new one."
+                "In Explorer: right-click C:\\ProgramData\\quickloop > Properties > Security > Advanced, change the owner to this computer's \
+                 Administrators group and tick \"Replace owner on subcontainers and objects\". Or delete that folder and Quickloop makes a new one."
             }
             Ignored::Writable => {
-                "In Explorer: right-click settings.toml in C:\\ProgramData\\qlite > Properties > Security, and take Modify and Write away from \
+                "In Explorer: right-click settings.toml in C:\\ProgramData\\quickloop > Properties > Security, and take Modify and Write away from \
                  Everyone, Users, Authenticated Users and Guests (Read is fine). Or delete the file and save Settings for everyone again."
             }
             Ignored::Unreadable(_) => "Check that nothing holds the file open, then save Settings for everyone again.",
@@ -1106,7 +1292,7 @@ impl Ignored {
 }
 
 impl AdminFileState {
-    /// The text every user's qlite follows, if any.
+    /// The text every user's quickloop follows, if any.
     pub fn text(&self) -> Option<&str> {
         match self {
             AdminFileState::Honoured(text) => Some(text),
@@ -1128,8 +1314,10 @@ impl AdminFileState {
     pub fn status(&self) -> String {
         match self {
             AdminFileState::Missing => "Settings for everyone: none set yet.".to_string(),
-            AdminFileState::Honoured(_) => "Settings for everyone: in use by every user's qlite.".to_string(),
-            AdminFileState::Ignored(why) => format!("Settings for everyone are IGNORED by every user's qlite: {}. How to fix it is in the box below.", why.reason()),
+            AdminFileState::Honoured(_) => "Settings for everyone: in use by every user's quickloop.".to_string(),
+            AdminFileState::Ignored(why) => {
+                format!("Settings for everyone are IGNORED by every user's Quickloop: {}. How to fix it is in the box below.", why.reason())
+            }
         }
     }
 }
@@ -1140,7 +1328,7 @@ impl AdminFileState {
 /// nothing). The window placement is the user's own and isn't taken.
 ///
 /// `lock = ["types", "apps"]` under `[admin]` locks whole sections: every key in them takes
-/// qlite's default unless the file sets it, whatever the user's file says. Returns the keys
+/// quickloop's default unless the file sets it, whatever the user's file says. Returns the keys
 /// set, those sections' keys included.
 pub fn merge_admin(s: &mut Settings, admin: &str) -> Vec<(&'static str, &'static str)> {
     let admin = admin.strip_prefix('\u{feff}').unwrap_or(admin);
@@ -1203,13 +1391,13 @@ pub fn lockable() -> Vec<&'static str> {
 }
 
 /// The sections `lock` under `[admin]` names: a list (`["types", "apps"]`, on one line or
-/// several) or one name (`"apps"`). Names qlite doesn't know are skipped ([`admin_lock_names`]
+/// several) or one name (`"apps"`). Names quickloop doesn't know are skipped ([`admin_lock_names`]
 /// gives them).
 pub fn admin_locks(admin: &str) -> Vec<&'static str> {
     admin_lock_names(admin).0
 }
 
-/// [`admin_locks`], and the names in `lock` that are no section qlite can lock.
+/// [`admin_locks`], and the names in `lock` that are no section quickloop can lock.
 pub fn admin_lock_names(admin: &str) -> (Vec<&'static str>, Vec<String>) {
     let (mut out, mut unknown) = (Vec::new(), Vec::new());
     let lockable = lockable();
@@ -1281,8 +1469,8 @@ pub fn load_text(user: &str, admin: Option<&str>) -> Loaded {
 
 fn with_admin(mut loaded: Loaded, admin: Option<&str>) -> Loaded {
     if let Some(text) = admin {
-        loaded.locked = merge_admin(&mut loaded.settings, &text);
-        loaded.unknown_locks = admin_lock_names(text.strip_prefix('\u{feff}').unwrap_or(&text)).1;
+        loaded.locked = merge_admin(&mut loaded.settings, text);
+        loaded.unknown_locks = admin_lock_names(text.strip_prefix('\u{feff}').unwrap_or(text)).1;
     }
     loaded
 }
@@ -1296,7 +1484,7 @@ pub fn unlocked(edits: Vec<Edit>, locked: &[(&str, &str)]) -> Vec<Edit> {
 /// What the administrator's file says, as the administrator's settings window shows it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct AdminFile {
-    /// qlite's defaults, with each value the file sets taken in.
+    /// Quickloop's defaults, with each value the file sets taken in.
     pub settings: Settings,
     /// The keys the file sets, in file order: every other key is each user's choice.
     pub set: Vec<(&'static str, &'static str)>,
@@ -1321,7 +1509,7 @@ impl AdminFile {
     /// The edits that turn the file `before` describes into this one: a value for each key
     /// this one sets that `before` didn't set or set differently, a removal for each key only
     /// `before` set, and `[admin] lock` when the locked sections differ. Nothing else in the
-    /// file changes, so comments, keys qlite doesn't know and lines it couldn't read all stay.
+    /// file changes, so comments, keys Quickloop doesn't know and lines it couldn't read all stay.
     pub fn edits_from(&self, before: &AdminFile) -> Vec<Edit> {
         let mut out = Vec::new();
         for f in FIELDS {
@@ -1350,7 +1538,7 @@ impl AdminFile {
 }
 
 /// What a new administrator's file starts as, before the first value goes in.
-pub const ADMIN_FILE_HEADER: &str = "# qlite settings for every user of this computer, made by qlite's administrator window.\n\
+pub const ADMIN_FILE_HEADER: &str = "# quickloop settings for every user of this computer, made by quickloop's administrator window.\n\
 # A key set here overrides each user's own value; a key left out stays each user's choice.\n\
 # [admin] lock = [\"types\", ...] takes whole sections out of users' hands.\n";
 
@@ -1363,7 +1551,7 @@ pub fn admin_text(current: Option<&str>, edits: &[Edit]) -> String {
 }
 
 /// Makes `edits` in the administrator's file at `path`, read fresh (see [`admin_text`]),
-/// written as [`save_edits`] writes, in one step. For tests and tools: qlite's own
+/// written as [`save_edits`] writes, in one step. For tests and tools: quickloop's own
 /// administrator window writes through handles it has checked (`win::admin_window`).
 pub fn save_admin_edits(path: &Path, edits: &[Edit]) -> std::io::Result<()> {
     if edits.is_empty() {
@@ -1468,9 +1656,9 @@ pub fn save_edits(path: &Path, edits: &[Edit]) -> std::io::Result<()> {
 
 /// The session-wide named mutex that the Helper and the settings window hold around
 /// [`save_edits`].
-pub const SETTINGS_LOCK: &str = "Local\\qlite-settings";
+pub const SETTINGS_LOCK: &str = "Local\\quickloop-settings";
 
-/// One thing qlite writes back to the settings file by itself (everything else is the
+/// One thing quickloop writes back to the settings file by itself (everything else is the
 /// user's, through the settings window). Every one goes through [`save`].
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Change {
@@ -1484,6 +1672,10 @@ pub enum Change {
     Volume(u8),
     /// Page thumbnails shown or hidden with T.
     Thumbnails(bool),
+    /// Text wrapping on or off (Alt+Z).
+    WordWrap(bool),
+    /// Line numbers on or off (Alt+L).
+    LineNumbers(bool),
 }
 
 impl Change {
@@ -1495,6 +1687,8 @@ impl Change {
             Change::Theme(choice) => vec![Edit::Set { section: "view", key: "theme", value: quoted(choice.name()) }],
             Change::Volume(v) => vec![Edit::Set { section: "media", key: "volume", value: v.min(MAX_VOLUME).to_string() }],
             Change::Thumbnails(on) => vec![Edit::Set { section: "view", key: "thumbnails", value: on.to_string() }],
+            Change::WordWrap(on) => vec![Edit::Set { section: "view", key: "word_wrap", value: on.to_string() }],
+            Change::LineNumbers(on) => vec![Edit::Set { section: "view", key: "line_numbers", value: on.to_string() }],
         }
     }
 
@@ -1608,9 +1802,7 @@ fn with_values(text: &str, section: &str, values: &[(&str, String)]) -> String {
             continue;
         }
         in_header_comments = false;
-        let found = (current == section)
-            .then(|| line.split_once('=').and_then(|(k, _)| values.iter().position(|(name, _)| *name == k.trim())))
-            .flatten();
+        let found = (current == section).then(|| line.split_once('=').and_then(|(k, _)| values.iter().position(|(name, _)| *name == k.trim()))).flatten();
         match found {
             Some(i) if done[i] => continue, // a repeat: the first one now holds the value
             Some(i) => {

@@ -107,15 +107,8 @@ pub fn parse_with(src: &[u8], pal: &Palette, show_all: bool) -> Result<Cards, St
 
 /// The kind of a phone, email or address from its TYPE parameters: "Mobile", "Work"...
 fn kind(p: &Prop) -> &'static str {
-    const KINDS: [(&str, &str); 7] = [
-        ("CELL", "Mobile"),
-        ("FAX", "Fax"),
-        ("PAGER", "Pager"),
-        ("WORK", "Work"),
-        ("HOME", "Home"),
-        ("MAIN", "Main"),
-        ("OTHER", "Other"),
-    ];
+    const KINDS: [(&str, &str); 7] =
+        [("CELL", "Mobile"), ("FAX", "Fax"), ("PAGER", "Pager"), ("WORK", "Work"), ("HOME", "Home"), ("MAIN", "Main"), ("OTHER", "Other")];
     KINDS.iter().find(|(t, _)| p.has_type(t)).map_or("", |(_, label)| label)
 }
 

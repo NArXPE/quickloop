@@ -6,7 +6,7 @@ mod support;
 
 use std::{cell::RefCell, rc::Rc};
 
-use qlite::documents::{
+use quickloop::documents::{
     self,
     flow::{self, Block, Budget, FlowDocument, Inline, Para, PictureSource, RunStyle},
     Document, FixedMeasure, Frame, Item, OpenContext, Viewport,
@@ -22,7 +22,7 @@ fn picture(key: &str, h: i32) -> Block {
 }
 
 fn doc<P: PictureSource>(blocks: Vec<Block>, pictures: P) -> FlowDocument<P> {
-    FlowDocument::new("test", Budget::default().finish(blocks), pictures, qlite::documents::Host::INLINE)
+    FlowDocument::new("test", Budget::default().finish(blocks), pictures, quickloop::documents::Host::INLINE)
 }
 
 fn view(d: &mut dyn Document, vp: &Viewport) -> Frame {
@@ -41,7 +41,7 @@ impl PictureSource for Recorder {
 }
 
 fn placeholders(f: &Frame) -> usize {
-    f.items.iter().filter(|i| matches!(i, Item::Fill { color, .. } if *color == qlite::documents::theme::Palette::LIGHT.edge)).count()
+    f.items.iter().filter(|i| matches!(i, Item::Fill { color, .. } if *color == quickloop::documents::theme::Palette::LIGHT.edge)).count()
 }
 
 #[test]
@@ -108,7 +108,7 @@ fn a_document_cut_by_its_budget_says_so() {
     let budget = Budget::new(10);
     let kept = budget.text("A long first paragraph");
     assert!(budget.spent());
-    let mut d = FlowDocument::new("test", budget.finish(vec![para(kept)]), flow::NoPictures, qlite::documents::Host::INLINE);
+    let mut d = FlowDocument::new("test", budget.finish(vec![para(kept)]), flow::NoPictures, quickloop::documents::Host::INLINE);
     assert!(d.capped());
     let f = view(&mut d, &Viewport::new(600, 400));
     let texts = f.texts();

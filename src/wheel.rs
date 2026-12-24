@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// qlite - minimal-RAM file previewer for Windows. Copyright (C) 2026 qlite contributors. See LICENSE.
+// quickloop - minimal-RAM file previewer for Windows. Copyright (C) 2026 quickloop contributors. See LICENSE.
 
 //! Turns wheel deltas into whole notches. A mouse sends 120 per notch, but precision
 //! touchpads and smooth-scrolling mice send smaller deltas (often 30 or less), so each

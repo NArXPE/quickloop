@@ -3,9 +3,9 @@
 
 use std::path::{Path, PathBuf};
 
-use qlite::debug::{enabled, Event, KeyFocus, Metrics, PaintKind, Stamp, EVENT_NAMES, METRIC_FIELDS, STAMP_FIELDS};
-use qlite::handover::ViewerExit;
-use qlite::helper::{self, Action, HookCheck, Key, Selection};
+use quickloop::debug::{enabled, Event, KeyFocus, Metrics, PaintKind, Stamp, EVENT_NAMES, METRIC_FIELDS, STAMP_FIELDS};
+use quickloop::handover::ViewerExit;
+use quickloop::helper::{self, Action, HookCheck, Key, Selection};
 
 const STAMP: Stamp = Stamp { t: 1_700_000_000_123, pid: 42, role: "viewer", ms: 12.345 };
 const HEAD: &str = "{\"t\":1700000000123,\"pid\":42,\"role\":\"viewer\",\"ms\":12.3,";
@@ -212,8 +212,8 @@ fn debug_is_on_from_the_command_line_or_the_settings_file() {
 
 #[test]
 fn the_hook_check_says_why_a_key_was_left_alone() {
-    use qlite::file_managers::{by_class, Switches};
-    use qlite::helper::{hook_check, hook_wants, Focus, Modifiers};
+    use quickloop::file_managers::{by_class, Switches};
+    use quickloop::helper::{hook_check, hook_wants, Focus, Modifiers};
     let window = |class: &str, focus_class: &str| Focus::inside(by_class(class, Switches::default()), focus_class, || false);
     let explorer = |focus_class| window("CabinetWClass", focus_class);
     let none = Modifiers::default();

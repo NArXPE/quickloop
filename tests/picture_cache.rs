@@ -7,11 +7,10 @@ use std::{
     time::{Duration, Instant},
 };
 
-use qlite::documents::{
+use quickloop::documents::{
     pictures::{Picture, Pictures, BUDGET_BYTES},
     platform::{Platform, PORTABLE},
-    Host,
-    Bitmap, Color, Size,
+    Bitmap, Color, Host, Size,
 };
 
 static DECODES: AtomicUsize = AtomicUsize::new(0);
@@ -55,7 +54,6 @@ fn ready(p: &mut Pictures, name: &str, size: Size, bg: Color) -> std::sync::Arc<
 // One test, so the decode count is not shared with another test running alongside.
 #[test]
 fn copies_are_kept_per_size_and_background_and_dropped_past_the_budget() {
-
     // One picture shown at two sizes in the same view (a logo used twice) settles after one
     // decode per size instead of each size pushing the other out.
     let mut p = Pictures::new(host());

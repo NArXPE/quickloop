@@ -1,7 +1,7 @@
 //! Pages stacked down the window (PDF pages and pptx slides): fit-width scale, zoom,
 //! which pages are visible, the tiles to render, the render cache and the paged document.
 
-use qlite::documents::{
+use quickloop::documents::{
     page_stack::{PageStack, RenderCache},
     Rect, Size, Viewport,
 };
@@ -97,10 +97,7 @@ fn pages_render_in_bands_and_only_the_bands_in_view() {
     assert_eq!((tiles[1].src, tiles[1].dst), (Rect::new(0, 532, 984, 532), Rect::new(8, 540, 984, 532)));
 
     // Scrolled to the bottom of the page: the middle band and the short last one.
-    assert_eq!(
-        srcs(&stack, Viewport::new(1000, 700).scrolled(0, 608)),
-        [Rect::new(0, 532, 984, 532), Rect::new(0, 1064, 984, 248)]
-    );
+    assert_eq!(srcs(&stack, Viewport::new(1000, 700).scrolled(0, 608)), [Rect::new(0, 532, 984, 532), Rect::new(0, 1064, 984, 248)]);
 }
 
 #[test]
@@ -145,7 +142,7 @@ fn renders_on_screen_are_kept_even_over_budget() {
 
 // ---- the paged document and the tile loop, with fake formats --------------------------------
 
-use qlite::documents::{
+use quickloop::documents::{
     page_stack::{draw_tiled, PageSource, PagedDocument, PlacedPage, TileCache},
     Bitmap, Color, Document, FixedMeasure, Frame, Item, Measure, Steps,
 };
@@ -227,7 +224,7 @@ fn a_paged_document_draws_only_visible_pages_and_reports_when_they_change() {
     assert_eq!(doc.source().drawn, [0]);
     assert!(f.texts().contains(&"1 / 50"), "page label");
     doc.view(&vp.scrolled(0, 10), &FixedMeasure);
-    assert_eq!(doc.source().changes, [0..1], "same pages: no change reported");
+    assert_eq!(doc.source().changes, vec![0..1], "same pages: no change reported");
     doc.view(&vp.scrolled(0, 1000), &FixedMeasure);
     assert_eq!(doc.source().changes, [0..1, 0..2]);
     assert_eq!(doc.source().frames, 3);
@@ -235,7 +232,7 @@ fn a_paged_document_draws_only_visible_pages_and_reports_when_they_change() {
 
 #[test]
 fn fit_puts_a_whole_page_in_the_window() {
-    use qlite::documents::ViewMode;
+    use quickloop::documents::ViewMode;
     // 600x800 pt in 1000x700: fit-width would be 984 wide; fit-page is 684 tall (8 px margins).
     let stack = PageStack::new([(600.0, 800.0); 3]);
     let mut vp = Viewport::new(1000, 700);
@@ -254,7 +251,7 @@ fn fit_puts_a_whole_page_in_the_window() {
 
 #[test]
 fn page_scroll_and_page_at_find_page_tops() {
-    use qlite::documents::ViewMode;
+    use quickloop::documents::ViewMode;
     let stack = PageStack::new([(600.0, 800.0); 3]);
     let mut vp = Viewport::new(1000, 700);
     vp.mode = ViewMode::Fit;

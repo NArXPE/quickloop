@@ -187,12 +187,9 @@ pub fn from_xml(cust: &Node) -> Geometry {
         })
         .unwrap_or_default()
     };
-    let adjust = gds(cust.child("avLst"))
-        .into_iter()
-        .filter_map(|(k, f)| Some((k, f.get(1)?.parse().ok()?)))
-        .collect();
+    let adjust = gds(cust.child("avLst")).into_iter().filter_map(|(k, f)| Some((k, f.get(1)?.parse().ok()?))).collect();
     let guides = gds(cust.child("gdLst"));
-    let text_rect = cust.child("rect").and_then(|r| Some(["l", "t", "r", "b"].map(|k| r.attr(k).unwrap_or("0").to_string())));
+    let text_rect = cust.child("rect").map(|r| ["l", "t", "r", "b"].map(|k| r.attr(k).unwrap_or("0").to_string()));
     let pt = |n: &Node| -> Vec<String> {
         n.elems().filter(|p| p.name == "pt").flat_map(|p| [p.attr("x").unwrap_or("0").to_string(), p.attr("y").unwrap_or("0").to_string()]).collect()
     };
@@ -207,7 +204,7 @@ pub fn from_xml(cust: &Node) -> Geometry {
                     let mut def = PathDef {
                         size: num("w").zip(num("h")),
                         fill: FillMode::parse(p.attr("fill").unwrap_or("norm")),
-                        stroke: p.attr("stroke").map_or(true, |v| v != "0" && v != "false"),
+                        stroke: p.attr("stroke").is_none_or(|v| v != "0" && v != "false"),
                         cmds: Vec::new(),
                     };
                     for c in p.elems() {
@@ -410,9 +407,7 @@ fn arc(out: &mut Vec<Step>, cur: (f64, f64), wr: f64, hr: f64, st: f64, sw: f64)
 
 /// Evaluates guide formula `f` (operator then operands).
 fn eval(f: &[String], vars: &HashMap<String, f64>) -> f64 {
-    let arg = |i: usize| -> f64 {
-        f.get(i).map_or(0.0, |s| vars.get(s.as_str()).copied().or_else(|| s.parse().ok()).unwrap_or(0.0))
-    };
+    let arg = |i: usize| -> f64 { f.get(i).map_or(0.0, |s| vars.get(s.as_str()).copied().or_else(|| s.parse().ok()).unwrap_or(0.0)) };
     let (x, y, z) = (arg(1), arg(2), arg(3));
     let deg = |a: f64| a.to_degrees() * 60000.0;
     match f.first().map(String::as_str).unwrap_or("") {

@@ -1,4 +1,4 @@
-//! Plays audio and video for `qlite::documents::media` with Media Foundation's Media Session
+//! Plays audio and video for `quickloop::documents::media` with Media Foundation's Media Session
 //! and the decoders Windows has.
 //!
 //! Audio goes to Windows' audio renderer. Video goes to a sample grabber that asks for the
@@ -9,14 +9,14 @@
 //! session's clock keeps the frames in time with the sound.
 //!
 //! mf.dll and mfplat.dll (see `mfplat`) are loaded when the first file plays rather than
-//! linked, so qlite.exe still starts where Media Foundation isn't installed (Windows N
+//! linked, so quickloop.exe still starts where Media Foundation isn't installed (Windows N
 //! without the Media Feature Pack, Windows Server without its Media Foundation feature);
 //! those files then say why they can't be played.
 //!
 //! A sandboxed Viewer may not make code at run time, and Windows' Windows Media Video
 //! decoders (WMV 7 to 9, VC-1) do as they run: they would crash it on the first frame. Such
 //! a file (a `.wmv`, or any file whose video turns out to be one of those) plays in a
-//! throwaway player instead, `qlite.exe --play-media` (see `qlite::media_pipe`), which keeps
+//! throwaway player instead, `quickloop.exe --play-media` (see `quickloop::media_pipe`), which keeps
 //! every other rule, reads the file only through its pipe, and ends with the preview.
 
 use std::{
@@ -28,21 +28,20 @@ use std::{
 };
 
 use super::mfplat;
-use qlite::media_pipe::{ChildEngine, Pipes, Process, ReadAt, Wake};
-use qlite::documents::{
+use quickloop::documents::{
     media::{nv12_upright, Caps, Engine, Event, MediaInfo, Nv12, Speed, Step},
     Bitmap,
 };
+use quickloop::media_pipe::{ChildEngine, Pipes, Process, ReadAt, Wake};
 use windows::{
-    core::{implement, w, Interface, BSTR, GUID, HRESULT, IUnknown, PCWSTR, PROPVARIANT},
+    core::{implement, w, IUnknown, Interface, BSTR, GUID, HRESULT, PCWSTR, PROPVARIANT},
     Win32::{
-        Foundation::{BOOL, E_FAIL, E_NOTIMPL, S_FALSE, S_OK, STG_E_ACCESSDENIED, STG_E_INVALIDFUNCTION},
+        Foundation::{BOOL, E_FAIL, E_NOTIMPL, STG_E_ACCESSDENIED, STG_E_INVALIDFUNCTION, S_FALSE, S_OK},
         Media::MediaFoundation::*,
         System::{
             Com::{
-                CoInitializeEx, ISequentialStream_Impl, IStream, IStream_Impl, COINIT_APARTMENTTHREADED, LOCKTYPE,
-                STATFLAG, STATSTG, STGC, STGTY_STREAM, STREAM_SEEK, STREAM_SEEK_CUR, STREAM_SEEK_END,
-                STREAM_SEEK_SET,
+                CoInitializeEx, ISequentialStream_Impl, IStream, IStream_Impl, COINIT_APARTMENTTHREADED, LOCKTYPE, STATFLAG, STATSTG, STGC, STGTY_STREAM,
+                STREAM_SEEK, STREAM_SEEK_CUR, STREAM_SEEK_END, STREAM_SEEK_SET,
             },
             LibraryLoader::{GetProcAddress, LoadLibraryExW, LOAD_LIBRARY_SEARCH_SYSTEM32},
         },
@@ -50,7 +49,7 @@ use windows::{
     },
 };
 
-/// The functions qlite needs from mf.dll, found when the first file plays.
+/// The functions quickloop needs from mf.dll, found when the first file plays.
 struct Mf {
     create_session: unsafe extern "system" fn(*mut c_void, *mut *mut c_void) -> HRESULT,
     create_topology: unsafe extern "system" fn(*mut *mut c_void) -> HRESULT,
@@ -60,8 +59,7 @@ struct Mf {
     get_service: unsafe extern "system" fn(*mut c_void, *const GUID, *const GUID, *mut *mut c_void) -> HRESULT,
 }
 
-const NO_MF: &str =
-    "Windows Media Foundation isn't installed, so audio and video can't be played here (on Windows N, install the Media Feature Pack)";
+const NO_MF: &str = "Windows Media Foundation isn't installed, so audio and video can't be played here (on Windows N, install the Media Feature Pack)";
 
 fn mf() -> Result<&'static Mf, String> {
     static MF: OnceLock<Option<Mf>> = OnceLock::new();
@@ -116,21 +114,22 @@ fn reason(e: &windows::core::Error) -> String {
 const WRITES_CODE: HRESULT = MF_E_DISABLED_IN_SAFEMODE;
 
 /// Opens `path` for the preview: here, or, where its decoder would need to make code in a
-/// sandboxed Viewer, in a throwaway player process (`qlite::media_pipe`).
+/// sandboxed Viewer, in a throwaway player process (`quickloop::media_pipe`).
 pub fn open(path: &Path) -> Result<Box<dyn Engine>, String> {
     let mf = mf()?;
     // The last file's decoders and audio device are let go before this one takes its own.
     wait_closed();
-    if super::sandbox::no_run_time_code() && qlite::documents::media::needs_run_time_code(path) {
+    if super::sandbox::no_run_time_code() && quickloop::documents::media::needs_run_time_code(path) {
         return open_in_player(path);
     }
     // Where Media Foundation can't open the file by name (a contained Viewer): it reads a
     // handle of the Viewer's own instead. The name still tells it what kind of file.
     let own = || -> Result<Option<Arc<dyn ReadAt>>, String> {
-        if qlite::documents::file_access::by_name() {
+        if quickloop::documents::file_access::by_name() {
             return Ok(None);
         }
-        let file = qlite::documents::file_access::open_own(path).map_err(|e| reason(&windows::core::Error::from_hresult(HRESULT::from_win32(e.raw_os_error().unwrap_or(5) as u32))))?;
+        let file = quickloop::documents::file_access::open_own(path)
+            .map_err(|e| reason(&windows::core::Error::from_hresult(HRESULT::from_win32(e.raw_os_error().unwrap_or(5) as u32))))?;
         Ok(Some(Arc::new(file)))
     };
     match unsafe { MfEngine::open(mf, path, own()?, Arc::new(super::platform::wake)) } {
@@ -147,10 +146,10 @@ pub fn open(path: &Path) -> Result<Box<dyn Engine>, String> {
 /// How long the Viewer waits for a throwaway player to open its file.
 const PLAYER_OPEN_LIMIT: Duration = Duration::from_secs(15);
 
-/// Plays `path` in a throwaway player (`qlite.exe --play-media`): started by the Helper for a
+/// Plays `path` in a throwaway player (`quickloop.exe --play-media`): started by the Helper for a
 /// sandboxed Viewer, which may start no process; the Viewer reads the file for it.
 fn open_in_player(path: &Path) -> Result<Box<dyn Engine>, String> {
-    let file: Arc<dyn ReadAt> = Arc::new(qlite::documents::file_access::open_own(path).map_err(|_| "This file couldn't be read".to_string())?);
+    let file: Arc<dyn ReadAt> = Arc::new(quickloop::documents::file_access::open_own(path).map_err(|_| "This file couldn't be read".to_string())?);
     let pipes = spawn_player().map_err(|e| {
         super::trace(&format!("video player not started: {e}"));
         "The video player couldn't be started".to_string()
@@ -158,7 +157,8 @@ fn open_in_player(path: &Path) -> Result<Box<dyn Engine>, String> {
     // Only the name goes to the player (its type, for the decoder), never the folder.
     let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
     super::trace(&format!("video plays in its own process: {name}"));
-    let engine = ChildEngine::open(pipes, &name, file, Arc::new(super::platform::wake), |text| super::trace(&format!("player: {text}")), PLAYER_OPEN_LIMIT)?.mute_first(muted());
+    let engine = ChildEngine::open(pipes, &name, file, Arc::new(super::platform::wake), |text| super::trace(&format!("player: {text}")), PLAYER_OPEN_LIMIT)?
+        .mute_first(muted());
     Ok(Box::new(engine))
 }
 
@@ -195,8 +195,8 @@ impl Process for Player {
     }
 }
 
-/// `qlite.exe --play-media`: plays the one file the Viewer sends over stdin, until the Viewer
-/// lets it go (see `qlite::media_pipe`).
+/// `quickloop.exe --play-media`: plays the one file the Viewer sends over stdin, until the Viewer
+/// lets it go (see `quickloop::media_pipe`).
 pub fn serve_player() {
     // No window and no message loop here: Media Foundation's objects live in the
     // multithreaded apartment (the open's own single-threaded ask is then refused, harmlessly).
@@ -206,7 +206,7 @@ pub fn serve_player() {
     let Ok(mf) = mf() else { return };
     let stdin = std::io::stdin();
     let stdout = std::io::stdout();
-    qlite::media_pipe::serve(stdin, stdout, |name, file, wake| {
+    quickloop::media_pipe::serve(stdin, stdout, |name, file, wake| {
         let engine = unsafe { MfEngine::open(mf, Path::new(name), Some(file), wake) }.map_err(|e| reason(&e))?;
         Ok(Box::new(engine) as Box<dyn Engine>)
     });
@@ -368,7 +368,7 @@ struct Free<T>(T);
 unsafe impl<T> Send for Free<T> {}
 
 /// The Media Session for one file, taking the transport's steps one at a time. The rules for
-/// which step comes next are `qlite::documents::media::Transport`'s.
+/// which step comes next are `quickloop::documents::media::Transport`'s.
 struct MfEngine {
     session: IMFMediaSession,
     rate: Option<IMFRateControl>,
@@ -414,7 +414,10 @@ impl MfEngine {
     unsafe fn build(mf: &'static Mf, source: &IMFMediaSource, wake: Wake) -> windows::core::Result<MfEngine> {
         let pd = source.CreatePresentationDescriptor()?;
         let duration = pd.GetUINT64(&MF_PD_DURATION).ok().map(|d| Duration::from_nanos(d.saturating_mul(100)));
-        let shared = Arc::new(Shared { wake, state: Mutex::new(Inner { events: Vec::new(), speed: Speed::Normal, shape: None, frame: None, frames: 0, first_last: None }) });
+        let shared = Arc::new(Shared {
+            wake,
+            state: Mutex::new(Inner { events: Vec::new(), speed: Speed::Normal, shape: None, frame: None, frames: 0, first_last: None }),
+        });
         let topology: IMFTopology = out(|p| (mf.create_topology)(p))?;
         let (mut audio, mut video) = (false, false);
         for i in 0..pd.GetStreamDescriptorCount()? {
@@ -494,8 +497,7 @@ impl MfEngine {
         // Speed 0 shows one frame and holds it: how a paused video shows where it is.
         let still = video
             && rate.is_some()
-            && service::<IMFRateSupport>(mf, &session, &MF_RATE_CONTROL_SERVICE)
-                .is_ok_and(|r| r.IsRateSupported(false, 0.0, std::ptr::null_mut()).is_ok());
+            && service::<IMFRateSupport>(mf, &session, &MF_RATE_CONTROL_SERVICE).is_ok_and(|r| r.IsRateSupported(false, 0.0, std::ptr::null_mut()).is_ok());
         // A file with no sound has nothing to mute.
         let caps = Caps { scrub: still, mute_first: audio && muted(), sound: audio };
         Ok(MfEngine { session, rate, clock: None, shared, info, caps, closed: Some(closed) })
@@ -558,9 +560,9 @@ fn pump(session: &IMFMediaSession, shared: &Shared) {
     }
 }
 
-/// `QLITE_MUTE` set: play with the sound off, for testing on a machine someone is using.
+/// `QUICKLOOP_MUTE` set: play with the sound off, for testing on a machine someone is using.
 fn muted() -> bool {
-    std::env::var_os("QLITE_MUTE").is_some()
+    std::env::var_os("QUICKLOOP_MUTE").is_some()
 }
 
 /// A video type's picture size: its display aperture where it has one (the decoder's frame
@@ -590,9 +592,7 @@ unsafe fn writes_code(native: &IMFMediaType) -> bool {
 }
 
 unsafe fn gives_nv12(native: &IMFMediaType) -> bool {
-    native.GetGUID(&MF_MT_SUBTYPE).is_ok_and(|g| {
-        [MFVideoFormat_H264, MFVideoFormat_HEVC, MFVideoFormat_VP90, MFVideoFormat_MP4V].contains(&g)
-    })
+    native.GetGUID(&MF_MT_SUBTYPE).is_ok_and(|g| [MFVideoFormat_H264, MFVideoFormat_HEVC, MFVideoFormat_VP90, MFVideoFormat_MP4V].contains(&g))
 }
 
 /// The grabber's type for the decoder's own frames: NV12 at the decoder's size, keeping the
@@ -611,10 +611,8 @@ unsafe fn raw_type(native: &IMFMediaType) -> windows::core::Result<(IMFMediaType
             t.SetUINT64(key, v)?;
         }
     }
-    let turn = match native.GetUINT32(&MF_MT_VIDEO_ROTATION) {
-        Ok(r @ (90 | 180 | 270)) => r,
-        _ => 0,
-    };
+    let turn = native.GetUINT32(&MF_MT_VIDEO_ROTATION).unwrap_or(0);
+    let turn = if matches!(turn, 90 | 180 | 270) { turn } else { 0 };
     if turn != 0 {
         t.SetUINT32(&MF_MT_VIDEO_ROTATION, turn)?;
     }
@@ -663,12 +661,8 @@ unsafe fn describe(native: &IMFMediaType, rgb: &IMFMediaType) -> String {
     let sub = native.GetGUID(&MF_MT_SUBTYPE).map(|g| g.data1.to_le_bytes()).unwrap_or_default();
     let codec: String = sub.iter().map(|&b| if b.is_ascii_graphic() { b as char } else { '?' }).collect();
     let size = |t: &IMFMediaType| t.GetUINT64(&MF_MT_FRAME_SIZE).map(|s| format!("{}x{}", s >> 32, s as u32)).unwrap_or_default();
-    let fps = native
-        .GetUINT64(&MF_MT_FRAME_RATE)
-        .ok()
-        .filter(|r| *r as u32 != 0)
-        .map(|r| format!("{:.2}", (r >> 32) as f64 / (r as u32) as f64))
-        .unwrap_or_default();
+    let fps =
+        native.GetUINT64(&MF_MT_FRAME_RATE).ok().filter(|r| *r as u32 != 0).map(|r| format!("{:.2}", (r >> 32) as f64 / (r as u32) as f64)).unwrap_or_default();
     let turn = native.GetUINT32(&MF_MT_VIDEO_ROTATION).unwrap_or(0);
     format!("video {codec} {} fps {fps} rotation {turn}, grabber {}", size(native), size(rgb))
 }
@@ -722,7 +716,11 @@ unsafe fn feeder(node: &IMFTopologyNode) -> String {
             } else {
                 let mft = up.GetObject().ok().and_then(|o| o.cast::<IMFTransform>().ok());
                 let xvp = mft.as_ref().and_then(|m| m.cast::<IMFVideoProcessorControl>().ok()).is_some();
-                if xvp { "video processor".into() } else { "decoder".into() }
+                if xvp {
+                    "video processor".into()
+                } else {
+                    "decoder".into()
+                }
             }
         }
         Ok(MF_TOPOLOGY_SOURCESTREAM_NODE) => "source".into(),
@@ -753,8 +751,7 @@ impl Engine for MfEngine {
 
     fn clock(&self) -> Duration {
         // The cached clock is filled in by `run`; before that, read it fresh.
-        let clock: Option<IMFPresentationClock> =
-            self.clock.clone().or_else(|| unsafe { self.session.GetClock().ok().and_then(|c| c.cast().ok()) });
+        let clock: Option<IMFPresentationClock> = self.clock.clone().or_else(|| unsafe { self.session.GetClock().ok().and_then(|c| c.cast().ok()) });
         let t = clock.and_then(|c| unsafe { c.GetTime() }.ok()).unwrap_or(0);
         Duration::from_nanos((t.max(0) as u64).saturating_mul(100))
     }
@@ -795,17 +792,17 @@ impl Engine for MfEngine {
                     Ok(mf) => service::<IMFSimpleAudioVolume>(mf, &self.session, &MR_POLICY_VOLUME_SERVICE).and_then(|v| v.SetMute(true)),
                     Err(_) => Err(MF_E_SHUTDOWN.into()),
                 },
-                // This session's own volume, under Windows' volume for qlite: the mixer and
+                // This session's own volume, under Windows' volume for quickloop: the mixer and
                 // other programs are left alone.
                 Step::Volume(v) => match mf() {
                     Ok(mf) => service::<IMFSimpleAudioVolume>(mf, &self.session, &MR_POLICY_VOLUME_SERVICE)
-                        .and_then(|s| s.SetMasterVolume(qlite::documents::media::gain(v))),
+                        .and_then(|s| s.SetMasterVolume(quickloop::documents::media::gain(v))),
                     Err(_) => Err(MF_E_SHUTDOWN.into()),
                 },
             }
         };
         done.map_err(|e| match step {
-            Step::Mute => "Muted test mode (QLITE_MUTE): the sound couldn't be turned off, so it doesn't play".to_string(),
+            Step::Mute => "Muted test mode (QUICKLOOP_MUTE): the sound couldn't be turned off, so it doesn't play".to_string(),
             _ => reason(&e),
         })
     }

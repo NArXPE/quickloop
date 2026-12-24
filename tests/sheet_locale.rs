@@ -3,7 +3,7 @@
 
 mod support;
 
-use qlite::documents::{self, FixedMeasure, OpenContext, Viewport};
+use quickloop::documents::{self, FixedMeasure, OpenContext, Viewport};
 use support::{write_xlsx_raw, RawSheet, TempDir};
 
 #[test]

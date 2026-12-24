@@ -41,8 +41,8 @@ impl Rng {
 }
 
 const WORDS: &[&str] = &[
-    "preview", "window", "memory", "page", "render", "index", "scroll", "budget", "tile", "cache", "row",
-    "column", "explorer", "file", "helper", "viewer", "paint", "frame", "document", "quick", "light",
+    "preview", "window", "memory", "page", "render", "index", "scroll", "budget", "tile", "cache", "row", "column", "explorer", "file", "helper", "viewer",
+    "paint", "frame", "document", "quick", "light",
 ];
 
 fn sentence(r: &mut Rng, words: usize) -> String {
@@ -91,11 +91,9 @@ fn pdf(path: &Path, pages: usize) -> std::io::Result<()> {
             px.extend([(x + n).min(255) as u8, (y + n).min(255) as u8, ((x + y) / 2) as u8]);
         }
     }
-    let mut img = format!(
-        "<< /Type /XObject /Subtype /Image /Width {iw} /Height {ih} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Length {} >>\nstream\n",
-        px.len()
-    )
-    .into_bytes();
+    let mut img =
+        format!("<< /Type /XObject /Subtype /Image /Width {iw} /Height {ih} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Length {} >>\nstream\n", px.len())
+            .into_bytes();
     img.extend(&px);
     img.extend(b"\nendstream");
     obj(&mut out, &mut pos, 4, &img)?;

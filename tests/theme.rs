@@ -3,13 +3,13 @@
 
 mod support;
 
-use qlite::documents::{
+use quickloop::documents::{
     self,
     theme::{self, Choice, Palette},
     view_with_tabs, Color, Document, FixedMeasure, Frame, Item, OpenContext, Viewport,
 };
-use qlite::helper::{Action, Event, Helper, TrayCommand};
-use qlite::settings::{self, Settings};
+use quickloop::helper::{Action, Event, Helper, TrayCommand};
+use quickloop::settings::{self, Settings};
 use support::{write_xlsx, Cell, TempDir};
 
 fn luma(c: Color) -> f32 {
@@ -50,7 +50,7 @@ fn plain_documents(dir: &TempDir) -> Vec<(&'static str, Box<dyn Document>)> {
     write_xlsx(&x, &[("One", vec![vec![Cell::S("name"), Cell::N(4.5)]]), ("Two", vec![vec![Cell::S("x")]])]);
     vec![
         ("txt", open(dir, "notes.txt", b"first line\nsecond line\n")),
-        ("json", open(dir, "data.json", br#"{"name": "qlite", "n": 12.5, "ok": true, "none": null}"#)),
+        ("json", open(dir, "data.json", br#"{"name": "Quickloop", "n": 12.5, "ok": true, "none": null}"#)),
         ("xml", open(dir, "a.xml", b"<?xml version=\"1.0\"?>\n<root id=\"7\"><!-- note -->a &amp; b<![CDATA[x]]></root>\n")),
         ("csv", open(dir, "t.csv", b"a,b,c\n1,2,3\n4,5,6\n")),
         ("markdown", open(dir, "readme.md", MARKDOWN.as_bytes())),

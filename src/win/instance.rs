@@ -1,6 +1,6 @@
 //! Single instance per user session (session-local named mutexes) and the Viewer hand-over:
 //! a WM_COPYDATA message carrying a path to the Preview window, and the ready event.
-//! The protocol is `qlite::handover`; this is only the Win32 plumbing.
+//! The protocol is `quickloop::handover`; this is only the Win32 plumbing.
 
 use std::{
     ffi::OsString,
@@ -8,7 +8,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use qlite::handover::{HELPER_WINDOW_CLASS, PINNED_PROP, VIEWER_READY_EVENT, VIEWER_WINDOW_CLASS};
+use quickloop::handover::{HELPER_WINDOW_CLASS, PINNED_PROP, VIEWER_READY_EVENT, VIEWER_WINDOW_CLASS};
 use windows::{
     core::{PCWSTR, PWSTR},
     Win32::{
@@ -16,13 +16,13 @@ use windows::{
         System::{
             DataExchange::COPYDATASTRUCT,
             Threading::{
-                CreateEventW, CreateMutexW, OpenEventW, OpenMutexW, OpenProcess, QueryFullProcessImageNameW, SetEvent, EVENT_MODIFY_STATE,
-                PROCESS_NAME_FORMAT, PROCESS_QUERY_LIMITED_INFORMATION, SYNCHRONIZATION_SYNCHRONIZE,
+                CreateEventW, CreateMutexW, OpenEventW, OpenMutexW, OpenProcess, QueryFullProcessImageNameW, SetEvent, EVENT_MODIFY_STATE, PROCESS_NAME_FORMAT,
+                PROCESS_QUERY_LIMITED_INFORMATION, SYNCHRONIZATION_SYNCHRONIZE,
             },
         },
         UI::WindowsAndMessaging::{
-            FindWindowExW, GetPropW, GetWindowThreadProcessId, RemovePropW, SendMessageTimeoutW, SetPropW, HWND_MESSAGE,
-            SMTO_ABORTIFHUNG, WM_CLOSE, WM_COPYDATA,
+            FindWindowExW, GetPropW, GetWindowThreadProcessId, RemovePropW, SendMessageTimeoutW, SetPropW, HWND_MESSAGE, SMTO_ABORTIFHUNG, WM_CLOSE,
+            WM_COPYDATA,
         },
     },
 };
@@ -137,19 +137,19 @@ pub fn pinned_windows() -> Vec<HWND> {
     preview_windows().into_iter().filter(|&h| is_pinned(h)).collect()
 }
 
-/// [`viewer_window`], but only a window of a process running this same qlite.exe: the one
+/// [`viewer_window`], but only a window of a process running this same quickloop.exe: the one
 /// files are handed to. Any program may register a window of the Preview's class, and it
 /// would otherwise be sent every file the user selects.
 pub fn our_viewer_window() -> Option<HWND> {
     preview_windows().into_iter().find(|&h| !is_pinned(h) && runs_our_exe(h))
 }
 
-/// [`pinned_windows`] of processes running this same qlite.exe.
+/// [`pinned_windows`] of processes running this same quickloop.exe.
 pub fn our_pinned_windows() -> Vec<HWND> {
     pinned_windows().into_iter().filter(|&h| runs_our_exe(h)).collect()
 }
 
-/// Whether the process that owns `hwnd` runs this same qlite.exe.
+/// Whether the process that owns `hwnd` runs this same quickloop.exe.
 fn runs_our_exe(hwnd: HWND) -> bool {
     let mut pid = 0u32;
     unsafe {
@@ -161,7 +161,7 @@ fn runs_our_exe(hwnd: HWND) -> bool {
     }
 }
 
-/// Whether `process` (opened with at least query-limited rights) runs this same qlite.exe.
+/// Whether `process` (opened with at least query-limited rights) runs this same quickloop.exe.
 pub fn same_exe(process: HANDLE) -> bool {
     static OURS: std::sync::OnceLock<String> = std::sync::OnceLock::new();
     let ours = OURS.get_or_init(|| std::env::current_exe().map(|p| p.to_string_lossy().into_owned()).unwrap_or_default());
@@ -194,9 +194,7 @@ pub fn set_pinned(hwnd: HWND, pinned: bool) {
 /// The Helper's message-only window, where Viewers report pin changes.
 pub fn helper_window() -> Option<HWND> {
     let class = wide(HELPER_WINDOW_CLASS);
-    unsafe {
-        FindWindowExW(HWND_MESSAGE, None, PCWSTR(class.as_ptr()), PCWSTR::null()).ok().filter(|h| !h.0.is_null())
-    }
+    unsafe { FindWindowExW(HWND_MESSAGE, None, PCWSTR(class.as_ptr()), PCWSTR::null()).ok().filter(|h| !h.0.is_null()) }
 }
 
 /// How a window answered a message sent with [`send_answer`].
@@ -209,7 +207,7 @@ pub enum Answer {
     Silent,
 }
 
-/// Sends a tagged WM_COPYDATA (see `qlite::handover`), with a path or nothing. True if the
+/// Sends a tagged WM_COPYDATA (see `quickloop::handover`), with a path or nothing. True if the
 /// window answered nonzero.
 pub fn send(hwnd: HWND, tag: usize, path: Option<&Path>) -> bool {
     send_answer(hwnd, tag, path) == Answer::Yes
@@ -227,22 +225,11 @@ pub fn send_answer(hwnd: HWND, tag: usize, path: Option<&Path>) -> Answer {
 /// [`send`], with the window's whole answer; Err (No or Silent) if it gave none.
 pub fn send_value(hwnd: HWND, tag: usize, path: Option<&Path>) -> Result<usize, Answer> {
     let data: Vec<u16> = path.map(|p| p.as_os_str().encode_wide().collect()).unwrap_or_default();
-    let cds = COPYDATASTRUCT {
-        dwData: tag,
-        cbData: (data.len() * 2) as u32,
-        lpData: if data.is_empty() { std::ptr::null_mut() } else { data.as_ptr() as *mut _ },
-    };
+    let cds =
+        COPYDATASTRUCT { dwData: tag, cbData: (data.len() * 2) as u32, lpData: if data.is_empty() { std::ptr::null_mut() } else { data.as_ptr() as *mut _ } };
     let mut result = 0usize;
     unsafe {
-        let ok = SendMessageTimeoutW(
-            hwnd,
-            WM_COPYDATA,
-            WPARAM(0),
-            LPARAM(&cds as *const COPYDATASTRUCT as isize),
-            SMTO_ABORTIFHUNG,
-            3000,
-            Some(&mut result),
-        );
+        let ok = SendMessageTimeoutW(hwnd, WM_COPYDATA, WPARAM(0), LPARAM(&cds as *const COPYDATASTRUCT as isize), SMTO_ABORTIFHUNG, 3000, Some(&mut result));
         if ok.0 != 0 {
             Ok(result)
         } else if GetLastError() == ERROR_TIMEOUT {
@@ -281,17 +268,17 @@ pub fn close(hwnd: HWND) {
     }
 }
 
-/// `qlite.exe --switch <path>` and `--close`: tell the live Preview, if one is open in this
+/// `quickloop.exe --switch <path>` and `--close`: tell the live Preview, if one is open in this
 /// session, and never open one. Pinned windows are left alone.
-pub fn remote(remote: &qlite::cli::Remote) {
-    use qlite::cli::Remote;
+pub fn remote(remote: &quickloop::cli::Remote) {
+    use quickloop::cli::Remote;
     let Some(hwnd) = our_viewer_window() else { return };
     match remote {
         Remote::Switch(path, host) => {
             if let Some(spec) = host {
-                let _ = send(hwnd, qlite::handover::HOST, Some(Path::new(spec)));
+                let _ = send(hwnd, quickloop::handover::HOST, Some(Path::new(spec)));
             }
-            let _ = super::container::deliver(hwnd, qlite::handover::How::Switch, path);
+            let _ = super::container::deliver(hwnd, quickloop::handover::How::Switch, path);
         }
         Remote::Close => close(hwnd),
         Remote::Nothing => {}

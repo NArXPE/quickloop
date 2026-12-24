@@ -14,7 +14,11 @@ use super::{Align, Item, Measure, Rect, TextStyle, Wrapped};
 pub enum Atom {
     Text(String, TextStyle),
     /// Something drawn by the caller (`id` is theirs) in a `w` x `h` box on the line.
-    Box { w: i32, h: i32, id: usize },
+    Box {
+        w: i32,
+        h: i32,
+        id: usize,
+    },
     /// A forced line break.
     Break,
 }
@@ -63,7 +67,7 @@ pub fn layout(atoms: &[Atom], width: i32, empty: &TextStyle, m: &dyn Measure) ->
     let mut lines = Vec::new();
     let mut cur: Vec<Unit> = Vec::new();
     let mut cur_w = 0; // including trailing whitespace of the last unit
-    // Whether the line being filled continues the one above after a wrap.
+                       // Whether the line being filled continues the one above after a wrap.
     let mut wrap_next = false;
     let mut i = 0;
     while i < units.len() {
@@ -107,15 +111,7 @@ pub fn height(lines: &[Line]) -> i32 {
 /// Places `lines` with their top-left at (`x`, `y`) in a column `width` wide, aligned as asked:
 /// text becomes [`Item::Text`] in `out`, and `on_box` is called with each box's rect and id.
 /// Returns the y below the last line.
-pub fn emit(
-    lines: &[Line],
-    x: i32,
-    mut y: i32,
-    width: i32,
-    align: Align,
-    out: &mut Vec<Item>,
-    mut on_box: impl FnMut(Rect, usize),
-) -> i32 {
+pub fn emit(lines: &[Line], x: i32, mut y: i32, width: i32, align: Align, out: &mut Vec<Item>, mut on_box: impl FnMut(Rect, usize)) -> i32 {
     for line in lines {
         let dx = match align {
             Align::Left => 0,

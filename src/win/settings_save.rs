@@ -10,8 +10,8 @@ use windows::{
     },
 };
 
-use qlite::handover::{save_message, SAVE_SETTING, VIEW};
-use qlite::settings::{self, Change};
+use quickloop::handover::{save_message, SAVE_SETTING, VIEW};
+use quickloop::settings::{self, Change};
 
 /// Makes `change` in the settings file. The Helper writes it when one is running: a
 /// sandboxed Viewer can't, and one writer keeps saves in order and off this window's thread.

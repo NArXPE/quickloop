@@ -16,11 +16,8 @@ const BAR_MAX: f64 = 900.0;
 pub fn looks(rules: &[CondFormat], values: &HashMap<(u32, u32), f64>) -> HashMap<(u32, u32), CondLook> {
     let mut out: HashMap<(u32, u32), CondLook> = HashMap::new();
     for rule in rules {
-        let cells: Vec<((u32, u32), f64)> = values
-            .iter()
-            .filter(|((r, c), _)| rule.ranges.iter().any(|m| m.contains(*r as usize, *c as usize)))
-            .map(|(&at, &v)| (at, v))
-            .collect();
+        let cells: Vec<((u32, u32), f64)> =
+            values.iter().filter(|((r, c), _)| rule.ranges.iter().any(|m| m.contains(*r as usize, *c as usize))).map(|(&at, &v)| (at, v)).collect();
         if cells.is_empty() {
             continue;
         }

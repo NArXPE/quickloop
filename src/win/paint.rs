@@ -1,8 +1,12 @@
 //! Paints a document [`Frame`] with GDI, and measures text for the document layer.
 
-use std::{cell::{Cell, RefCell}, collections::HashMap, time::Instant};
+use std::{
+    cell::{Cell, RefCell},
+    collections::HashMap,
+    time::Instant,
+};
 
-use qlite::documents::{Align, Color, Family, Frame, Item, Measure, Rect, TextStyle};
+use quickloop::documents::{Align, Color, Family, Frame, Item, Measure, Rect, TextStyle};
 use windows::{
     core::{w, PCWSTR},
     Win32::{
@@ -46,15 +50,7 @@ impl Gdi {
     }
 
     fn font(&self, s: &TextStyle) -> HFONT {
-        let key = FontKey {
-            size: s.size,
-            family: s.family,
-            bold: s.bold,
-            italic: s.italic,
-            underline: s.underline,
-            strike: s.strike,
-            angle: s.angle,
-        };
+        let key = FontKey { size: s.size, family: s.family, bold: s.bold, italic: s.italic, underline: s.underline, strike: s.strike, angle: s.angle };
         *self.fonts.borrow_mut().entry(key).or_insert_with(|| unsafe {
             self.fonts_created.set(self.fonts_created.get() + 1);
             let loaded: Vec<u16>;
@@ -65,7 +61,7 @@ impl Gdi {
                 Family::Icons => w!("Segoe MDL2 Assets"),
                 Family::FluentIcons => w!("Segoe Fluent Icons"),
                 // A font file's own face, loaded for this process while its preview is open.
-                Family::Loaded(id) => match qlite::documents::font::face_name(id) {
+                Family::Loaded(id) => match quickloop::documents::font::face_name(id) {
                     Some(name) => {
                         loaded = name.encode_utf16().chain([0]).collect();
                         PCWSTR(loaded.as_ptr())
@@ -167,14 +163,26 @@ pub unsafe fn paint_buffered(hdc: HDC, gdi: &Gdi, frame: &Frame, client: RECT) -
     st
 }
 
+/// Paints `frame` straight onto `hdc` without filling its background, so a DWM Mica/Acrylic
+/// backdrop shows through the unpainted parts (text, rules and filled shapes still draw).
+pub unsafe fn paint_over_backdrop(hdc: HDC, gdi: &Gdi, frame: &Frame, client: RECT) -> PaintStats {
+    paint_frame_inner(hdc, gdi, frame, client, false)
+}
+
 /// Paints `frame` onto `hdc`, whose client area is `client`.
 pub unsafe fn paint_frame(hdc: HDC, gdi: &Gdi, frame: &Frame, client: RECT) -> PaintStats {
+    paint_frame_inner(hdc, gdi, frame, client, true)
+}
+
+unsafe fn paint_frame_inner(hdc: HDC, gdi: &Gdi, frame: &Frame, client: RECT, fill_background: bool) -> PaintStats {
     let fonts_before = gdi.fonts_created.get();
     let mut st = PaintStats::default();
     let ms = |t: Instant| t.elapsed().as_secs_f64() * 1000.0;
     let mut brushes: HashMap<Color, HBRUSH> = HashMap::new();
     let mut brush = |c: Color| *brushes.entry(c).or_insert_with(|| CreateSolidBrush(colorref(c)));
-    FillRect(hdc, &client, brush(frame.background));
+    if fill_background {
+        FillRect(hdc, &client, brush(frame.background));
+    }
     SetBkMode(hdc, TRANSPARENT);
     let old_font = SelectObject(hdc, GetStockObject(DEFAULT_GUI_FONT));
     // Shapes are drawn with GDI+, which holds the DC until released before GDI draws again.
@@ -227,37 +235,10 @@ pub unsafe fn paint_frame(hdc: HDC, gdi: &Gdi, frame: &Frame, client: RECT) -> P
             Item::Bitmap { rect: r, bitmap } => {
                 let bmi = bitmap_info(bitmap.width, bitmap.height);
                 if r.w == bitmap.width && r.h == bitmap.height {
-                    SetDIBitsToDevice(
-                        hdc,
-                        r.x,
-                        r.y,
-                        r.w as u32,
-                        r.h as u32,
-                        0,
-                        0,
-                        0,
-                        r.h as u32,
-                        bitmap.bgrx.as_ptr().cast(),
-                        &bmi,
-                        DIB_RGB_COLORS,
-                    );
+                    SetDIBitsToDevice(hdc, r.x, r.y, r.w as u32, r.h as u32, 0, 0, 0, r.h as u32, bitmap.bgrx.as_ptr().cast(), &bmi, DIB_RGB_COLORS);
                 } else {
                     SetStretchBltMode(hdc, HALFTONE);
-                    StretchDIBits(
-                        hdc,
-                        r.x,
-                        r.y,
-                        r.w,
-                        r.h,
-                        0,
-                        0,
-                        bitmap.width,
-                        bitmap.height,
-                        Some(bitmap.bgrx.as_ptr().cast()),
-                        &bmi,
-                        DIB_RGB_COLORS,
-                        SRCCOPY,
-                    );
+                    StretchDIBits(hdc, r.x, r.y, r.w, r.h, 0, 0, bitmap.width, bitmap.height, Some(bitmap.bgrx.as_ptr().cast()), &bmi, DIB_RGB_COLORS, SRCCOPY);
                 }
                 st.bitmap_ms += ms(t);
             }
@@ -306,12 +287,12 @@ unsafe fn paint_marks(hdc: HDC, marks: &[Rect]) {
 
 /// Whether `bitmap` holds all the pixels its size says (positive sides, worked out without
 /// wrapping): Windows reads that many from it, so a short one is never handed over.
-fn whole(bitmap: &qlite::documents::Bitmap) -> bool {
+fn whole(bitmap: &quickloop::documents::Bitmap) -> bool {
     bitmap.width > 0 && bitmap.height > 0 && (bitmap.width as u64 * bitmap.height as u64 * 4) <= bitmap.bgrx.len() as u64
 }
 
 /// A picture with premultiplied alpha, blended over what is already drawn.
-unsafe fn paint_see_through(hdc: HDC, r: Rect, bitmap: &qlite::documents::Bitmap) {
+unsafe fn paint_see_through(hdc: HDC, r: Rect, bitmap: &quickloop::documents::Bitmap) {
     if r.w <= 0 || r.h <= 0 || !whole(bitmap) {
         return;
     }

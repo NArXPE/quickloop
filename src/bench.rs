@@ -63,12 +63,7 @@ impl Verdict {
         t.sort_by(f64::total_cmp);
         let ttfp_ms = t[t.len() / 2];
         let peak_ws_mb = runs.iter().map(|r| r.peak_ws_mb).fold(0.0, f64::max);
-        Verdict {
-            ttfp_ms,
-            peak_ws_mb,
-            ttfp_pass: ttfp_ms < budget.ttfp_ms,
-            peak_ws_pass: peak_ws_mb < budget.peak_ws_mb,
-        }
+        Verdict { ttfp_ms, peak_ws_mb, ttfp_pass: ttfp_ms < budget.ttfp_ms, peak_ws_pass: peak_ws_mb < budget.peak_ws_mb }
     }
 
     pub fn pass(&self) -> bool {
@@ -137,14 +132,6 @@ pub fn scroll_script(doc: &mut dyn Document, vp: Viewport, m: &dyn Measure) -> S
 impl ScrollRun {
     /// `file,end_ms,page_up_ms,end_views,peak_ws_mb,private_mb`; commas in the name become spaces.
     pub fn csv_row(&self) -> String {
-        format!(
-            "{},{:.1},{:.1},{},{:.1},{:.1}\n",
-            self.file.replace(',', " "),
-            self.end_ms,
-            self.page_up_ms,
-            self.end_views,
-            self.peak_ws_mb,
-            self.private_mb
-        )
+        format!("{},{:.1},{:.1},{},{:.1},{:.1}\n", self.file.replace(',', " "), self.end_ms, self.page_up_ms, self.end_views, self.peak_ws_mb, self.private_mb)
     }
 }

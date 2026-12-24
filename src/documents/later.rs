@@ -40,11 +40,7 @@ impl Host {
     /// Starts `job`, which answers `Some` once, or `None` when it has nothing to say (it
     /// failed, or gave up because its stop flag was set). The window is woken after an
     /// answer. Errs only if the job couldn't be started.
-    pub fn start<T: Send + 'static>(
-        self,
-        name: &'static str,
-        job: impl FnOnce(&AtomicBool) -> Option<T> + Send + 'static,
-    ) -> io::Result<Later<T>> {
+    pub fn start<T: Send + 'static>(self, name: &'static str, job: impl FnOnce(&AtomicBool) -> Option<T> + Send + 'static) -> io::Result<Later<T>> {
         let (tx, rx) = mpsc::channel();
         let stop = Arc::new(AtomicBool::new(false));
         let flag = Arc::clone(&stop);

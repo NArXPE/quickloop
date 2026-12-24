@@ -1,4 +1,4 @@
-//! Picture decoding: which reader turns a picture into pixels, for every picture qlite shows.
+//! Picture decoding: which reader turns a picture into pixels, for every picture quickloop shows.
 //!
 //! A picture comes from a file (a Preview of a .jpg, a picture opened inside an email's
 //! attachment list) or from bytes already in memory (a picture inside a Word, PowerPoint or
@@ -25,7 +25,8 @@ use crate::photo_pipe::{self, ChildPhoto, Decoder};
 use super::{
     icon,
     image::{self, metafile_kind, MetafileSource, Source},
-    platform::Platform, psd, raw, svg, webp, Bitmap, Color, Size,
+    platform::Platform,
+    psd, raw, svg, webp, Bitmap, Color, Size,
 };
 
 /// How much of a picture's start [`reader_for`] looks at. An EMF says what it is 40 bytes in.

@@ -21,12 +21,12 @@ use std::{collections::HashMap, path::Path, rc::Rc, sync::Arc};
 use super::{
     drawing::{self, FillMode, Outline, Step},
     flow::{self, family_for, RunStyle},
-    pictures::{Picture, Pictures},
     ooxml::{
         color::{self, Scheme, Slot},
         on_off, Node, Package, PartError, Rel,
     },
     page_stack::{PageSource, PageStack, PagedDocument, PlacedPage},
+    pictures::{Picture, Pictures},
     rich::{self, Atom},
     theme::Palette,
     Align, Brush, Color, Dash, Document, Format, Frame, Item, Measure, OpenContext, Pen, Rect, Seg, Size, Vector,
@@ -279,11 +279,8 @@ impl Theme {
             "noFill" => Some(None),
             "solidFill" => Some(self.color_in_ph(f, ph).map(Paint::Solid)),
             "gradFill" => {
-                let mut stops: Vec<(f32, Color)> = f
-                    .child("gsLst")?
-                    .elems()
-                    .filter_map(|g| Some(((g.int("pos")? as f32 / 100_000.0).clamp(0.0, 1.0), self.color_in_ph(g, ph)?)))
-                    .collect();
+                let mut stops: Vec<(f32, Color)> =
+                    f.child("gsLst")?.elems().filter_map(|g| Some(((g.int("pos")? as f32 / 100_000.0).clamp(0.0, 1.0), self.color_in_ph(g, ph)?))).collect();
                 if stops.is_empty() {
                     return Some(None);
                 }
@@ -310,7 +307,6 @@ impl Theme {
         let style = list.get(usize::try_from(i).ok()?)?;
         self.paint_of(style, ph).or_else(|| ph.map(|c| Some(Paint::Solid(c))))
     }
-
 }
 
 /// A fill: one colour, or colours along a line at `angle` degrees clockwise from left-to-right.
@@ -402,10 +398,19 @@ struct Line {
 #[derive(Clone)]
 enum Shape {
     Geom(Rc<Geom>),
-    Text { at: Emu, body: TextBody },
+    Text {
+        at: Emu,
+        body: TextBody,
+    },
     /// `part` is `None` when the picture's relationship is missing or external.
-    Picture { at: Emu, part: Option<String> },
-    Placeholder { at: Emu, label: &'static str },
+    Picture {
+        at: Emu,
+        part: Option<String>,
+    },
+    Placeholder {
+        at: Emu,
+        label: &'static str,
+    },
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -488,10 +493,7 @@ fn text_body(b: &Node, body_prs: &[&Node], levels: &Levels, theme: &Theme) -> Te
     // Office shrinks overflowing text by `normAutofit fontScale` (in 1000ths of a percent) and
     // saves the result, so the slide is laid out for the shrunk size.
     let autofit = body_prs.iter().find_map(|p| p.elems().find(|c| c.name.ends_with("Autofit") || c.name == "spAutoFit"));
-    let scale = autofit
-        .filter(|a| a.name == "normAutofit")
-        .and_then(|a| a.int("fontScale"))
-        .map_or(1.0, |s| (s as f32 / 100_000.0).clamp(0.01, 1.0));
+    let scale = autofit.filter(|a| a.name == "normAutofit").and_then(|a| a.int("fontScale")).map_or(1.0, |s| (s as f32 / 100_000.0).clamp(0.01, 1.0));
     let shrink = |mut r: RunStyle| {
         r.size_pt = r.size_pt.map(|s| s * scale);
         r
@@ -614,12 +616,7 @@ impl Transform {
         let sx = if cw > 0 { at.w as f64 / cw as f64 } else { 1.0 };
         let sy = if ch > 0 { at.h as f64 / ch as f64 } else { 1.0 };
         let inner = Transform { sx, sy, dx: at.x as f64 - cx as f64 * sx, dy: at.y as f64 - cy as f64 * sy };
-        Some(Transform {
-            sx: self.sx * inner.sx,
-            sy: self.sy * inner.sy,
-            dx: self.sx * inner.dx + self.dx,
-            dy: self.sy * inner.dy + self.dy,
-        })
+        Some(Transform { sx: self.sx * inner.sx, sy: self.sy * inner.sy, dx: self.sx * inner.dx + self.dx, dy: self.sy * inner.dy + self.dy })
     }
 }
 
@@ -676,10 +673,7 @@ impl Reader<'_> {
                 let data = n.path(&["graphic", "graphicData"]);
                 let uri = data.and_then(|g| g.attr("uri")).unwrap_or("");
                 // An embedded object carries the picture Office last drew of it.
-                let preview = uri
-                    .ends_with("/ole")
-                    .then(|| data?.find("blip").and_then(|b| picture_part(b, self.rels)))
-                    .flatten();
+                let preview = uri.ends_with("/ole").then(|| data?.find("blip").and_then(|b| picture_part(b, self.rels))).flatten();
                 match preview {
                     Some(part) => out.push(Shape::Picture { at, part: Some(part) }),
                     None => out.push(Shape::Placeholder { at, label: frame_label(uri) }),
@@ -756,16 +750,15 @@ impl Reader<'_> {
             },
         };
         let width = ln.and_then(|l| l.int("w")).or_else(|| theme_ln.and_then(|(l, _)| l.int("w"))).unwrap_or(9525).max(0);
-        let dash = ln
-            .and_then(|l| l.path(&["prstDash"]))
-            .or_else(|| theme_ln.and_then(|(l, _)| l.child("prstDash")))
-            .and_then(|d| d.attr("val"))
-            .map_or(Dash::Solid, |v| match v {
+        let dash = ln.and_then(|l| l.path(&["prstDash"])).or_else(|| theme_ln.and_then(|(l, _)| l.child("prstDash"))).and_then(|d| d.attr("val")).map_or(
+            Dash::Solid,
+            |v| match v {
                 "solid" => Dash::Solid,
                 "dot" | "sysDot" => Dash::Dot,
                 v if v.contains("Dot") => Dash::DashDot,
                 _ => Dash::Dash,
-            });
+            },
+        );
         let end = |k: &str| ln.and_then(|l| l.child(k)).and_then(|e| e.attr("type")).is_some_and(|t| t != "none");
         Some(Line { color, width, dash, head: end("headEnd"), tail: end("tailEnd") })
     }
@@ -887,9 +880,8 @@ impl PptxSlides {
             if let Some(tree) = root.path(&["cSld", "spTree"]) {
                 Reader { theme: &template.theme, rels: &rels, template: Some(&template) }.tree(tree, &mut shapes, Transform::IDENTITY, 0);
             }
-            let background = background(&root, &template.theme, &rels)
-                .or_else(|| template.background.clone())
-                .unwrap_or(Background::Paint(Paint::Solid(Color::WHITE)));
+            let background =
+                background(&root, &template.theme, &rels).or_else(|| template.background.clone()).unwrap_or(Background::Paint(Paint::Solid(Color::WHITE)));
             let under = shows_parent_shapes(&root).then_some(template);
             self.slides[i].parsed = Some(SlideModel { background, under, shapes });
         }
@@ -1035,7 +1027,7 @@ fn draw_geom(f: &mut Frame, g: &Geom, page: Rect, scale: f64) {
             continue;
         }
         if let (Some(l), Some(pen)) = (g.line, stroke) {
-            if !segs.iter().any(|s| *s == Seg::Close) {
+            if !segs.contains(&Seg::Close) {
                 arrowheads(f, r, &segs, l, pen);
             }
         }
@@ -1081,12 +1073,7 @@ fn arrowheads(f: &mut Frame, r: Rect, segs: &[Seg], l: Line, pen: Pen) {
         let (ux, uy) = (dx / d, dy / d);
         let (bx, by) = (tip.0 - ux * len, tip.1 - uy * len);
         let half = len / 2.0;
-        let segs = vec![
-            Seg::Move(tip.0, tip.1),
-            Seg::Line(bx - uy * half, by + ux * half),
-            Seg::Line(bx + uy * half, by - ux * half),
-            Seg::Close,
-        ];
+        let segs = vec![Seg::Move(tip.0, tip.1), Seg::Line(bx - uy * half, by + ux * half), Seg::Line(bx + uy * half, by - ux * half), Seg::Close];
         f.items.push(Item::Shape { rect: r, shape: Arc::new(Vector { segs, fill: Some(Brush::Solid(l.color)), pen: None }) });
     }
 }

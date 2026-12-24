@@ -1,5 +1,5 @@
-//! The administrator's window for a shared copy (`qlite.exe --admin-window`): the same update
-//! as `qlite.exe --admin-update`, with buttons; "Start qlite for every user"; and "Settings for
+//! The administrator's window for a shared copy (`quickloop.exe --admin-window`): the same update
+//! as `quickloop.exe --admin-update`, with buttons; "Start Quickloop for every user"; and "Settings for
 //! everyone...", which opens the settings window over the administrator's file
 //! (`--admin-settings`, elevated like this window). The About tab of a shared copy starts it
 //! elevated for an administrator (one UAC prompt), and an elevated plain start of a shared copy
@@ -10,11 +10,11 @@
 //! if anything fails, and adds a line to the update log. Each line it says lands in the window
 //! as a message carrying a boxed `String`.
 //!
-//! "Start qlite for everyone" sets or removes the machine's startup entry (the value `qlite`
-//! under HKLM `...\CurrentVersion\Run`), so every user's qlite starts at sign-in. Nothing here touches a running Helper: every user's
-//! qlite sees qlite.exe change and moves over once its Previews close (`self_watch.rs`). This
+//! "Start Quickloop for everyone" sets or removes the machine's startup entry (the value `quickloop`
+//! under HKLM `...\CurrentVersion\Run`), so every user's quickloop starts at sign-in. Nothing here touches a running Helper: every user's
+//! quickloop sees quickloop.exe change and moves over once its Previews close (`self_watch.rs`). This
 //! process reads and writes no one's settings; the settings window it opens writes only the
-//! administrator's file, which every user's qlite follows (`admin_watch.rs`).
+//! administrator's file, which every user's quickloop follows (`admin_watch.rs`).
 
 use std::{
     cell::{Cell, RefCell},
@@ -22,9 +22,9 @@ use std::{
     sync::atomic::{AtomicBool, Ordering},
 };
 
-use qlite::cli::AdminUpdate;
-use qlite::settings::AdminFileState;
-use qlite::update;
+use quickloop::cli::AdminUpdate;
+use quickloop::settings::AdminFileState;
+use quickloop::update;
 use windows::{
     core::{w, PCWSTR},
     Win32::{
@@ -46,8 +46,8 @@ use windows::{
 
 use super::admin_update::{self, Say};
 
-const CLASS: PCWSTR = w!("qlite_admin_update");
-const TITLE: &str = "qlite administrator";
+const CLASS: PCWSTR = w!("quickloop_admin_update");
+const TITLE: &str = "Quickloop administrator";
 
 /// The client size, in 96-DPI pixels.
 const CLIENT_W: i32 = 560;
@@ -70,7 +70,7 @@ const ID_ADMINSTATUS: i32 = 116;
 /// The test copy's channels, in the list's order.
 const TEST_CHANNELS: [(update::Channel, &str); 2] = [(update::Channel::Beta, "Beta builds"), (update::Channel::Test, "Test builds (newest)")];
 const ID_EVERYONE: i32 = 107;
-/// The timer that looks again at who runs qlite.
+/// The timer that looks again at who runs quickloop.
 const USERS_TIMER: usize = 1;
 const USERS_EVERY_MS: u32 = 2000;
 const ID_CLOSE: i32 = 2; // IDCANCEL: Esc
@@ -112,16 +112,17 @@ fn scale(v: i32, dpi: u32) -> i32 {
 
 /// The main copy's folder: this one's, or the one beside it when this is the test copy.
 fn folder() -> Option<PathBuf> {
-    update::run::copy_dir(&std::env::current_exe().ok()?).map(|d| qlite::test_copy::main_of(d, qlite::test_copy::has_exe))
+    update::run::copy_dir(&std::env::current_exe().ok()?).map(|d| quickloop::test_copy::main_of(d, quickloop::test_copy::has_exe))
 }
 
 /// The test copy's folder (there or not).
 fn test_folder() -> Option<PathBuf> {
-    folder().map(|d| qlite::test_copy::test_of(&d, qlite::test_copy::has_exe))
+    folder().map(|d| quickloop::test_copy::test_of(&d, quickloop::test_copy::has_exe))
 }
 
 /// Said when this copy's folder is one users can change themselves.
-const NOT_LOCKED: &str = "Install qlite in a folder only administrators can change, such as Program Files, to turn on Start for every user and the test copy.";
+const NOT_LOCKED: &str =
+    "Install Quickloop in a folder only administrators can change, such as Program Files, to turn on Start for every user and the test copy.";
 
 /// Whether this copy's folder is one only administrators can change (see
 /// `trust::admin_only_folder`): the startup entry for every user points into it.
@@ -137,7 +138,7 @@ fn test_allowed(locked: bool) -> bool {
 
 /// Whether the previous version is there to go back to.
 fn has_previous() -> bool {
-    folder().is_some_and(|d| d.join("qlite.exe.old").is_file())
+    folder().is_some_and(|d| d.join("quickloop.exe.old").is_file())
 }
 
 pub fn run() {
@@ -158,8 +159,8 @@ pub fn run() {
             cbSize: std::mem::size_of::<WNDCLASSEXW>() as u32,
             lpfnWndProc: Some(proc_),
             hInstance: hinst,
-            hIcon: super::icon::load(super::icon::big_px(dpi_sys)).unwrap_or_default(),
-            hIconSm: super::icon::load(super::icon::small_px(dpi_sys)).unwrap_or_default(),
+            hIcon: super::icon::load(super::icon::big_px(dpi_sys), super::theme::system_dark()).unwrap_or_default(),
+            hIconSm: super::icon::load(super::icon::small_px(dpi_sys), super::theme::system_dark()).unwrap_or_default(),
             hCursor: LoadCursorW(None, IDC_ARROW).unwrap_or_default(),
             hbrBackground: GetSysColorBrush(COLOR_WINDOW),
             lpszClassName: CLASS,
@@ -168,25 +169,27 @@ pub fn run() {
         RegisterClassExW(&wc);
         let style = WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX | WS_CLIPCHILDREN;
         let title = wide(TITLE);
-        let Ok(main) = CreateWindowExW(WS_EX_CONTROLPARENT, CLASS, PCWSTR(title.as_ptr()), style, CW_USEDEFAULT, CW_USEDEFAULT, 100, 100, None, None, hinst, None) else {
+        let Ok(main) =
+            CreateWindowExW(WS_EX_CONTROLPARENT, CLASS, PCWSTR(title.as_ptr()), style, CW_USEDEFAULT, CW_USEDEFAULT, 100, 100, None, None, hinst, None)
+        else {
             return;
         };
         let dpi = GetDpiForWindow(main).max(96);
         let mut r = RECT { left: 0, top: 0, right: scale(CLIENT_W, dpi), bottom: scale(CLIENT_H, dpi) };
         let _ = AdjustWindowRectExForDpi(&mut r, style, false, WS_EX_CONTROLPARENT, dpi);
         let _ = SetWindowPos(main, None, 0, 0, r.right - r.left, r.bottom - r.top, SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE);
-        super::theme::title_bar(main, super::theme::resolve(qlite::documents::theme::Choice::System));
+        super::theme::title_bar(main, super::theme::resolve(quickloop::documents::theme::Choice::System));
 
         build(main, hinst);
         layout(main, dpi);
         refresh(main);
         // The main copy's own version: this window may be the test copy's.
         let main_dir = folder();
-        let version = main_dir.as_ref().and_then(|d| admin_update::file_version(&d.join("qlite.exe"))).map_or_else(|| "?".to_string(), |v| v.to_string());
+        let version = main_dir.as_ref().and_then(|d| admin_update::file_version(&d.join("quickloop.exe"))).map_or_else(|| "?".to_string(), |v| v.to_string());
         let dir = main_dir.map_or_else(|| "?".to_string(), |d| d.display().to_string());
-        say(main, &format!("qlite {version} is installed in {dir}."));
+        say(main, &format!("Quickloop {version} is installed in {dir}."));
         if !super::trust::elevated() {
-            say(main, "This window isn't running as administrator, so it can't change that folder. Close it and open qlite.exe with Run as administrator.");
+            say(main, "This window isn't running as administrator, so it can't change that folder. Close it and open quickloop.exe with Run as administrator.");
         } else if !locked() {
             say(main, NOT_LOCKED);
         }
@@ -212,8 +215,21 @@ pub fn run() {
 unsafe fn add(main: HWND, class: PCWSTR, text: &str, style: u32, ex: WINDOW_EX_STYLE, id: i32, rect: (i32, i32, i32, i32)) -> HWND {
     let text = wide(text);
     let hinst: HINSTANCE = GetModuleHandleW(None).map(Into::into).unwrap_or_default();
-    let hwnd = CreateWindowExW(ex, class, PCWSTR(text.as_ptr()), WINDOW_STYLE(style) | WS_CHILD | WS_VISIBLE, 0, 0, 0, 0, main, HMENU(id as isize as *mut _), hinst, None)
-        .unwrap_or_default();
+    let hwnd = CreateWindowExW(
+        ex,
+        class,
+        PCWSTR(text.as_ptr()),
+        WINDOW_STYLE(style) | WS_CHILD | WS_VISIBLE,
+        0,
+        0,
+        0,
+        0,
+        main,
+        HMENU(id as isize as *mut _),
+        hinst,
+        None,
+    )
+    .unwrap_or_default();
     PLACED.with(|p| p.borrow_mut().push((hwnd, rect)));
     hwnd
 }
@@ -224,9 +240,9 @@ unsafe fn build(main: HWND, _hinst: HINSTANCE) {
     let note = |text: &str, rect| add(main, w!("STATIC"), text, 0, WINDOW_EX_STYLE(0), ID_NOTE, rect);
     let push = (BS_PUSHBUTTON as u32) | WS_TABSTOP.0;
 
-    heading("Update qlite for everyone", 12);
+    heading("Update Quickloop for everyone", 12);
     note(
-        "Installs a release for every user of this computer. Each user's qlite moves over to it by itself once their previews close; nobody has to sign out. Your own open previews close first.",
+        "Installs a release for every user of this computer. Each user's Quickloop moves over to it by itself once their previews close; nobody has to sign out. Your own open previews close first.",
         (14, 34, 532, 52),
     );
     add(main, btn, "Update from GitHub", (BS_DEFPUSHBUTTON as u32) | WS_TABSTOP.0, WINDOW_EX_STYLE(0), ID_GITHUB, (14, 90, 170, 30));
@@ -235,7 +251,15 @@ unsafe fn build(main: HWND, _hinst: HINSTANCE) {
     add(main, w!("STATIC"), "", 0, WINDOW_EX_STYLE(0), ID_USERS, (14, 128, 532, 36));
 
     heading("Every user of this computer", 176);
-    add(main, btn, "Start qlite for every user when they sign in", (BS_AUTOCHECKBOX as u32) | WS_TABSTOP.0, WINDOW_EX_STYLE(0), ID_EVERYONE, (14, 198, 532, 22));
+    add(
+        main,
+        btn,
+        "Start Quickloop for every user when they sign in",
+        (BS_AUTOCHECKBOX as u32) | WS_TABSTOP.0,
+        WINDOW_EX_STYLE(0),
+        ID_EVERYONE,
+        (14, 198, 532, 22),
+    );
     add(main, btn, "Settings for everyone...", push, WINDOW_EX_STYLE(0), ID_SETTINGS, (14, 228, 190, 30));
     note(
         "File types, file managers, the sandbox, update checks: set them for every user, or lock whole tabs. Signed-in users get the change within seconds.",
@@ -301,10 +325,11 @@ fn refresh(main: HWND) {
         // Turning the entry on needs a locked folder; turning it off is always possible.
         let _ = EnableWindow(item(main, ID_EVERYONE), super::trust::elevated() && (locked || on));
         let _ = EnableWindow(item(main, ID_SETTINGS), super::trust::elevated());
-        let test_there = test_folder().is_some_and(|d| d.join("qlite.exe").is_file());
+        let test_there = test_folder().is_some_and(|d| d.join("quickloop.exe").is_file());
         let test_ok = test_allowed(locked);
         let _ = EnableWindow(item(main, ID_TESTUPDATE), idle && test_ok);
-        let _ = EnableWindow(item(main, ID_TESTROLLBACK), idle && test_ok && test_there && test_folder().is_some_and(|d| d.join("qlite.exe.old").is_file()));
+        let _ =
+            EnableWindow(item(main, ID_TESTROLLBACK), idle && test_ok && test_there && test_folder().is_some_and(|d| d.join("quickloop.exe.old").is_file()));
         for id in [ID_TESTCHANNEL, ID_TESTUSERS, ID_TESTSAVE] {
             let _ = EnableWindow(item(main, id), super::trust::elevated());
         }
@@ -312,24 +337,24 @@ fn refresh(main: HWND) {
     }
 }
 
-/// The machine's startup entry for this copy: its folder's qlite.exe, quoted, as the Helper.
+/// The machine's startup entry for this copy: its folder's quickloop.exe, quoted, as the Helper.
 fn everyone_command() -> Option<String> {
-    Some(qlite::helper::startup_command(&folder()?.join("qlite.exe")))
+    Some(quickloop::helper::startup_command(&folder()?.join("quickloop.exe")))
 }
 
 /// Says what the machine's startup entry does now, if there is one.
 fn say_everyone(main: HWND) {
     let Some(command) = super::tray::machine_startup() else { return };
-    let ours = folder().map(|d| d.join("qlite.exe"));
-    match qlite::helper::startup_program(&command) {
+    let ours = folder().map(|d| d.join("quickloop.exe"));
+    match quickloop::helper::startup_program(&command) {
         Some(p) if ours.is_some_and(|o| same_exe(&p, &o)) => {
-            say(main, "qlite starts for every user when they sign in.");
+            say(main, "Quickloop starts for every user when they sign in.");
         }
         _ => say(main, &format!("The machine's startup entry runs {command}, not this copy. Untick and tick the box to point it here.")),
     }
 }
 
-/// Whether `a` and `b` name the same qlite.exe (Windows paths ignore case).
+/// Whether `a` and `b` name the same quickloop.exe (Windows paths ignore case).
 fn same_exe(a: &std::path::Path, b: &std::path::Path) -> bool {
     let name = |p: &std::path::Path| p.file_name().map(|n| n.to_string_lossy().to_lowercase());
     name(a) == name(b) && matches!((a.parent(), b.parent()), (Some(x), Some(y)) if update::run::same_folder(x, y))
@@ -345,8 +370,8 @@ fn toggle_everyone(main: HWND) {
     }
     let result = if on { everyone_command().map_or(Ok(()), |c| super::tray::set_machine_startup(Some(&c))) } else { super::tray::set_machine_startup(None) };
     match result {
-        Ok(()) if on => say(main, "qlite now starts for every user at their next sign-in. Users already signed in keep the qlite they have."),
-        Ok(()) => say(main, "qlite no longer starts for everyone. Users who ticked Start with Windows in their own tray menu still get it."),
+        Ok(()) if on => say(main, "Quickloop now starts for every user at their next sign-in. Users already signed in keep the Quickloop they have."),
+        Ok(()) => say(main, "Quickloop no longer starts for everyone. Users who ticked Start with Windows in their own tray menu still get it."),
         Err(e) => say(main, &format!("Couldn't change the startup entry: {}", e.message())),
     }
     refresh(main);
@@ -358,7 +383,7 @@ fn open_settings(main: HWND) {
     let Ok(exe) = std::env::current_exe() else { return };
     let mut cmd = std::process::Command::new(exe);
     cmd.arg("--admin-settings");
-    if qlite::cli::debug_flag(&std::env::args().skip(1).collect::<Vec<_>>()) {
+    if quickloop::cli::debug_flag(&std::env::args().skip(1).collect::<Vec<_>>()) {
         cmd.arg("--debug");
     }
     let spawned = {
@@ -370,7 +395,7 @@ fn open_settings(main: HWND) {
     }
 }
 
-/// Says whether every user's qlite follows the administrator's file, and if it is ignored,
+/// Says whether every user's quickloop follows the administrator's file, and if it is ignored,
 /// why and how to fix it (in the log box, once per change).
 fn show_admin_status(main: HWND, file: &AdminFileState) {
     let status = file.status();
@@ -382,7 +407,7 @@ fn show_admin_status(main: HWND, file: &AdminFileState) {
         let _ = SetWindowTextW(item(main, ID_ADMINSTATUS), PCWSTR(text.as_ptr()));
     }
     if let AdminFileState::Ignored(why) = file {
-        say(main, &format!("Every user's qlite ignores the settings for everyone because {}. {}", why.reason(), why.fix()));
+        say(main, &format!("Every user's Quickloop ignores the settings for everyone because {}. {}", why.reason(), why.fix()));
     }
 }
 
@@ -391,9 +416,9 @@ fn fill_test(main: HWND) {
     let file = super::trust::read_admin_file();
     show_admin_status(main, &file);
     let admin = file.text().unwrap_or_default();
-    let channel = qlite::test_copy::channel(admin);
+    let channel = quickloop::test_copy::channel(admin);
     let sel = TEST_CHANNELS.iter().position(|(c, _)| *c == channel).unwrap_or(0);
-    let users = wide(&qlite::test_copy::users(admin).join(", "));
+    let users = wide(&quickloop::test_copy::users(admin).join(", "));
     unsafe {
         SendMessageW(item(main, ID_TESTCHANNEL), CB_SETCURSEL, WPARAM(sel), LPARAM(0));
         let _ = SetWindowTextW(item(main, ID_TESTUSERS), PCWSTR(users.as_ptr()));
@@ -404,12 +429,12 @@ fn fill_test(main: HWND) {
 /// The test copy's line: its version and folder, and who runs it now.
 fn show_test(main: HWND) {
     let Some(dir) = test_folder() else { return };
-    let exe = dir.join("qlite.exe");
+    let exe = dir.join("quickloop.exe");
     let text = if exe.is_file() {
         let version = admin_update::file_version(&exe).map_or_else(|| "?".to_string(), |v| v.to_string());
         let users: Vec<String> = running_users(&dir).into_iter().map(|u| u.user).collect();
         let running = if users.is_empty() { "Nobody is running it right now.".to_string() } else { format!("Running for: {}.", users.join(", ")) };
-        format!("Test copy: qlite {version} in {}. {running}", dir.display())
+        format!("Test copy: Quickloop {version} in {}. {running}", dir.display())
     } else {
         format!("No test copy yet. Install makes one in {} from this copy, then updates it.", dir.display())
     };
@@ -423,11 +448,11 @@ fn save_test_users(main: HWND) {
     let edit = item(main, ID_TESTUSERS);
     let mut buf = vec![0u16; 4096];
     let n = unsafe { GetWindowTextW(edit, &mut buf) };
-    let names = qlite::test_copy::parse_names(&String::from_utf16_lossy(&buf[..n.max(0) as usize]));
+    let names = quickloop::test_copy::parse_names(&String::from_utf16_lossy(&buf[..n.max(0) as usize]));
     let change = if names.is_empty() {
-        qlite::settings::Edit::Remove { section: "admin", key: "test_users" }
+        quickloop::settings::Edit::Remove { section: "admin", key: "test_users" }
     } else {
-        qlite::settings::Edit::Set { section: "admin", key: "test_users", value: qlite::test_copy::users_value(&names) }
+        quickloop::settings::Edit::Set { section: "admin", key: "test_users", value: quickloop::test_copy::users_value(&names) }
     };
     match save_admin_file(&[change]) {
         Ok(()) if names.is_empty() => say(main, "No test users now: anyone on the test copy moves back once their previews close."),
@@ -438,16 +463,16 @@ fn save_test_users(main: HWND) {
 }
 
 /// After the test copy is made or changed: writes the test users list again, unchanged, so
-/// every user's qlite looks at it now. A listed user's qlite only moves when it starts or the
+/// every user's quickloop looks at it now. A listed user's quickloop only moves when it starts or the
 /// administrator's file changes, and a list saved before the test copy existed had nowhere to
 /// move them to.
 fn nudge_test_users(main: HWND) {
     let AdminFileState::Honoured(admin) = super::trust::read_admin_file() else { return };
-    let names = qlite::test_copy::users(&admin);
+    let names = quickloop::test_copy::users(&admin);
     if names.is_empty() {
         return;
     }
-    let change = qlite::settings::Edit::Set { section: "admin", key: "test_users", value: qlite::test_copy::users_value(&names) };
+    let change = quickloop::settings::Edit::Set { section: "admin", key: "test_users", value: quickloop::test_copy::users_value(&names) };
     match save_admin_file(&[change]) {
         Ok(()) => say(main, &format!("Test users ({}) move to the test copy once their previews close.", names.join(", "))),
         Err(why) => say(main, &why),
@@ -457,31 +482,31 @@ fn nudge_test_users(main: HWND) {
 fn save_test_channel(main: HWND) {
     let sel = unsafe { SendMessageW(item(main, ID_TESTCHANNEL), CB_GETCURSEL, WPARAM(0), LPARAM(0)).0 };
     let Some((channel, name)) = usize::try_from(sel).ok().and_then(|i| TEST_CHANNELS.get(i)) else { return };
-    let change = qlite::settings::Edit::Set { section: "admin", key: "test_channel", value: format!("\"{}\"", channel.name()) };
+    let change = quickloop::settings::Edit::Set { section: "admin", key: "test_channel", value: format!("\"{}\"", channel.name()) };
     match save_admin_file(&[change]) {
         Ok(()) => say(main, &format!("Install or update test copy now takes {}.", name.to_lowercase())),
         Err(why) => say(main, &why),
     }
 }
 
-/// Makes `edits` in the administrator's file (`%ProgramData%\qlite\settings.toml`), first
+/// Makes `edits` in the administrator's file (`%ProgramData%\quickloop\settings.toml`), first
 /// making its folder, owned by the Administrators group, if it isn't there. Err says why not.
-pub fn save_admin_file(edits: &[qlite::settings::Edit]) -> Result<(), String> {
-    let path = qlite::settings::admin_path().ok_or("There is no ProgramData folder.")?;
+pub fn save_admin_file(edits: &[quickloop::settings::Edit]) -> Result<(), String> {
+    let path = quickloop::settings::admin_path().ok_or("There is no ProgramData folder.")?;
     let (dir, state) = super::trust::admin_folder();
     match (dir, state) {
         (Some(dir), update::FolderState::Missing) => super::trust::make_admin_folder(&dir).map_err(|e| format!("Couldn't make {}: {e}", dir.display()))?,
         (_, update::FolderState::Trusted) => {}
         _ => {
             return Err(format!(
-                "{} isn't owned by this computer's Administrators group, so qlite ignores it. In Explorer: Properties > Security > Advanced on that folder, change the owner to Administrators and tick \"Replace owner on subcontainers and objects\".",
+                "{} isn't owned by this computer's Administrators group, so Quickloop ignores it. In Explorer: Properties > Security > Advanced on that folder, change the owner to Administrators and tick \"Replace owner on subcontainers and objects\".",
                 path.parent().map_or_else(String::new, |p| p.display().to_string())
             ))
         }
     }
     write_admin_file(&path, edits).map_err(|e| format!("Couldn't save {}: {e}", path.display()))?;
     if let AdminFileState::Ignored(why) = super::trust::read_admin_file() {
-        return Err(format!("Saved {}, but every user's qlite ignores it because {}. {}", path.display(), why.reason(), why.fix()));
+        return Err(format!("Saved {}, but every user's Quickloop ignores it because {}. {}", path.display(), why.reason(), why.fix()));
     }
     Ok(())
 }
@@ -489,9 +514,9 @@ pub fn save_admin_file(edits: &[qlite::settings::Edit]) -> Result<(), String> {
 /// Writes the administrator's file through handles checked once open (`trust::open_checked`):
 /// it is read only if an administrator owns it and it is no link, and the new text goes to
 /// `settings.toml.new`, likewise checked, before it is renamed over. Users may be able to add
-/// files to this folder (one made before qlite made it closed), so a link or a file planted
+/// files to this folder (one made before quickloop made it closed), so a link or a file planted
 /// under either name is refused, never written through.
-fn write_admin_file(path: &std::path::Path, edits: &[qlite::settings::Edit]) -> Result<(), String> {
+fn write_admin_file(path: &std::path::Path, edits: &[quickloop::settings::Edit]) -> Result<(), String> {
     use super::trust::{open_checked, How, Refused, Whose};
     use std::io::Write;
     if edits.is_empty() {
@@ -502,7 +527,7 @@ fn write_admin_file(path: &std::path::Path, edits: &[qlite::settings::Edit]) -> 
         AdminFileState::Honoured(text) => Some(text),
         AdminFileState::Ignored(why) => return Err(format!("not writing it: {}", why.reason())),
     };
-    let text = qlite::settings::admin_text(current.as_deref(), edits);
+    let text = quickloop::settings::admin_text(current.as_deref(), edits);
     let mut temp = path.as_os_str().to_owned();
     temp.push(".new");
     let temp = PathBuf::from(temp);
@@ -567,9 +592,9 @@ fn start(main: HWND, args: AdminUpdate) {
 fn pick_zip(main: HWND) -> Option<PathBuf> {
     unsafe {
         let dialog: IFileOpenDialog = CoCreateInstance(&FileOpenDialog, None, CLSCTX_INPROC_SERVER).ok()?;
-        let types = [COMDLG_FILTERSPEC { pszName: w!("qlite release (*.zip)"), pszSpec: w!("*.zip") }];
+        let types = [COMDLG_FILTERSPEC { pszName: w!("Quickloop release (*.zip)"), pszSpec: w!("*.zip") }];
         let _ = dialog.SetFileTypes(&types);
-        let _ = dialog.SetTitle(w!("Pick the qlite release zip (with its SHA256SUMS.txt beside it)"));
+        let _ = dialog.SetTitle(w!("Pick the Quickloop release zip (with its SHA256SUMS.txt beside it)"));
         if let Ok(options) = dialog.GetOptions() {
             let _ = dialog.SetOptions(options | FOS_FILEMUSTEXIST | FOS_FORCEFILESYSTEM);
         }
@@ -661,7 +686,7 @@ extern "system" fn proc_(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -
                 layout(hwnd, (wparam.0 & 0xffff) as u32);
                 LRESULT(0)
             }
-            // Not while qlite's files are being replaced.
+            // Not while quickloop's files are being replaced.
             WM_CLOSE if busy() => LRESULT(0),
             WM_CLOSE => {
                 let _ = DestroyWindow(hwnd);
@@ -682,7 +707,7 @@ pub fn start_elevated(owner: HWND) -> bool {
     let Ok(exe) = std::env::current_exe() else { return false };
     let exe = wide(&exe.display().to_string());
     let mut args = String::from("--admin-window");
-    if qlite::cli::debug_flag(&std::env::args().skip(1).collect::<Vec<_>>()) {
+    if quickloop::cli::debug_flag(&std::env::args().skip(1).collect::<Vec<_>>()) {
         args.push_str(" --debug");
     }
     let args = wide(&args);
@@ -693,7 +718,7 @@ pub fn start_elevated(owner: HWND) -> bool {
     }
 }
 
-/// Says who runs qlite from this folder now, and after an update who has moved over.
+/// Says who runs quickloop from this folder now, and after an update who has moved over.
 fn show_users(main: HWND) {
     let Some(dir) = folder() else { return };
     let users = running_users(&dir);
@@ -704,7 +729,7 @@ fn show_users(main: HWND) {
     }
 }
 
-/// One entry per signed-in session running qlite from `dir` (its tray, previews or settings
+/// One entry per signed-in session running quickloop from `dir` (its tray, previews or settings
 /// window), by the session's user name. A process whose file has been renamed to `.old` runs
 /// the version an update replaced.
 ///
@@ -739,7 +764,7 @@ fn running_users(dir: &std::path::Path) -> Vec<update::Running> {
         }
         for p in std::slice::from_raw_parts(list, count as usize) {
             let name = if p.pProcessName.is_null() { String::new() } else { p.pProcessName.to_string().unwrap_or_default() };
-            if p.ProcessId == me || !name.to_ascii_lowercase().starts_with("qlite") {
+            if p.ProcessId == me || !name.to_ascii_lowercase().starts_with("quickloop") {
                 continue;
             }
             let path = match OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, p.ProcessId) {
@@ -772,7 +797,7 @@ fn running_users(dir: &std::path::Path) -> Vec<update::Running> {
         WTSFreeMemory(list.cast());
     }
     let mut users: Vec<update::Running> = seen.into_iter().map(|(session, on_old)| update::Running { user: session_user(session), on_old }).collect();
-    users.sort_by(|a, b| a.user.to_lowercase().cmp(&b.user.to_lowercase()));
+    users.sort_by_key(|u| u.user.to_lowercase());
     users
 }
 
@@ -792,7 +817,14 @@ fn image_by_id(pid: u32) -> Option<String> {
         process_id: pid as usize,
         image_name: UNICODE_STRING { Length: 0, MaximumLength: (buf.len() * 2) as u16, Buffer: windows::core::PWSTR(buf.as_mut_ptr()) },
     };
-    let status = unsafe { NtQuerySystemInformation(SYSTEM_PROCESS_ID_INFORMATION, std::ptr::from_mut(&mut info).cast(), std::mem::size_of::<ProcessIdInformation>() as u32, std::ptr::null_mut()) };
+    let status = unsafe {
+        NtQuerySystemInformation(
+            SYSTEM_PROCESS_ID_INFORMATION,
+            std::ptr::from_mut(&mut info).cast(),
+            std::mem::size_of::<ProcessIdInformation>() as u32,
+            std::ptr::null_mut(),
+        )
+    };
     let len = usize::from(info.image_name.Length) / 2;
     (status.is_ok() && len > 0 && len <= buf.len()).then(|| String::from_utf16_lossy(&buf[..len]))
 }

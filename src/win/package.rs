@@ -4,7 +4,7 @@
 //!   user turns on and off in Settings > Apps > Startup. A value under the user's `Run` key
 //!   would be written to the package's private copy of the registry and never run.
 //! - Files the app writes under %APPDATA% and %LOCALAPPDATA% land in the package's own folder
-//!   (`%LOCALAPPDATA%\Packages\<family>\LocalCache`). qlite itself sees them at the usual paths,
+//!   (`%LOCALAPPDATA%\Packages\<family>\LocalCache`). quickloop itself sees them at the usual paths,
 //!   but Notepad, started to show the settings file or the debug log, runs outside the package
 //!   and needs the real path.
 
@@ -20,8 +20,8 @@ use windows::{
         Foundation::{CloseHandle, APPMODEL_ERROR_NO_PACKAGE},
         Storage::{
             FileSystem::{
-                CreateFileW, GetFinalPathNameByHandleW, FILE_FLAG_BACKUP_SEMANTICS, FILE_NAME_NORMALIZED,
-                FILE_SHARE_DELETE, FILE_SHARE_READ, FILE_SHARE_WRITE, OPEN_EXISTING,
+                CreateFileW, GetFinalPathNameByHandleW, FILE_FLAG_BACKUP_SEMANTICS, FILE_NAME_NORMALIZED, FILE_SHARE_DELETE, FILE_SHARE_READ, FILE_SHARE_WRITE,
+                OPEN_EXISTING,
             },
             Packaging::Appx::GetCurrentPackageFullName,
         },
@@ -40,7 +40,7 @@ pub fn packaged() -> bool {
     })
 }
 
-/// Opens Settings > Apps > Startup, where a packaged qlite is switched on or off at sign-in.
+/// Opens Settings > Apps > Startup, where a packaged quickloop is switched on or off at sign-in.
 pub fn open_startup_settings() {
     unsafe {
         ShellExecuteW(None, w!("open"), w!("ms-settings:startupapps"), PCWSTR::null(), PCWSTR::null(), SW_SHOWNORMAL);

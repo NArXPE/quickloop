@@ -6,7 +6,7 @@ mod support;
 
 use std::io::Write;
 
-use qlite::documents::{self, Document, FixedMeasure, OpenContext, Viewport};
+use quickloop::documents::{self, Document, FixedMeasure, OpenContext, Viewport};
 use support::TempDir;
 
 /// Opens with every phase of a listing run there and then.
@@ -256,7 +256,10 @@ fn with_text_previews_off_a_gzipped_log_is_listed() {
     let mut e = flate2::write::GzEncoder::new(std::fs::File::create(&p).unwrap(), flate2::Compression::default());
     e.write_all(b"10:00 started\n").unwrap();
     e.finish().unwrap();
-    let doc = documents::open(&p, &OpenContext { host: documents::Host::INLINE, types: qlite::settings::TypeSet::default().without("text"), ..OpenContext::default() });
+    let doc = documents::open(
+        &p,
+        &OpenContext { host: documents::Host::INLINE, types: quickloop::settings::TypeSet::default().without("text"), ..OpenContext::default() },
+    );
     assert_eq!(doc.kind(), "compressed");
 }
 
@@ -479,7 +482,7 @@ fn rar4_file(out: &mut Vec<u8>, name: &[u8], size: u32, flags: u16) {
     out.extend_from_slice(&size.to_le_bytes()); // unpacked
     out.push(2); // Windows
     out.extend_from_slice(&[0; 4]); // CRC
-    // 2021-03-04 12:30 as a DOS date and time.
+                                    // 2021-03-04 12:30 as a DOS date and time.
     let date: u32 = ((2021 - 1980) << 9) | (3 << 5) | 4;
     let time: u32 = (12 << 11) | (30 << 5);
     out.extend_from_slice(&((date << 16) | time).to_le_bytes());

@@ -92,8 +92,8 @@ pub struct Spec {
     pub read: Read,
     /// Whether arrows and clicks move the Preview along with the selection.
     pub follows_selection: bool,
-    /// Whether plain Space is kept from the app after qlite acts on it (unless
-    /// `[apps] space_to_app`): the app's own Space action would open alongside qlite's.
+    /// Whether plain Space is kept from the app after quickloop acts on it (unless
+    /// `[apps] space_to_app`): the app's own Space action would open alongside quickloop's.
     pub keeps_space: bool,
     /// Whether a new Preview opens beside this window.
     pub beside: bool,
@@ -153,7 +153,7 @@ pub const fn spec(m: FileManager) -> Spec {
             setting: Some("filepilot"),
             name: "File Pilot",
             label: "File Pilot",
-            note: "qlite presses Ctrl+Shift+C to read the path, then puts your clipboard back.",
+            note: "Quickloop presses Ctrl+Shift+C to read the path, then puts your clipboard back.",
             exes: &["FPilot.exe", "FilePilot.exe"],
             ..COPY_PATH_APP
         },
@@ -169,7 +169,7 @@ pub const fn spec(m: FileManager) -> Spec {
             setting: Some("quicklook_apps"),
             name: "RustyFiles and Arke",
             label: "RustyFiles, Arke (apps that send files to QuickLook)",
-            note: "qlite answers in QuickLook's place: turn on the app's QuickLook option, and quit QuickLook.",
+            note: "Quickloop answers in QuickLook's place: turn on the app's QuickLook option, and quit QuickLook.",
             read: Read::QuickLookPipe,
             ..SHELL_VIEW
         },
@@ -253,7 +253,7 @@ pub enum FocusOn {
     /// (Everything 1.4): Space acts here, the arrows and clicks don't.
     ItemsSpaceOnly,
     /// Explorer's XAML list (Home, Gallery): like [`FocusOn::Items`], but plain Space is
-    /// kept from Explorer, since Home drops the selection on Space before qlite can read it.
+    /// kept from Explorer, since Home drops the selection on Space before quickloop can read it.
     XamlItems,
     /// A box the user types in (rename, address bar, search): Space is a space, and Esc
     /// cancels the edit.
@@ -270,7 +270,7 @@ const ITEMS_VIEW_CLASSES: &[&str] = &["DirectUIHWND", "SysListView32", "SHELLDLL
 /// Not a real window class: what the Win32 side passes as the focused class when the focus
 /// is in a XAML island's input window below a shell view (Explorer's Home and Gallery). The
 /// address and search boxes are XAML islands too, but outside the shell view.
-pub const XAML_ITEMS_VIEW: &str = "qlite:XamlItemsView";
+pub const XAML_ITEMS_VIEW: &str = "quickloop:XamlItemsView";
 
 /// The rename box (and the Win10 address bar, and Everything's search box).
 const TEXT_BOX_CLASS: &str = "Edit";

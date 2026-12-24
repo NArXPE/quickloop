@@ -442,7 +442,11 @@ impl Broker for TestBroker {
 
     fn allow_servers(&self, from: &Path, servers: &[String]) -> Allow {
         self.note(Asked::AllowServers(from.to_path_buf(), servers.to_vec()));
-        if self.allow { Allow::Yes } else { Allow::No }
+        if self.allow {
+            Allow::Yes
+        } else {
+            Allow::No
+        }
     }
 
     fn refresh(&self, path: &Path) {

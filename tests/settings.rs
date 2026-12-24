@@ -2,9 +2,9 @@
 
 mod support;
 
-use qlite::documents::{theme::Choice, ViewMode};
-use qlite::hotkey::Hotkey;
-use qlite::settings::{apply_edits, edits, known_keys, load_or_create, save, save_edits, with_window, Change, Edit, Settings, WindowRect, DEFAULT_FILE};
+use quickloop::documents::{theme::Choice, ViewMode};
+use quickloop::hotkey::Hotkey;
+use quickloop::settings::{apply_edits, edits, known_keys, load_or_create, save, save_edits, with_window, Change, Edit, Settings, WindowRect, DEFAULT_FILE};
 
 /// What the settings window used to do in one step: write whatever in `new` differs from
 /// what `text` says.
@@ -48,7 +48,7 @@ fn a_partial_window_means_no_saved_placement() {
 #[test]
 fn first_run_creates_the_file_with_defaults_and_comments() {
     let dir = TempDir::new("settings");
-    let path = dir.path().join("qlite").join("settings.toml");
+    let path = dir.path().join("quickloop").join("settings.toml");
     let loaded = load_or_create(&path);
     assert_eq!(loaded.settings, Settings::default());
     let written = std::fs::read_to_string(&path).unwrap();
@@ -113,9 +113,9 @@ fn zero_or_negative_caps_and_unknown_names_are_reported() {
 #[test]
 fn sheet_caps_reach_the_documents_a_viewer_opens() {
     let s = Settings::parse("[sheet]\nmax_rows = 250\nmax_cols = 8\n").settings;
-    let ctx = s.open_context(Some("C:\\qlite\\pdfium.dll".into()));
+    let ctx = s.open_context(Some("C:\\quickloop\\pdfium.dll".into()));
     assert_eq!((ctx.max_rows, ctx.max_cols), (250, 8));
-    assert_eq!(ctx.pdfium.as_deref(), Some(std::path::Path::new("C:\\qlite\\pdfium.dll")));
+    assert_eq!(ctx.pdfium.as_deref(), Some(std::path::Path::new("C:\\quickloop\\pdfium.dll")));
 }
 
 #[test]
@@ -127,15 +127,15 @@ fn toml_number_underscores_are_accepted() {
 #[test]
 fn every_registered_format_can_be_switched_off_in_a_fresh_settings_file() {
     // A new format needs a row in settings::SWITCHES and a line in DEFAULT_FILE.
-    for f in qlite::documents::formats() {
+    for f in quickloop::documents::formats() {
         let off = DEFAULT_FILE.replace(&format!("\n{} = true", f.name), &format!("\n{} = false", f.name));
         assert_ne!(off, DEFAULT_FILE, "no `{} = true` line in DEFAULT_FILE", f.name);
         let loaded = Settings::parse(&off);
         assert!(loaded.problems.is_empty(), "{:?}", loaded.problems);
         assert!(!loaded.settings.open_context(None).types.is_on(f.name), "{} can't be switched off", f.name);
-        if matches!(f.name, "markdown" | "svg") {
+        if matches!(f.name, "markdown" | "svg" | "web") {
             // Off means plain text (Markdown source, SVG's XML), not no preview.
-            assert_eq!(loaded.settings.types.shown(f.name), qlite::settings::Shown::Text);
+            assert_eq!(loaded.settings.types.shown(f.name), quickloop::settings::Shown::Text);
             continue;
         }
         assert!(!loaded.settings.type_enabled(f.name), "{} can't be switched off", f.name);
@@ -147,8 +147,8 @@ fn every_settings_type_switches_a_registered_format() {
     // The reverse of the test above: a format renamed or removed from the registry must not
     // leave a switch in TYPES that quietly does nothing. `other` is the File card; `pdf` is
     // only registered on Windows.
-    let names: Vec<&str> = qlite::documents::formats().iter().map(|f| f.name).collect();
-    for &t in qlite::settings::TYPES {
+    let names: Vec<&str> = quickloop::documents::formats().iter().map(|f| f.name).collect();
+    for &t in quickloop::settings::TYPES {
         assert!(names.contains(&t) || t == "other" || t == "pdf", "settings type `{t}` matches no registered format");
     }
 }
@@ -178,13 +178,10 @@ fn debug_mode_is_off_by_default_and_can_be_switched_on() {
 
 #[test]
 fn view_choices_default_per_kind_and_save_in_place() {
-    use qlite::documents::ViewMode;
-    use qlite::settings::with_view;
+    use quickloop::documents::ViewMode;
+    use quickloop::settings::with_view;
     let s = Settings::default();
-    assert_eq!(
-        ["pdf", "pptx", "tiff", "image"].map(|k| s.view_mode(k)),
-        [ViewMode::Fill, ViewMode::Fit, ViewMode::Fill, ViewMode::Fit]
-    );
+    assert_eq!(["pdf", "pptx", "tiff", "image"].map(|k| s.view_mode(k)), [ViewMode::Fill, ViewMode::Fit, ViewMode::Fill, ViewMode::Fit]);
     let saved = with_view(DEFAULT_FILE, "tiff", ViewMode::Fit);
     let loaded = Settings::parse(&saved);
     assert!(loaded.problems.is_empty(), "{:?}", loaded.problems);
@@ -202,7 +199,7 @@ fn view_choices_default_per_kind_and_save_in_place() {
 
 #[test]
 fn a_bad_view_value_falls_back_to_the_default() {
-    use qlite::documents::ViewMode;
+    use quickloop::documents::ViewMode;
     let loaded = Settings::parse("[view]\npdf = \"wide\"\nimage = fill\n");
     assert_eq!(loaded.problems.len(), 1, "{:?}", loaded.problems);
     assert_eq!(loaded.settings.view_mode("pdf"), ViewMode::Fill);
@@ -244,7 +241,7 @@ fn no_server_is_trusted_until_listed_and_an_admin_list_is_locked() {
     }
     // The administrator's list replaces the user's, and the user can't change it.
     let mut s = Settings::parse("[security]\ntrusted_servers = [\"mine\"]\n").settings;
-    let locked = qlite::settings::merge_admin(&mut s, "[security]\ntrusted_servers = [\"fs01\", \"fs02\"]\n");
+    let locked = quickloop::settings::merge_admin(&mut s, "[security]\ntrusted_servers = [\"fs01\", \"fs02\"]\n");
     assert_eq!(s.trusted_servers, vec!["fs01".to_string(), "fs02".to_string()]);
     assert!(locked.contains(&("security", "trusted_servers")));
 }
@@ -263,12 +260,12 @@ fn media_autoplays_by_default_and_can_be_switched_off() {
 }
 
 #[test]
-fn a_settings_file_beside_the_exe_makes_qlite_portable() {
-    use qlite::settings::choose_path;
+fn a_settings_file_beside_the_exe_makes_quickloop_portable() {
+    use quickloop::settings::choose_path;
     let dir = TempDir::new("portable");
     let (exe_dir, appdata) = (dir.path().join("usb"), dir.path().join("appdata"));
     std::fs::create_dir_all(&exe_dir).unwrap();
-    let roaming = appdata.join("qlite").join("settings.toml");
+    let roaming = appdata.join("quickloop").join("settings.toml");
     let any = |_: &std::path::Path| true;
     assert_eq!(choose_path(Some(&exe_dir), Some(&appdata), &any), Some(roaming.clone()));
     std::fs::write(exe_dir.join("settings.toml"), "").unwrap();
@@ -283,15 +280,15 @@ fn a_settings_file_beside_the_exe_makes_qlite_portable() {
 
 #[test]
 fn the_preview_key_is_space_unless_the_file_names_another() {
-    use qlite::helper::Modifiers;
-    use qlite::hotkey::{vk, Hotkey};
+    use quickloop::helper::Modifiers;
+    use quickloop::hotkey::{vk, Hotkey};
     assert!(Settings::default().preview_key.is_plain_space());
     let s = Settings::parse("[keys]\npreview = \"Ctrl+Space\"\n");
     assert!(s.problems.is_empty(), "{:?}", s.problems);
     let ctrl = Modifiers { ctrl: true, ..Modifiers::default() };
     assert_eq!(s.settings.preview_key, Hotkey { vk: vk::SPACE, mods: ctrl });
 
-    // A key qlite can't use falls back to Space and says why.
+    // A key quickloop can't use falls back to Space and says why.
     for bad in ["\"escape\"", "\"ctrl+\"", "\"p\"", "\"ctrl+c\"", "\"delete\"", "\"up\"", "\"a+b\"", "\"ctrl+ctrl+q\"", "\"enter\""] {
         let s = Settings::parse(&format!("[keys]\npreview = {bad}\n"));
         assert!(s.settings.preview_key.is_plain_space(), "{bad}");
@@ -301,7 +298,7 @@ fn the_preview_key_is_space_unless_the_file_names_another() {
 
 #[test]
 fn file_managers_are_off_unless_asked_for() {
-    use qlite::file_managers::FileManager;
+    use quickloop::file_managers::FileManager;
     for (key, app) in [("everything", FileManager::Everything), ("filepilot", FileManager::FilePilot), ("onecommander", FileManager::OneCommander)] {
         assert!(!Settings::default().apps.on(app), "{key}");
         let s = Settings::parse(&format!("[apps]\n{key} = true\n"));
@@ -315,7 +312,7 @@ fn file_managers_are_off_unless_asked_for() {
 }
 
 #[test]
-fn space_stays_with_qlite_in_copy_path_apps_unless_asked() {
+fn space_stays_with_quickloop_in_copy_path_apps_unless_asked() {
     assert!(!Settings::default().space_to_app);
     let s = Settings::parse("[apps]\nspace_to_app = true\n");
     assert!(s.problems.is_empty() && s.settings.space_to_app);
@@ -368,7 +365,7 @@ fn the_window_adds_keys_and_apps_sections_an_older_file_lacks() {
     let old = "[types]\npdf = true\n";
     let mut s = Settings::parse(old).settings;
     s.preview_key = Hotkey::parse("ctrl+space").unwrap();
-    s.apps.set(qlite::file_managers::FileManager::FilePilot, true);
+    s.apps.set(quickloop::file_managers::FileManager::FilePilot, true);
     let out = rewrite(old, &s);
     let back = Settings::parse(&out);
     assert!(back.problems.is_empty(), "{:?}", back.problems);
@@ -467,17 +464,11 @@ fn every_setting_the_table_knows_is_in_the_default_file() {
 
 #[test]
 fn every_setting_round_trips_through_its_edit() {
-    let mut s = Settings {
-        types: qlite::settings::TypeSet::none(),
-        max_rows: 7,
-        max_cols: 8,
-        theme: Choice::Dark,
-        ..Settings::default()
-    };
-    for (key, mode) in qlite::settings::VIEWS {
+    let mut s = Settings { types: quickloop::settings::TypeSet::none(), max_rows: 7, max_cols: 8, theme: Choice::Dark, ..Settings::default() };
+    for (key, mode) in quickloop::settings::VIEWS {
         s.set_view_mode(key, if *mode == ViewMode::Fill { ViewMode::Fit } else { ViewMode::Fill });
     }
-    for key in qlite::settings::PAGE_WHEELS {
+    for key in quickloop::settings::PAGE_WHEELS {
         s.set_wheel_turns_pages(key, true);
     }
     s.autoplay = false;
@@ -485,7 +476,7 @@ fn every_setting_round_trips_through_its_edit() {
     s.program_hash = true;
     s.virustotal = true;
     s.preview_key = Hotkey::parse("alt+q").unwrap();
-    for app in qlite::file_managers::ALL {
+    for app in quickloop::file_managers::ALL {
         s.apps.set(*app, true);
     }
     s.space_to_app = true;
@@ -497,7 +488,19 @@ fn every_setting_round_trips_through_its_edit() {
     s.shield = true;
     s.thumbnails = false;
     s.update_check = false;
-    s.update_channel = qlite::update::Channel::Test;
+    s.update_channel = quickloop::update::Channel::Test;
+    s.auto_close_holding = false;
+    s.close_on_lost_focus = true;
+    s.focus_window_on_open = true;
+    s.topmost = false;
+    s.auto_reload = true;
+    s.extension_mode = quickloop::settings::ExtensionMode::Allow;
+    s.extension_allowlist = vec![".txt".into()];
+    s.extension_blocklist = vec![".exe".into()];
+    s.backdrop = quickloop::settings::Backdrop::Mica;
+    s.word_wrap = false;
+    s.line_numbers = true;
+    s.language = quickloop::i18n::Language::Spanish;
     s.window = Some(LEFT);
     let all = edits(&Settings::default(), &s);
     assert_eq!(all.len(), known_keys().len() + 4, "one edit per setting, four for the placement");
@@ -510,7 +513,7 @@ fn every_setting_round_trips_through_its_edit() {
 
 #[test]
 fn every_change_saves_through_one_door_and_keeps_the_rest() {
-    use qlite::documents::{theme::Choice, ViewMode};
+    use quickloop::documents::{theme::Choice, ViewMode};
     let dir = TempDir::new("settings-change");
     let path = dir.path().join("settings.toml");
     std::fs::write(&path, "# mine\n[types]\npptx = false\n").unwrap();
@@ -564,14 +567,14 @@ fn the_update_check_is_on_unless_the_file_says_false() {
     let text = rewrite(DEFAULT_FILE, &loaded.settings);
     assert!(text.contains("[updates]") && text.contains("check = false"), "{text}");
     assert_eq!(text.matches("check =").count(), 1);
-    assert!(text.contains("# the only time qlite uses the network"), "comments stay");
+    assert!(text.contains("# the only time Quickloop uses the network"), "comments stay");
 }
 
-// The administrator's file (%ProgramData%\qlite\settings.toml) over the user's.
+// The administrator's file (%ProgramData%\quickloop\settings.toml) over the user's.
 
 fn merged(user: &str, admin: &str) -> (Settings, Vec<(&'static str, &'static str)>) {
     let mut s = Settings::parse(user).settings;
-    let locked = qlite::settings::merge_admin(&mut s, admin);
+    let locked = quickloop::settings::merge_admin(&mut s, admin);
     (s, locked)
 }
 
@@ -619,17 +622,17 @@ fn load_merges_the_admin_file_text_over_the_users() {
     let user = dir.join("user.toml");
     std::fs::write(&user, "[sheet]\nmax_rows = 100\nmax_cols = 7\n").unwrap();
     let admin = "[sheet]\nmax_rows = 9\n";
-    let loaded = qlite::settings::load(Some(&user), Some(admin));
+    let loaded = quickloop::settings::load(Some(&user), Some(admin));
     assert_eq!((loaded.settings.max_rows, loaded.settings.max_cols), (9, 7));
     assert_eq!(loaded.locked, vec![("sheet", "max_rows")]);
     // The user's file keeps its own value.
     assert!(std::fs::read_to_string(&user).unwrap().contains("max_rows = 100"));
     // No admin file (or one that couldn't be read or trusted): the user's settings as they are.
-    let loaded = qlite::settings::load(Some(&user), None);
+    let loaded = quickloop::settings::load(Some(&user), None);
     assert_eq!(loaded.settings.max_rows, 100);
     assert!(loaded.locked.is_empty());
     // No user file path (no %APPDATA%): the defaults, with the admin's values on top.
-    assert_eq!(qlite::settings::load(None, Some(admin)).settings.max_rows, 9);
+    assert_eq!(quickloop::settings::load(None, Some(admin)).settings.max_rows, 9);
 }
 
 #[test]
@@ -641,7 +644,7 @@ fn saving_never_writes_a_locked_key() {
     after.max_cols = 12;
     after.max_rows = 50;
     after.update_check = true;
-    let kept = qlite::settings::unlocked(edits(&merged_now, &after), &locked);
+    let kept = quickloop::settings::unlocked(edits(&merged_now, &after), &locked);
     assert_eq!(kept, vec![Edit::Set { section: "sheet", key: "max_cols", value: "12".into() }]);
     let text = apply_edits(user, &kept);
     assert!(text.contains("max_rows = 100") && text.contains("check = true"), "the user's own values stay: {text}");
@@ -650,12 +653,8 @@ fn saving_never_writes_a_locked_key() {
 
 #[test]
 fn the_admin_file_is_honoured_only_when_its_folder_and_it_are_an_administrators() {
-    use qlite::settings::{admin_file_trusted, admin_owner_allowed, Seen};
-    for sid in [
-        "S-1-5-32-544",
-        "S-1-5-18",
-        "S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464",
-    ] {
+    use quickloop::settings::{admin_file_trusted, admin_owner_allowed, Seen};
+    for sid in ["S-1-5-32-544", "S-1-5-18", "S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464"] {
         assert!(admin_owner_allowed(Some(sid)), "{sid}");
     }
     // An ordinary user, Everyone, Users, Authenticated Users, CREATOR OWNER, a look-alike, nothing.
@@ -678,7 +677,7 @@ fn the_admin_file_is_honoured_only_when_its_folder_and_it_are_an_administrators(
 
 #[test]
 fn a_plain_file_is_neither_a_link_nor_a_second_name() {
-    use qlite::settings::Seen;
+    use quickloop::settings::Seen;
     let user = Some("S-1-5-21-1-2-3-1001");
     assert!(Seen { owner: user, reparse: false, links: 1 }.plain(), "anyone's own file is plain");
     assert!(Seen { owner: None, reparse: false, links: 0 }.plain(), "a link count a file system doesn't keep");
@@ -696,26 +695,26 @@ fn admin_lock_takes_whole_sections_from_the_admin_and_the_defaults() {
     assert!(!s.type_enabled("csv"), "the admin's own value still wins");
     assert_eq!((s.apps, s.space_to_app), (defaults.apps, defaults.space_to_app), "[apps] back to the defaults");
     assert_eq!(s.max_rows, 100, "a section that isn't locked stays the user's");
-    for t in qlite::settings::TYPES {
+    for t in quickloop::settings::TYPES {
         assert!(locked.contains(&("types", *t)), "{t}");
     }
     assert!(locked.contains(&("apps", "space_to_app")) && locked.contains(&("apps", "everything")));
     assert!(!locked.iter().any(|(sec, _)| *sec == "sheet" || *sec == "window"));
     assert_eq!(locked.iter().filter(|k| **k == ("types", "csv")).count(), 1, "listed once");
     // One name without brackets works too; lock outside [admin] means nothing.
-    assert_eq!(qlite::settings::admin_locks("[admin]\nlock = \"sheet\"\n"), vec!["sheet"]);
-    assert!(qlite::settings::admin_locks("lock = [\"sheet\"]\n[types]\nlock = [\"sheet\"]\n").is_empty());
+    assert_eq!(quickloop::settings::admin_locks("[admin]\nlock = \"sheet\"\n"), vec!["sheet"]);
+    assert!(quickloop::settings::admin_locks("lock = [\"sheet\"]\n[types]\nlock = [\"sheet\"]\n").is_empty());
     // Saving can't write a key of a locked section.
     let mut after = s.clone();
     after.types.set("pdf", false);
-    assert!(qlite::settings::unlocked(edits(&s, &after), &locked).is_empty());
+    assert!(quickloop::settings::unlocked(edits(&s, &after), &locked).is_empty());
 }
 
 #[test]
 fn every_section_but_window_can_be_locked() {
     let mut sections: Vec<&str> = known_keys().into_iter().map(|(s, _)| s).collect();
     sections.dedup();
-    let mut want = qlite::settings::lockable();
+    let mut want = quickloop::settings::lockable();
     want.sort();
     sections.sort();
     sections.dedup();
@@ -725,13 +724,13 @@ fn every_section_but_window_can_be_locked() {
 #[test]
 fn an_admin_lock_list_can_span_lines_and_unknown_names_are_reported() {
     let admin = "[admin]\nlock = [\n  \"types\",  # file types\n  \"Apps\",\n  \"typs\",\n]\n[sheet]\nmax_rows = 5\n";
-    let (sections, unknown) = qlite::settings::admin_lock_names(admin);
+    let (sections, unknown) = quickloop::settings::admin_lock_names(admin);
     assert_eq!(sections, vec!["types", "apps"]);
     assert_eq!(unknown, vec!["typs".to_string()]);
     // A list never closed stops at the end of the file, keeping what it named.
-    assert_eq!(qlite::settings::admin_locks("[admin]\nlock = [\"keys\",\n"), vec!["keys"]);
-    let mut s = qlite::settings::Settings::default();
-    let locked = qlite::settings::merge_admin(&mut s, admin);
+    assert_eq!(quickloop::settings::admin_locks("[admin]\nlock = [\"keys\",\n"), vec!["keys"]);
+    let mut s = quickloop::settings::Settings::default();
+    let locked = quickloop::settings::merge_admin(&mut s, admin);
     assert!(locked.contains(&("apps", "everything")) && locked.contains(&("sheet", "max_rows")));
 }
 
@@ -767,7 +766,7 @@ fn save_volume_text(text: &str, v: u8) -> String {
 
 #[test]
 fn the_update_channel_is_stable_unless_the_file_names_another() {
-    use qlite::update::Channel;
+    use quickloop::update::Channel;
     assert_eq!(Settings::parse(DEFAULT_FILE).settings.update_channel, Channel::Stable);
     let beta = DEFAULT_FILE.replace("channel = \"stable\"", "channel = \"beta\"");
     assert_ne!(beta, DEFAULT_FILE, "no `channel = \"stable\"` line in DEFAULT_FILE");
@@ -781,9 +780,9 @@ fn the_update_channel_is_stable_unless_the_file_names_another() {
 
 #[test]
 fn only_permissions_for_other_users_make_an_admin_item_changeable() {
-    use qlite::settings::{others_may_change, Ace};
+    use quickloop::settings::{others_may_change, Ace};
     let ace = |allow, inherit_only, mask, sid| Ace { allow, inherit_only, mask, sid };
-    // Program Files / ProgramData as qlite makes it: Users read and run, admins full.
+    // Program Files / ProgramData as quickloop makes it: Users read and run, admins full.
     let closed = [ace(true, false, 0x1F01FF, "S-1-5-18"), ace(true, false, 0x1F01FF, "S-1-5-32-544"), ace(true, false, 0x1200A9, "S-1-5-32-545")];
     assert!(!others_may_change(Some(closed)));
     // The administrator who made it keeps full control under their own name: still closed.
@@ -805,7 +804,7 @@ fn only_permissions_for_other_users_make_an_admin_item_changeable() {
 
 #[test]
 fn admin_file_keeps_honoured_text_through_a_failed_read() {
-    use qlite::settings::{AdminFileState, Ignored};
+    use quickloop::settings::{AdminFileState, Ignored};
     let honoured = AdminFileState::Honoured("[types]\nvideo = false\n".into());
     let hiccup = AdminFileState::Ignored(Ignored::Unreadable("it couldn't be read (sharing violation)".into()));
     assert_eq!(hiccup.clone().after(&honoured), honoured, "a read that failed keeps what was honoured");
@@ -820,7 +819,7 @@ fn admin_file_keeps_honoured_text_through_a_failed_read() {
 
 #[test]
 fn admin_file_says_why_it_is_ignored() {
-    use qlite::settings::{AdminFileState, Ignored};
+    use quickloop::settings::{AdminFileState, Ignored};
     assert_eq!(AdminFileState::Honoured("x".into()).text(), Some("x"));
     assert_eq!(AdminFileState::Missing.text(), None);
     assert_eq!(AdminFileState::Ignored(Ignored::File).text(), None);
@@ -835,7 +834,7 @@ fn admin_file_says_why_it_is_ignored() {
 
 #[test]
 fn a_file_beside_a_locked_down_exe_must_be_locked_down_too() {
-    use qlite::settings::{beside_exe_usable, BesideExe, NotUsed, Seen};
+    use quickloop::settings::{beside_exe_usable, BesideExe, NotUsed, Seen};
     const ME: &str = "S-1-5-21-1-2-3-1001";
     const SOMEONE: &str = "S-1-5-21-1-2-3-1002";
     const ADMINS: &str = "S-1-5-32-544";
@@ -855,7 +854,7 @@ fn a_file_beside_a_locked_down_exe_must_be_locked_down_too() {
     assert_eq!(beside_exe_usable(item(Some(ADMINS), Some(true), false, 1), program_files, Some(ME)), Err(NotUsed::Others));
     assert_eq!(beside_exe_usable(item(None, None, false, 1), program_files, Some(ME)), Err(NotUsed::Others));
     assert_eq!(beside_exe_usable(item(Some(SOMEONE), Some(false), false, 1), my_usb, Some(ME)), Err(NotUsed::Others));
-    // Where others may change qlite.exe itself (or it couldn't be seen), refusing gains nothing.
+    // Where others may change quickloop.exe itself (or it couldn't be seen), refusing gains nothing.
     assert_eq!(beside_exe_usable(item(Some(SOMEONE), Some(true), false, 1), open_folder, Some(ME)), Ok(()));
     assert_eq!(beside_exe_usable(item(Some(SOMEONE), Some(true), false, 1), None, Some(ME)), Ok(()));
     // A link or a second name of a file is never used.
@@ -883,4 +882,73 @@ fn the_wheel_turns_pages_only_where_switched_on() {
     b.set_wheel_turns_pages("pdf", false);
     b.set_wheel_turns_pages("tiff", false);
     assert_eq!(b, Settings::default());
+}
+
+#[test]
+fn general_view_and_filter_settings_parse_and_fall_back() {
+    use quickloop::settings::{Backdrop, ExtensionMode};
+    let d = Settings::default();
+    assert!(d.auto_close_holding && d.topmost && d.word_wrap);
+    assert!(!d.close_on_lost_focus && !d.focus_window_on_open && !d.auto_reload && !d.line_numbers);
+    assert_eq!(d.backdrop, Backdrop::Opaque);
+    assert_eq!(d.extension_mode, ExtensionMode::Off);
+
+    let text = "[general]\nauto_close_holding = false\ntopmost = false\nclose_on_lost_focus = true\nfocus_window_on_open = true\nauto_reload = true\n\
+[view]\nbackdrop = \"acrylic\"\nword_wrap = false\nline_numbers = true\n\
+[filter]\nmode = \"block\"\nallow = [\".txt\"]\nblock = [\".exe\", \"ISO\"]\n";
+    let loaded = Settings::parse(text);
+    assert!(loaded.problems.is_empty(), "{:?}", loaded.problems);
+    let s = loaded.settings;
+    assert!(!s.auto_close_holding && !s.topmost && s.close_on_lost_focus && s.focus_window_on_open && s.auto_reload);
+    assert_eq!(s.backdrop, Backdrop::Acrylic);
+    assert!(!s.word_wrap && s.line_numbers);
+    assert_eq!(s.extension_mode, ExtensionMode::Block);
+    assert_eq!(s.extension_allowlist, vec![".txt"]);
+    assert_eq!(s.extension_blocklist, vec![".exe", "ISO"]);
+
+    let bad = Settings::parse("[view]\nbackdrop = \"glass\"\n[filter]\nmode = \"maybe\"\n");
+    assert_eq!(bad.settings.backdrop, Backdrop::Opaque);
+    assert_eq!(bad.settings.extension_mode, ExtensionMode::Off);
+    assert_eq!(bad.problems.len(), 2, "{:?}", bad.problems);
+
+    // Round trip through the settings edits: every new value is written and read back.
+    let edited = apply_edits(DEFAULT_FILE, &edits(&Settings::default(), &s));
+    let again = Settings::parse(&edited);
+    assert!(again.problems.is_empty(), "{:?}", again.problems);
+    assert_eq!(again.settings, s);
+}
+
+#[test]
+fn extension_filter_modes_allow_and_block_by_extension() {
+    use quickloop::settings::ExtensionMode;
+    use std::path::Path;
+    let s = Settings::parse("[filter]\nmode = \"allow\"\nallow = [\".txt\", \"MD\"]\n").settings;
+    assert_eq!(s.extension_mode, ExtensionMode::Allow);
+    assert!(s.extension_allowed(Path::new("C:\\a\\note.TXT")));
+    assert!(s.extension_allowed(Path::new("C:\\a\\readme.md")));
+    assert!(!s.extension_allowed(Path::new("C:\\a\\photo.jpg")));
+    assert!(!s.extension_allowed(Path::new("C:\\a\\README")));
+
+    let b = Settings::parse("[filter]\nmode = \"block\"\nblock = [\".exe\", \".iso\"]\n").settings;
+    assert!(!b.extension_allowed(Path::new("C:\\a\\setup.exe")));
+    assert!(!b.extension_allowed(Path::new("C:\\a\\disc.ISO")));
+    assert!(b.extension_allowed(Path::new("C:\\a\\notes.txt")));
+    assert!(b.extension_allowed(Path::new("C:\\a\\README")));
+    assert!(Settings::default().extension_allowed(Path::new("C:\\a\\anything.exe")), "off allows everything");
+}
+
+#[test]
+fn word_wrap_and_line_numbers_are_saved_as_changes() {
+    let text = apply_edits(DEFAULT_FILE, &Change::WordWrap(false).edits());
+    assert!(text.contains("word_wrap = false"));
+    let text = apply_edits(&text, &Change::LineNumbers(true).edits());
+    assert!(text.contains("line_numbers = true"));
+    let loaded = Settings::parse(&text);
+    assert!(loaded.problems.is_empty(), "{:?}", loaded.problems);
+    assert!(!loaded.settings.word_wrap && loaded.settings.line_numbers);
+    assert_eq!(loaded.settings.language, quickloop::i18n::Language::System);
+    assert_eq!(Settings::parse("[general]\nlanguage = \"es\"\n").settings.language, quickloop::i18n::Language::Spanish);
+    assert_eq!(Settings::parse("[general]\nlanguage = \"fr\"\n").problems.len(), 1);
+    assert!(!loaded.settings.open_context(None).word_wrap);
+    assert!(loaded.settings.open_context(None).line_numbers);
 }

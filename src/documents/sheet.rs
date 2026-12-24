@@ -21,14 +21,12 @@ use std::{
     sync::atomic::{AtomicBool, Ordering::Relaxed},
 };
 
-use calamine::{
-    Cell, Data, DataRef, ExcelDateTime, ExcelDateTimeType, Reader, Xlsb, Xlsx,
-};
+use calamine::{Cell, Data, DataRef, ExcelDateTime, ExcelDateTimeType, Reader, Xlsb, Xlsx};
 
 use super::grid::{self, Axis, CellStyle, CondLook, GridCell, GridSource, Merge, Run, VAlign};
 use super::later::{Answer, Later};
 use super::show_all::{self, AllCost};
-use super::{theme, Align, Host, Color, Document, Format, Frame, Measure, OpenContext, Selectable, Viewport};
+use super::{theme, Align, Color, Document, Format, Frame, Host, Measure, OpenContext, Selectable, Viewport};
 use numfmt::NumFmt;
 use xlsx_formats::Xf;
 
@@ -160,9 +158,7 @@ impl Cells {
     fn work_out_plain(&self) -> bool {
         let plain_font = |c: Option<Color>| c.is_none_or(|c| c == Color::BLACK);
         self.cond.is_empty()
-            && self.looks.iter().flatten().all(|l| {
-                l.fill.is_none() && l.borders.iter().all(Option::is_none) && l.font.is_none_or(|f| plain_font(f.color))
-            })
+            && self.looks.iter().flatten().all(|l| l.fill.is_none() && l.borders.iter().all(Option::is_none) && l.font.is_none_or(|f| plain_font(f.color)))
             && self.rich.values().flat_map(|runs| runs.iter()).all(|r| r.font.is_none_or(|f| plain_font(f.color)))
     }
 
@@ -296,8 +292,7 @@ fn check_unpacked(path: &Path) -> Result<(), String> {
         let name = name.to_ascii_lowercase();
         !name.contains("/worksheets/") && (name.ends_with(".xml") || name.ends_with(".bin") || name.ends_with(".rels"))
     };
-    let read_whole: Vec<usize> =
-        (0..zip.len()).filter(|&i| matches!(zip.name_for_index(i), Some(Ok(n)) if whole(&n))).collect();
+    let read_whole: Vec<usize> = (0..zip.len()).filter(|&i| matches!(zip.name_for_index(i), Some(Ok(n)) if whole(&n))).collect();
     for i in read_whole {
         // The reader stops with an error at the size the directory gives, so a part can't
         // unpack to more than it says here.
@@ -369,21 +364,13 @@ fn kind(path: &Path) -> Kind {
 /// most `max_rows` by `max_cols` cells from A1. Returns every sheet's name too.
 /// Up to `merge_budget` bytes of sheet XML past the cap are read looking for merged cells.
 /// Cell reading gives up (an error) once `stop` is set.
-fn load(
-    path: &Path,
-    name: Option<&str>,
-    max_rows: usize,
-    max_cols: usize,
-    merge_budget: u64,
-    stop: &AtomicBool,
-) -> Result<(Vec<String>, Cells), String> {
+fn load(path: &Path, name: Option<&str>, max_rows: usize, max_cols: usize, merge_budget: u64, stop: &AtomicBool) -> Result<(Vec<String>, Cells), String> {
     fn pick(sheets: &[String], name: Option<&str>) -> Result<String, String> {
         name.or(sheets.first().map(String::as_str)).map(str::to_string).ok_or_else(|| "Workbook has no sheets".to_string())
     }
     /// The sheets Excel shows as tabs: all but the hidden ones (all, if every one is hidden).
     fn visible(meta: &[calamine::Sheet]) -> Vec<String> {
-        let shown: Vec<String> =
-            meta.iter().filter(|s| s.visible == calamine::SheetVisible::Visible).map(|s| s.name.clone()).collect();
+        let shown: Vec<String> = meta.iter().filter(|s| s.visible == calamine::SheetVisible::Visible).map(|s| s.name.clone()).collect();
         if shown.is_empty() {
             meta.iter().map(|s| s.name.clone()).collect()
         } else {
@@ -443,13 +430,7 @@ fn load(
             let name = pick(&sheets, name)?;
             let mut reader = wb.worksheet_cells_reader(&name).map_err(|e| e.to_string())?;
             let declared = declared_rows(reader.dimensions());
-            let mut cells = stream(
-                || next_unless(stop, || reader.next_cell().map_err(|e| e.to_string())),
-                max_rows,
-                max_cols,
-                |_, _| None,
-                |_, _, _| {},
-            )?;
+            let mut cells = stream(|| next_unless(stop, || reader.next_cell().map_err(|e| e.to_string())), max_rows, max_cols, |_, _| None, |_, _, _| {})?;
             cells.declared_rows = declared;
             Ok((sheets, cells))
         }
@@ -497,8 +478,7 @@ fn load_whole_all(path: &Path, max_rows: usize, max_cols: usize) -> Result<Vec<(
     check_unpacked(path)?;
     let mut wb = whole_workbook(path)?;
     let meta = wb.sheets_metadata().to_vec();
-    let shown: Vec<String> =
-        meta.iter().filter(|s| s.visible == calamine::SheetVisible::Visible).map(|s| s.name.clone()).collect();
+    let shown: Vec<String> = meta.iter().filter(|s| s.visible == calamine::SheetVisible::Visible).map(|s| s.name.clone()).collect();
     let names = if shown.is_empty() { meta.iter().map(|s| s.name.clone()).collect() } else { shown };
     if names.is_empty() {
         return Err("Workbook has no sheets".to_string());
@@ -528,14 +508,7 @@ pub struct Book {
 
 /// Opens `path` as a [`Book`], with its first sheet's document.
 pub fn open_book(path: &Path, ctx: &OpenContext) -> Result<(Book, Box<dyn Document>), String> {
-    let mut book = Book {
-        path: path.to_path_buf(),
-        max_rows: ctx.max_rows,
-        max_cols: ctx.max_cols,
-        sheets: Vec::new(),
-        read: Vec::new(),
-        bg: ctx.host,
-    };
+    let mut book = Book { path: path.to_path_buf(), max_rows: ctx.max_rows, max_cols: ctx.max_cols, sheets: Vec::new(), read: Vec::new(), bg: ctx.host };
     let first = match kind(path) {
         Kind::Whole => {
             let all = load_whole_all(path, ctx.max_rows, ctx.max_cols)?;
@@ -692,8 +665,7 @@ fn shown_other(v: &DataRef, fmt: Option<(&NumFmt, bool)>) -> (String, Align) {
 /// short date, time, or both; elapsed time for durations.
 fn default_datetime(dt: &ExcelDateTime) -> String {
     let v = dt.as_f64();
-    let date1904 = *dt == ExcelDateTime::new(v, ExcelDateTimeType::DateTime, true)
-        || *dt == ExcelDateTime::new(v, ExcelDateTimeType::TimeDelta, true);
+    let date1904 = *dt == ExcelDateTime::new(v, ExcelDateTimeType::DateTime, true) || *dt == ExcelDateTime::new(v, ExcelDateTimeType::TimeDelta, true);
     let duration = *dt == ExcelDateTime::new(v, ExcelDateTimeType::TimeDelta, date1904);
     let code = if duration {
         "[h]:mm:ss".to_string()
@@ -713,7 +685,6 @@ impl Document for SheetDocument {
     fn kind(&self) -> &'static str {
         "sheet"
     }
-
 
     fn tabs(&self) -> Vec<String> {
         self.sheets.clone()

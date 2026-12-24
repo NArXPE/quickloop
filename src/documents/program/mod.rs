@@ -24,7 +24,7 @@ use super::{
     flow::{FlowDocument, Flowed, PictureSource},
     later::{Answer, Later},
     theme::{self, Palette},
-    Host, Document, Format, Frame, Item, Measure, OpenContext, Rect, Viewport,
+    Document, Format, Frame, Host, Item, Measure, OpenContext, Rect, Viewport,
 };
 use hash::{Check, Hash, Wait};
 
@@ -183,11 +183,14 @@ impl Document for ProgramDocument {
             .items
             .iter()
             .filter_map(|i| match i {
-                Item::Text { rect, text, style } if style.underline => Some((*rect, match text.trim() {
-                    _ if waiting => Link::Start,
-                    COPY | COPIED => Link::Copy,
-                    _ => Link::LookUp,
-                })),
+                Item::Text { rect, text, style } if style.underline => Some((
+                    *rect,
+                    match text.trim() {
+                        _ if waiting => Link::Start,
+                        COPY | COPIED => Link::Copy,
+                        _ => Link::LookUp,
+                    },
+                )),
                 _ => None,
             })
             .collect();
@@ -212,7 +215,7 @@ impl Document for ProgramDocument {
             }
             _ => return None,
         }
-        Some(vp.clone())
+        Some(*vp)
     }
 
     fn busy(&self) -> bool {
@@ -272,16 +275,7 @@ fn check_in_background(program: Program, path: PathBuf, ctx: &OpenContext) -> Pr
         None => Hash::Working,
     };
     p.virustotal = virustotal;
-    ProgramDocument {
-        inner: flow(p.clone(), bg),
-        program: p,
-        pending,
-        hashing: None,
-        bg,
-        path,
-        links: Vec::new(),
-        hash_after_paint: auto,
-    }
+    ProgramDocument { inner: flow(p.clone(), bg), program: p, pending, hashing: None, bg, path, links: Vec::new(), hash_after_paint: auto }
 }
 
 impl Program {
@@ -297,7 +291,7 @@ impl Program {
             let sig = m.signature.clone();
             (Info::Msi(m), sig)
         } else if bytes.starts_with(b"MZ") {
-            return Err("This is an old DOS or 16-bit program, which qlite can't describe".to_string());
+            return Err("This is an old DOS or 16-bit program, which Quickloop can't describe".to_string());
         } else {
             return Err("This isn't a Windows program or installer, or it is damaged".to_string());
         };
@@ -370,7 +364,10 @@ impl Program {
 
     fn msi_card(&self, c: &mut Cards, m: &msi::Msi) {
         let kicker = if m.patch || self.file_name.to_ascii_lowercase().ends_with(".msp") { "Windows Installer patch" } else { "Windows Installer package" };
-        let title = [m.property("ProductName"), m.subject.as_str(), m.title.as_str(), self.file_name.as_str()].into_iter().find(|s| !s.trim().is_empty()).unwrap_or_default();
+        let title = [m.property("ProductName"), m.subject.as_str(), m.title.as_str(), self.file_name.as_str()]
+            .into_iter()
+            .find(|s| !s.trim().is_empty())
+            .unwrap_or_default();
         c.start(Some(kicker), title);
         let maker = match m.property("Manufacturer") {
             "" => m.author.as_str(),
@@ -390,11 +387,14 @@ impl Program {
             c.row("Runs on", &platform);
         }
         c.row("Languages", langs);
-        c.row("Installs for", match m.property("ALLUSERS") {
-            "1" => "All users",
-            "2" => "All users or just you (the installer asks)",
-            _ => "",
-        });
+        c.row(
+            "Installs for",
+            match m.property("ALLUSERS") {
+                "1" => "All users",
+                "2" => "All users or just you (the installer asks)",
+                _ => "",
+            },
+        );
         c.row("Product code", m.property("ProductCode"));
         c.row("Upgrade code", m.property("UpgradeCode"));
         c.row("Comments", &m.comments);
@@ -436,7 +436,10 @@ impl Program {
                     Some(Check::Differs(file)) => {
                         // Named files like setup.exe are common, so a list beside it may be for
                         // another program: say what differs, not that this one is bad.
-                        c.row("Checksum", &format!("Doesn't match {file}, which lists another SHA-256 under this name. It may be for a different version or download."))
+                        c.row(
+                            "Checksum",
+                            &format!("Doesn't match {file}, which lists another SHA-256 under this name. It may be for a different version or download."),
+                        )
                     }
                     None => {}
                 }

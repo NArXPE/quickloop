@@ -2,7 +2,7 @@
 //! reader by one table (header first, the name only where the header can't tell), under one
 //! set of caps. The OS decoders are fakes here that say they were reached.
 
-use qlite::documents::{
+use quickloop::documents::{
     image::Orientation,
     picture_decoding::{self, install_hint, reader_for, InstallHint, Origin, Reader},
     platform::{Platform, PORTABLE},
@@ -147,18 +147,18 @@ fn byte_pictures_keep_the_reader_caps() {
 fn other_byte_pictures_reach_their_decoders() {
     assert_eq!(picture_decoding::decode_bytes(&emf(), None, MAX, BG, &FAKE).unwrap_err(), "metafile");
     assert_eq!(picture_decoding::decode_bytes(JPEG, Some("a.jpg"), MAX, BG, &FAKE).unwrap_err(), format!("windows bytes {}", JPEG.len()));
-    assert_eq!(picture_decoding::decode_bytes(&heic(), None, MAX, BG, &FAKE).unwrap_err(), qlite::photo_pipe::FAILED);
+    assert_eq!(picture_decoding::decode_bytes(&heic(), None, MAX, BG, &FAKE).unwrap_err(), quickloop::photo_pipe::FAILED);
 }
 
 #[test]
 fn a_file_opens_with_the_reader_its_header_picks() {
-    let dir = std::env::temp_dir().join(format!("qlite-picture-decoding-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("quickloop-picture-decoding-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let jpeg_named_heic = dir.join("photo.heic");
     std::fs::write(&jpeg_named_heic, JPEG).unwrap();
     let file = picture_decoding::PictureFile::new(&jpeg_named_heic, &FAKE);
     assert_eq!(file.reader(), Reader::Windows);
-    assert_eq!(file.open(&qlite::documents::OpenContext::default()).err().unwrap(), "windows file");
+    assert_eq!(file.open(&quickloop::documents::OpenContext::default()).err().unwrap(), "windows file");
     let svg = dir.join("d.svg");
     std::fs::write(&svg, SVG).unwrap();
     assert_eq!(picture_decoding::PictureFile::new(&svg, &FAKE).reader(), Reader::Svg);

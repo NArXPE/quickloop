@@ -2,7 +2,7 @@
 
 mod support;
 
-use qlite::documents::{
+use quickloop::documents::{
     self,
     syntax::{self, State, Syntax},
     Color, FixedMeasure, Frame, Item, OpenContext, Viewport,
@@ -45,16 +45,16 @@ fn rows(f: &Frame) -> Vec<String> {
 #[test]
 fn json_keys_strings_numbers_and_literals_get_colours() {
     let dir = TempDir::new("syntax");
-    let mut doc = open(&dir, "a.json", b"{\n  \"name\": \"qlite\",\n  \"size\": 12.5,\n  \"ok\": true\n}\n");
+    let mut doc = open(&dir, "a.json", b"{\n  \"name\": \"quickloop\",\n  \"size\": 12.5,\n  \"ok\": true\n}\n");
     let f = doc.view(&Viewport::new(800, 600), &FixedMeasure);
     assert_eq!(color_of(&f, "\"name\""), syntax::KEY);
-    assert_eq!(color_of(&f, "\"qlite\""), syntax::STRING);
+    assert_eq!(color_of(&f, "\"quickloop\""), syntax::STRING);
     assert_eq!(color_of(&f, "12.5"), syntax::NUMBER);
     assert_eq!(color_of(&f, "true"), syntax::LITERAL);
-    assert_eq!(rows(&f), vec!["{", "  \"name\": \"qlite\",", "  \"size\": 12.5,", "  \"ok\": true", "}"]);
+    assert_eq!(rows(&f), vec!["{", "  \"name\": \"quickloop\",", "  \"size\": 12.5,", "  \"ok\": true", "}"]);
     // The value is drawn to the right of its key on the same row.
     let (_, _, x_key, _) = colored(&f).into_iter().find(|(t, ..)| *t == "\"name\"").unwrap();
-    let (_, _, x_val, _) = colored(&f).into_iter().find(|(t, ..)| *t == "\"qlite\"").unwrap();
+    let (_, _, x_val, _) = colored(&f).into_iter().find(|(t, ..)| *t == "\"quickloop\"").unwrap();
     assert!(x_val > x_key);
 }
 

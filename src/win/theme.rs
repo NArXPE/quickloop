@@ -1,19 +1,21 @@
 //! Win32 side of the theme: Windows' app mode, the dark title bar, and dark popup menus.
-//! What is drawn in each mode is decided in `qlite::documents::theme`.
+//! What is drawn in each mode is decided in `quickloop::documents::theme`.
 
 use windows::{
     core::{w, PCSTR, PCWSTR},
     Win32::{
         Foundation::{BOOL, HMODULE, HWND, LPARAM},
-        Graphics::Dwm::{DwmSetWindowAttribute, DWMWINDOWATTRIBUTE},
+        Graphics::Dwm::{DwmExtendFrameIntoClientArea, DwmSetWindowAttribute, DWMWINDOWATTRIBUTE},
         System::{
             LibraryLoader::{GetModuleHandleW, GetProcAddress, LoadLibraryW},
             Registry::{RegGetValueW, HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, RRF_RT_REG_DWORD, RRF_RT_REG_SZ},
         },
+        UI::Controls::MARGINS,
     },
 };
 
-use qlite::documents::theme::Choice;
+use quickloop::documents::theme::Choice;
+use quickloop::settings::Backdrop;
 
 /// Whether Windows' apps are in dark mode ("Choose your default app mode"). Light when the
 /// value is missing (Windows before 10 1607, or never set).
@@ -25,6 +27,26 @@ pub fn system_dark() -> bool {
             HKEY_CURRENT_USER,
             w!("Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize"),
             w!("AppsUseLightTheme"),
+            RRF_RT_REG_DWORD,
+            None,
+            Some((&mut value as *mut u32).cast()),
+            Some(&mut size),
+        )
+        .is_ok()
+    };
+    ok && value == 0
+}
+
+/// Whether the Windows taskbar is in dark mode (`SystemUsesLightTheme = 0`), which decides
+/// which tray icon stands out.
+pub fn taskbar_dark() -> bool {
+    let mut value = 1u32;
+    let mut size = std::mem::size_of::<u32>() as u32;
+    let ok = unsafe {
+        RegGetValueW(
+            HKEY_CURRENT_USER,
+            w!("Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize"),
+            w!("SystemUsesLightTheme"),
             RRF_RT_REG_DWORD,
             None,
             Some((&mut value as *mut u32).cast()),
@@ -56,13 +78,32 @@ pub unsafe fn is_color_change(lparam: LPARAM) -> bool {
 pub fn title_bar(hwnd: HWND, dark: bool) {
     let on = BOOL::from(dark);
     for attr in [20, 19] {
-        let set = unsafe {
-            DwmSetWindowAttribute(hwnd, DWMWINDOWATTRIBUTE(attr), (&on as *const BOOL).cast(), std::mem::size_of::<BOOL>() as u32)
-        };
+        let set = unsafe { DwmSetWindowAttribute(hwnd, DWMWINDOWATTRIBUTE(attr), (&on as *const BOOL).cast(), std::mem::size_of::<BOOL>() as u32) };
         if set.is_ok() {
             return;
         }
     }
+}
+
+/// Turns on the window's Mica or Acrylic backdrop (`DwmSetWindowAttribute` 38, Windows 11
+/// 22H2 build 22621 and later). True when the system accepted it and the frame is extended
+/// into the client area; false leaves the window opaque as before.
+pub fn backdrop(hwnd: HWND, choice: Backdrop) -> bool {
+    // High contrast uses the user's own colours: keep the window opaque there.
+    if choice == Backdrop::Opaque || build() < 22621 || unsafe { super::caption::high_contrast() } {
+        return false;
+    }
+    let kind: u32 = match choice {
+        Backdrop::Opaque => 1,
+        Backdrop::Mica => 2,
+        Backdrop::Acrylic => 3,
+    };
+    let set = unsafe { DwmSetWindowAttribute(hwnd, DWMWINDOWATTRIBUTE(38), (&kind as *const u32).cast(), std::mem::size_of::<u32>() as u32) };
+    if set.is_err() {
+        return false;
+    }
+    let margins = MARGINS { cxLeftWidth: -1, cxRightWidth: -1, cyTopHeight: -1, cyBottomHeight: -1 };
+    unsafe { DwmExtendFrameIntoClientArea(hwnd, &margins).is_ok() }
 }
 
 /// Windows' build number, 0 if it can't be read.

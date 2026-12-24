@@ -1,6 +1,6 @@
-//! The Helper following the administrator's settings file (`%ProgramData%\qlite\settings.toml`)
+//! The Helper following the administrator's settings file (`%ProgramData%\quickloop\settings.toml`)
 //! while it runs, so a change made in the administrator's settings window reaches every
-//! signed-in user within a second or two, without anyone restarting qlite.
+//! signed-in user within a second or two, without anyone restarting quickloop.
 //!
 //! One thread of 64 KB, asleep in `WaitForSingleObject` on a change notification: no polling,
 //! nothing to do until something in that folder is written, renamed or has its permissions
@@ -12,12 +12,12 @@
 //! that couldn't be read for a moment keeps what was honoured (`AdminFileState::after`).
 //! Without the folder it watches `%ProgramData%` for folders appearing, so a file made after the Helper started is
 //! picked up too. A folder that refuses change notifications just means no following: the
-//! file is read again the next time qlite starts, as before.
+//! file is read again the next time quickloop starts, as before.
 
 use std::{path::Path, time::Duration};
 
-use qlite::debug::Event as DebugEvent;
-use qlite::settings::AdminFileState;
+use quickloop::debug::Event as DebugEvent;
+use quickloop::settings::AdminFileState;
 use windows::{
     core::PCWSTR,
     Win32::{
@@ -38,10 +38,10 @@ const SETTLE: Duration = Duration::from_millis(500);
 
 /// Starts following the administrator's file; `reload` is the Helper's own settings reload,
 /// called when what it honours changed. `touched` is called when the file was written again
-/// with the same text: the administrator window does that to make every user's qlite look at
+/// with the same text: the administrator window does that to make every user's quickloop look at
 /// the test users list again (after making the test copy, or on Save with the list unchanged).
 pub fn start(reload: fn(), touched: fn()) {
-    let Some(dir) = qlite::settings::admin_dir() else { return };
+    let Some(dir) = quickloop::settings::admin_dir() else { return };
     let _ = std::thread::Builder::new().name("admin-watch".into()).stack_size(64 << 10).spawn(move || run(&dir, reload, touched));
 }
 

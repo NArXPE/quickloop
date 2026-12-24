@@ -2,7 +2,7 @@
 
 mod support;
 
-use qlite::settings::{merge_admin, save_admin_edits, AdminFile, Edit, Settings, ADMIN_FILE_HEADER};
+use quickloop::settings::{merge_admin, save_admin_edits, AdminFile, Edit, Settings, ADMIN_FILE_HEADER};
 use support::TempDir;
 
 const FILE: &str = "# shared host\n[updates]\ncheck = false   # no network\n\n[types]\nvideo = false\nnot_a_type = true\n\n[admin]\nlock = [\"apps\"]\n";
@@ -14,7 +14,7 @@ fn reads_only_the_keys_the_file_sets() {
     assert_eq!(a.locks, vec!["apps"]);
     assert!(!a.settings.update_check);
     assert!(!a.settings.types.is_on("video"));
-    // Everything else is qlite's default.
+    // Everything else is quickloop's default.
     assert_eq!(a.settings.sandbox, Settings::default().sandbox);
 }
 
@@ -48,7 +48,7 @@ fn setting_changing_and_freeing_keys() {
     assert!(edits.contains(&Edit::Remove { section: "types", key: "video" }));
     assert_eq!(edits.len(), 3);
 
-    let text = qlite::settings::apply_edits(FILE, &edits);
+    let text = quickloop::settings::apply_edits(FILE, &edits);
     // Comments and unknown keys stay; the freed key is gone.
     assert!(text.contains("# shared host"));
     assert!(text.contains("check = true   # no network"));
@@ -67,13 +67,13 @@ fn locks_are_written_in_section_order_and_removed_when_empty() {
     after.locks = vec!["apps", "types"];
     let edits = after.edits_from(&before);
     assert_eq!(edits, vec![Edit::Set { section: "admin", key: "lock", value: "[\"types\", \"apps\"]".into() }]);
-    let text = qlite::settings::apply_edits(FILE, &edits);
+    let text = quickloop::settings::apply_edits(FILE, &edits);
     assert_eq!(AdminFile::read(&text).locks, vec!["types", "apps"]);
 
     after.locks.clear();
     let edits = after.edits_from(&before);
     assert_eq!(edits, vec![Edit::Remove { section: "admin", key: "lock" }]);
-    assert!(AdminFile::read(&qlite::settings::apply_edits(FILE, &edits)).locks.is_empty());
+    assert!(AdminFile::read(&quickloop::settings::apply_edits(FILE, &edits)).locks.is_empty());
 }
 
 #[test]
@@ -106,13 +106,13 @@ fn merge_admin_still_fills_locked_sections_and_reports_set_keys() {
 
 #[test]
 fn test_copy_folders() {
-    use qlite::test_copy::{is_test, main_of, move_to, test_of};
+    use quickloop::test_copy::{is_test, main_of, move_to, test_of};
     use std::path::{Path, PathBuf};
-    let main = PathBuf::from("Program Files").join("qlite");
-    let test = PathBuf::from("Program Files").join("qlite-test");
+    let main = PathBuf::from("Program Files").join("quickloop");
+    let test = PathBuf::from("Program Files").join("quickloop-test");
     let both = |_: &Path| true;
     let none = |_: &Path| false;
-    let main_only = |d: &Path| d.ends_with("qlite");
+    let main_only = |d: &Path| d.ends_with("quickloop");
     assert!(!is_test(&main, both) && is_test(&test, both));
     assert_eq!(test_of(&main, both), test);
     assert_eq!(test_of(&test, both), test);
@@ -134,8 +134,8 @@ fn test_copy_folders() {
 
 #[test]
 fn test_users_and_channel() {
-    use qlite::test_copy::{channel, listed, parse_names, users, users_value};
-    use qlite::update::Channel;
+    use quickloop::test_copy::{channel, listed, parse_names, users, users_value};
+    use quickloop::update::Channel;
     let admin = "[admin]\nlock = [\"apps\"]\ntest_users = [\"alice\", \"CONTOSO\\\\bob\"]\ntest_channel = \"test\"\n";
     let list = users(admin);
     assert_eq!(list, vec!["alice".to_string(), "CONTOSO\\bob".to_string()]);
@@ -146,10 +146,10 @@ fn test_users_and_channel() {
     assert_eq!(channel("[admin]\ntest_channel = \"stable\"\n"), Channel::Beta);
     assert_eq!(channel(""), Channel::Beta);
     // The lock list still reads alongside.
-    assert_eq!(qlite::settings::admin_locks(admin), vec!["apps"]);
+    assert_eq!(quickloop::settings::admin_locks(admin), vec!["apps"]);
     // Written and read back the same.
     let names = parse_names("alice, CONTOSO\\bob;\n alice ,,");
     assert_eq!(names, list);
-    let text = qlite::settings::apply_edits("", &[Edit::Set { section: "admin", key: "test_users", value: users_value(&names) }]);
+    let text = quickloop::settings::apply_edits("", &[Edit::Set { section: "admin", key: "test_users", value: users_value(&names) }]);
     assert_eq!(users(&text), list);
 }

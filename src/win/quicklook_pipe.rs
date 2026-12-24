@@ -1,13 +1,13 @@
-//! The Win32 side of [`qlite::quicklook_pipe`]: with `[apps] quicklook_apps` on, the Helper
+//! The Win32 side of [`quickloop::quicklook_pipe`]: with `[apps] quicklook_apps` on, the Helper
 //! answers on QuickLook's pipe, so apps that hand their selected file to QuickLook (RustyFiles,
-//! Arke) reach qlite instead.
+//! Arke) reach quickloop instead.
 //!
 //! One thread, started only while the switch is on, waits in `ConnectNamedPipe`: nothing runs
 //! while no app writes. A listening instance is always there (the next is made before a
 //! connection is read), and each connection is read on its own short-lived thread, so a client
 //! that never finishes holds up nobody else. Its lines become [`Event::Pipe`]s for the Helper's
 //! worker. The pipe is created as the first instance of its name, so if QuickLook (or anything
-//! else) holds it already, qlite leaves it to them, logs why once, and tries again every few
+//! else) holds it already, quickloop leaves it to them, logs why once, and tries again every few
 //! seconds, taking it once QuickLook quits. Remote clients are refused, only this user (and
 //! SYSTEM) may open the pipe at all, and a connection still open after a few seconds is ended.
 
@@ -22,9 +22,9 @@ use std::{
     time::Duration,
 };
 
-use qlite::debug::Event as DebugEvent;
-use qlite::helper::Event;
-use qlite::quicklook_pipe::{parse_all, pipe_name, MAX_BYTES};
+use quickloop::debug::Event as DebugEvent;
+use quickloop::helper::Event;
+use quickloop::quicklook_pipe::{parse_all, pipe_name, MAX_BYTES};
 use windows::{
     core::HSTRING,
     Win32::{
@@ -34,13 +34,14 @@ use windows::{
             PSECURITY_DESCRIPTOR, SECURITY_ATTRIBUTES,
         },
         Storage::FileSystem::{FILE_FLAG_FIRST_PIPE_INSTANCE, PIPE_ACCESS_INBOUND},
+        System::Pipes::{
+            ConnectNamedPipe, CreateNamedPipeW, GetNamedPipeServerSessionId, PIPE_READMODE_BYTE, PIPE_REJECT_REMOTE_CLIENTS, PIPE_TYPE_BYTE,
+            PIPE_UNLIMITED_INSTANCES, PIPE_WAIT,
+        },
         System::{
             RemoteDesktop::ProcessIdToSessionId,
             Threading::{GetCurrentProcessId, GetCurrentThreadId, OpenThread, THREAD_TERMINATE},
             IO::CancelSynchronousIo,
-        },
-        System::Pipes::{
-            ConnectNamedPipe, CreateNamedPipeW, GetNamedPipeServerSessionId, PIPE_READMODE_BYTE, PIPE_REJECT_REMOTE_CLIENTS, PIPE_TYPE_BYTE, PIPE_UNLIMITED_INSTANCES, PIPE_WAIT,
         },
     },
 };
@@ -51,7 +52,7 @@ use super::{debug, trust};
 static WANTED: AtomicBool = AtomicBool::new(false);
 /// Whether the listening thread is alive.
 static RUNNING: AtomicBool = AtomicBool::new(false);
-/// Whether qlite holds the pipe now (not while it waits for QuickLook to let go of it).
+/// Whether quickloop holds the pipe now (not while it waits for QuickLook to let go of it).
 static HOLDING: AtomicBool = AtomicBool::new(false);
 /// Where the messages go (the Helper's inbox).
 static POST: OnceLock<fn(Event)> = OnceLock::new();
@@ -95,13 +96,13 @@ fn poke() {
 enum Stop {
     /// Switched off.
     Off,
-    /// Someone else holds the pipe (QuickLook, or another qlite): try again later.
+    /// Someone else holds the pipe (QuickLook, or another quickloop): try again later.
     Taken(String),
     /// It can never work (no SID to name the pipe after).
     Never(String),
 }
 
-/// How long to wait before trying for a pipe someone else holds, so qlite takes it once
+/// How long to wait before trying for a pipe someone else holds, so quickloop takes it once
 /// QuickLook quits.
 const RETRY: Duration = Duration::from_secs(5);
 
@@ -194,11 +195,8 @@ fn instance(wide: &HSTRING, first: bool) -> Result<HANDLE, windows::core::Error>
         mode |= FILE_FLAG_FIRST_PIPE_INSTANCE;
     }
     let sd = only_this_user().ok_or_else(windows::core::Error::from_win32)?;
-    let attributes = SECURITY_ATTRIBUTES {
-        nLength: std::mem::size_of::<SECURITY_ATTRIBUTES>() as u32,
-        lpSecurityDescriptor: sd as *mut _,
-        bInheritHandle: false.into(),
-    };
+    let attributes =
+        SECURITY_ATTRIBUTES { nLength: std::mem::size_of::<SECURITY_ATTRIBUTES>() as u32, lpSecurityDescriptor: sd as *mut _, bInheritHandle: false.into() };
     let pipe = unsafe {
         CreateNamedPipeW(
             wide,

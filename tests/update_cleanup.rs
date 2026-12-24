@@ -2,13 +2,13 @@
 
 mod support;
 
-use qlite::update_cleanup::{remove_old, usable_dir, STALE};
+use quickloop::update_cleanup::{remove_old, usable_dir, STALE};
 use support::TempDir;
 
 #[test]
 fn only_the_two_old_files_go() {
     let dir = TempDir::new("cleanup");
-    let keep = ["qlite.exe", "pdfium.dll", "settings.toml", "LICENSE.txt", "other.old", "qlite.exe.new", "qlite.exe.old.bak", "notes.txt"];
+    let keep = ["quickloop.exe", "pdfium.dll", "settings.toml", "LICENSE.txt", "other.old", "quickloop.exe.new", "quickloop.exe.old.bak", "notes.txt"];
     for name in keep.iter().chain(STALE.iter()) {
         std::fs::write(dir.join(name), "x").unwrap();
     }

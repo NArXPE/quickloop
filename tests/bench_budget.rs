@@ -1,7 +1,7 @@
 //! The budget bench.ps1 checks: under 150 ms to first pixel and under 40 MB peak working set
 //! per Viewer, under 5 MB private for the idle Helper.
 
-use qlite::bench::{Budget, Run, Verdict};
+use quickloop::bench::{Budget, Run, Verdict};
 
 fn run(ttfp_ms: f64, peak_ws_mb: f64) -> Run {
     Run { file: "a.pdf".into(), ttfp_ms, peak_ws_mb, private_mb: 10.0 }
@@ -51,25 +51,18 @@ mod support;
 
 #[test]
 fn the_scroll_script_reaches_the_end_and_pages_back_up() {
-    use qlite::documents::{self, FixedMeasure, OpenContext, Viewport};
+    use quickloop::documents::{self, FixedMeasure, OpenContext, Viewport};
     let dir = support::TempDir::new("bench-scroll");
     let p = dir.join("big.csv");
     let body: String = (0..20_000).map(|i| format!("{i},row {i},{}\n", i * 3)).collect();
     std::fs::write(&p, body).unwrap();
     let mut doc = documents::open(&p, &OpenContext::default());
-    let t = qlite::bench::scroll_script(doc.as_mut(), Viewport::new(800, 600), &FixedMeasure);
+    let t = quickloop::bench::scroll_script(doc.as_mut(), Viewport::new(800, 600), &FixedMeasure);
     assert!(t.end_views >= 1 && t.end_views < 16, "settles at the end: {t:?}");
 }
 
 #[test]
 fn a_scroll_row_has_six_columns() {
-    let r = qlite::bench::ScrollRun {
-        file: "a,b.csv".into(),
-        end_ms: 12.34,
-        page_up_ms: 5.0,
-        end_views: 2,
-        peak_ws_mb: 20.0,
-        private_mb: 10.0,
-    };
+    let r = quickloop::bench::ScrollRun { file: "a,b.csv".into(), end_ms: 12.34, page_up_ms: 5.0, end_views: 2, peak_ws_mb: 20.0, private_mb: 10.0 };
     assert_eq!(r.csv_row(), "a b.csv,12.3,5.0,2,20.0,10.0\n");
 }

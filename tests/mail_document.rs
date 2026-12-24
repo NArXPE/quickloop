@@ -9,10 +9,20 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use qlite::documents::{self, Document, FixedMeasure, Frame, OpenContext, Viewport};
+use quickloop::documents::{self, Document, FixedMeasure, Frame, OpenContext, Viewport};
 use support::{write_xlsx, Cell, TempDir};
 
-const VP: Viewport = Viewport { width: 800, height: 600, scroll_x: 0, scroll_y: 0, zoom: 1.0, scale: 1.0, text_only: false, cells: None, mode: qlite::documents::ViewMode::Fill };
+const VP: Viewport = Viewport {
+    width: 800,
+    height: 600,
+    scroll_x: 0,
+    scroll_y: 0,
+    zoom: 1.0,
+    scale: 1.0,
+    text_only: false,
+    cells: None,
+    mode: quickloop::documents::ViewMode::Fill,
+};
 
 fn open(path: &Path) -> Box<dyn Document> {
     let mut doc = documents::open(path, &OpenContext::default());
@@ -122,7 +132,19 @@ fn first_view_is_header_and_body_only() {
     let mut doc = open(&path);
     let f = doc.view(&VP, &FixedMeasure);
     let t = all_text(&f);
-    for want in ["Q3 numbers", "Renée <renee@example.com>", "Dana <dana@example.com>, ops@example.com", "boss@example.com", "2025-03-04 09:15", "Hello Dana,", "Café numbers", "attached", "notes.txt", "bundle.vhdx", "Original thread"] {
+    for want in [
+        "Q3 numbers",
+        "Renée <renee@example.com>",
+        "Dana <dana@example.com>, ops@example.com",
+        "boss@example.com",
+        "2025-03-04 09:15",
+        "Hello Dana,",
+        "Café numbers",
+        "attached",
+        "notes.txt",
+        "bundle.vhdx",
+        "Original thread",
+    ] {
         assert!(t.contains(want), "missing {want:?} in\n{t}");
     }
     for label in ["From", "To", "Cc", "Sent"] {
@@ -210,7 +232,7 @@ fn temporary_copies_go_when_the_preview_closes() {
 }
 
 fn mail_temp_dirs() -> Vec<PathBuf> {
-    let me = format!("qlite-mail-{}-", std::process::id());
+    let me = format!("quickloop-mail-{}-", std::process::id());
     std::fs::read_dir(std::env::temp_dir())
         .unwrap()
         .filter_map(|e| e.ok())
@@ -409,9 +431,9 @@ fn write_rtf_msg(path: &Path, rtf: &[u8], plain: Option<&str>) {
     cf.flush().unwrap();
 }
 
-fn find_style(f: &Frame, needle: &str) -> Option<qlite::documents::TextStyle> {
+fn find_style(f: &Frame, needle: &str) -> Option<quickloop::documents::TextStyle> {
     f.items.iter().find_map(|i| match i {
-        qlite::documents::Item::Text { text, style, .. } if text.contains(needle) => Some(*style),
+        quickloop::documents::Item::Text { text, style, .. } if text.contains(needle) => Some(*style),
         _ => None,
     })
 }
@@ -432,7 +454,7 @@ fn native_rtf_bodies_keep_their_formatting() {
     assert!(!t.contains("(plain)") && !t.contains("Arial"), "{t}");
     assert!(find_style(&f, "up").is_some_and(|s| s.bold), "{t}");
     assert!(find_style(&f, "flat").is_some_and(|s| s.italic), "{t}");
-    assert_eq!(find_style(&f, "costs").map(|s| s.color), Some(qlite::documents::Color::hex(0xC00000)));
+    assert_eq!(find_style(&f, "costs").map(|s| s.color), Some(quickloop::documents::Color::hex(0xC00000)));
 }
 
 #[test]
@@ -453,7 +475,7 @@ fn rtf_body_pictures_get_their_box() {
     write_rtf_msg(&path, rtf, None);
     let f = settle(open(&path).as_mut(), &VP);
     assert!(f.texts().iter().any(|s| s.contains("Chart:")), "{:?}", f.texts());
-    let boxed = f.items.iter().any(|i| matches!(i, qlite::documents::Item::Fill { rect, .. } if rect.w == 100 && rect.h == 50));
+    let boxed = f.items.iter().any(|i| matches!(i, quickloop::documents::Item::Fill { rect, .. } if rect.w == 100 && rect.h == 50));
     assert!(boxed, "1500 x 750 twips is 100 x 50 px: {:?}", f.items);
 }
 
@@ -551,7 +573,7 @@ fn an_inline_heic_photo_gets_its_own_shape_before_it_is_decoded() {
         f.items
             .iter()
             .find_map(|i| match i {
-                qlite::documents::Item::Text { rect, text, .. } if text.contains(needle) => Some(*rect),
+                quickloop::documents::Item::Text { rect, text, .. } if text.contains(needle) => Some(*rect),
                 _ => None,
             })
             .unwrap_or_else(|| panic!("no {needle}: {:?}", f.texts()))
@@ -574,9 +596,9 @@ fn deeply_nested_multipart_is_capped() {
     for i in (0..=levels).rev() {
         s.push_str(&format!("--b{i}--\r\n"));
     }
-    let buf: qlite::documents::mail::mime::Buf = Rc::new(s.into_bytes());
+    let buf: quickloop::documents::mail::mime::Buf = Rc::new(s.into_bytes());
     let started = std::time::Instant::now();
-    let m = qlite::documents::mail::mime::parse(buf, 0);
+    let m = quickloop::documents::mail::mime::parse(buf, 0);
     assert_eq!(m.subject, "deep");
     assert!(started.elapsed() < std::time::Duration::from_secs(5));
 }
@@ -589,7 +611,7 @@ fn a_boundary_is_not_matched_inside_a_longer_one() {
 --b1\r\nContent-Type: multipart/alternative; boundary=\"b10\"\r\n\r\n\
 --b10\r\nContent-Type: text/plain\r\n\r\nthe body\r\n--b10--\r\n\
 --b1--\r\n";
-    let buf: qlite::documents::mail::mime::Buf = Rc::new(s.as_bytes().to_vec());
-    let m = qlite::documents::mail::mime::parse(buf, 0);
+    let buf: quickloop::documents::mail::mime::Buf = Rc::new(s.as_bytes().to_vec());
+    let m = quickloop::documents::mail::mime::parse(buf, 0);
     assert!(m.attachments.is_empty(), "{} attachments", m.attachments.len());
 }

@@ -1,15 +1,15 @@
 //! The shield in the Preview's corner: green when the Preview runs in the AppContainer,
 //! crossed out when it doesn't, with a hint saying what that means and why.
 
-use qlite::documents::shield::{cross_points, shield_rows, wrap, Protection, Shield};
-use qlite::documents::{FixedMeasure, Frame, Size, Steps, TextStyle, Viewport};
+use quickloop::documents::shield::{cross_points, shield_rows, wrap, Protection, Shield};
+use quickloop::documents::{FixedMeasure, Frame, Size, Steps, TextStyle, Viewport};
 
 #[test]
 fn the_hint_says_protected_or_why_not() {
     assert!(Protection::Contained.hint().starts_with("Protected"));
-    let locked = Protection::LockedDown("an AppContainer can't read qlite.exe in C:\\q.".into()).hint();
+    let locked = Protection::LockedDown("an AppContainer can't read quickloop.exe in C:\\q.".into()).hint();
     assert!(locked.starts_with("Not protected"), "{locked}");
-    assert!(locked.ends_with("Why: an AppContainer can't read qlite.exe in C:\\q."), "{locked}");
+    assert!(locked.ends_with("Why: an AppContainer can't read quickloop.exe in C:\\q."), "{locked}");
     assert!(!Protection::LockedDown(String::new()).hint().contains("Why"));
     assert!(Protection::Open("the safety lock is off".into()).hint().starts_with("Unprotected"));
 }
@@ -45,7 +45,7 @@ trait Fits {
 }
 impl Fits for FixedMeasure {
     fn text_width_ok(&self, text: &str, style: &TextStyle, max: i32) -> bool {
-        use qlite::documents::Measure;
+        use quickloop::documents::Measure;
         !text.contains(' ') || self.text_width(text, style) <= max
     }
 }
@@ -57,10 +57,10 @@ fn the_shield_sits_left_of_the_pin_button_and_says_why_on_hover() {
     assert!(!shield.is_empty());
     assert!(shield.hit(690, 15));
     assert!(!shield.hit(705, 15));
-    let mut f = Frame::new(qlite::documents::Color::WHITE, Size::default(), Steps::for_viewport(&vp));
+    let mut f = Frame::new(quickloop::documents::Color::WHITE, Size::default(), Steps::for_viewport(&vp));
     shield.draw(&mut f, &vp, &Protection::LockedDown("because".into()), true, &FixedMeasure);
     assert!(f.texts().join(" ").contains("Why: because."));
-    let mut quiet = Frame::new(qlite::documents::Color::WHITE, Size::default(), Steps::for_viewport(&vp));
+    let mut quiet = Frame::new(quickloop::documents::Color::WHITE, Size::default(), Steps::for_viewport(&vp));
     shield.draw(&mut quiet, &vp, &Protection::Contained, false, &FixedMeasure);
     assert!(quiet.texts().is_empty());
     // Too narrow a window: no shield.

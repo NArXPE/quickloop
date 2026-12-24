@@ -1,5 +1,5 @@
 //! Font files for the font preview: loaded by GDI for this process only, and WOFF2 unpacked
-//! by DirectWrite (see `qlite::documents::font`).
+//! by DirectWrite (see `quickloop::documents::font`).
 
 use std::any::Any;
 
@@ -38,7 +38,7 @@ pub fn load(sfnt: &[u8]) -> Result<Box<dyn Any>, String> {
 /// The sfnt inside a WOFF2 file, unpacked by DirectWrite (Windows 10 1703 and later). An
 /// isolated factory: nothing is shared with, or added to, the system's font cache.
 pub fn unpack_woff2(woff2: &[u8]) -> Result<Vec<u8>, String> {
-    const MAX: u64 = qlite::documents::font::woff::MAX_SFNT as u64;
+    const MAX: u64 = quickloop::documents::font::woff::MAX_SFNT as u64;
     let len = u32::try_from(woff2.len()).map_err(|_| "it is too big".to_string())?;
     unsafe {
         let factory: IDWriteFactory5 = DWriteCreateFactory(DWRITE_FACTORY_TYPE_ISOLATED).map_err(|e| format!("this Windows can't unpack WOFF2 ({e})"))?;

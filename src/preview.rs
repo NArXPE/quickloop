@@ -5,14 +5,14 @@
 //! when they ask it to, and draws the [`Frame`] that [`Preview::paint`] returns. File I/O,
 //! timing, debug records and the bench report stay in the window.
 
-use crate::documents::select::{Kind, Selection, TextLayer};
+use crate::documents::page_stack;
 use crate::documents::pin_button::PinButton;
+use crate::documents::select::{Kind, Selection, TextLayer};
 use crate::documents::shield::{Protection, Shield};
 use crate::documents::show_all::{self, ShowAllBar};
+use crate::documents::thumb_strip::Strip;
 use crate::documents::title_bar::{Button, Caption, Content, TitleBar};
 use crate::documents::toggle::ViewToggle;
-use crate::documents::page_stack;
-use crate::documents::thumb_strip::Strip;
 use crate::documents::{theme, Color};
 use crate::documents::{view_with_tabs, Document, Frame, Measure, Nav, Rect, Size, Steps, TabStrip, ViewMode, Viewport};
 
@@ -502,6 +502,11 @@ impl Preview {
         self.vp = self.vp.zoom_wheel(notches, x, y);
     }
 
+    /// Ctrl+0: zoom back to 100%; the next paint clamps the scroll. The window repaints.
+    pub fn reset_zoom(&mut self) {
+        self.vp = self.vp.zoomed(1.0);
+    }
+
     /// A click at client point (`x`, `y`). On a sheet tab other than the active one, switches
     /// to that sheet, scrolled to its top-left corner; off the tab strip, the document decides
     /// (an email's attachment name scrolls to that attachment). True when the window repaints.
@@ -611,10 +616,7 @@ impl Preview {
     /// True if a left press at (`x`, `y`) would move the content: on a page or picture (the
     /// documents with Fill / Fit) bigger than the window, and not on a line of text.
     pub fn pans_from(&mut self, x: i32, y: i32, measure: &dyn Measure) -> bool {
-        self.doc.view_key().is_some()
-            && self.can_pan()
-            && !self.over_button(x, y)
-            && !self.on_text(x, y, measure)
+        self.doc.view_key().is_some() && self.can_pan() && !self.over_button(x, y) && !self.on_text(x, y, measure)
     }
 
     /// The content is bigger than the window, one way or the other.
@@ -645,9 +647,7 @@ impl Preview {
             Pointer::Grab
         } else if self.over_button(x, y) || self.doc.clickable_at(&self.vp, measure, x, y) {
             Pointer::Arrow
-        } else if ctrl && self.can_pan() {
-            Pointer::Hand
-        } else if self.pans_from(x, y, measure) {
+        } else if (ctrl && self.can_pan()) || self.pans_from(x, y, measure) {
             Pointer::Hand
         } else if self.selects() == Kind::Text {
             Pointer::Text

@@ -4,7 +4,7 @@
 
 mod support;
 
-use qlite::documents::{
+use quickloop::documents::{
     self,
     eps::{DosHeader, Epsi},
     image::Source,

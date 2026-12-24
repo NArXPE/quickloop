@@ -1,5 +1,5 @@
 //! The Preview's own title bar: the strip at the top of the window where Windows' title bar
-//! would be, drawn by qlite so its buttons can sit beside minimize, maximize and close. Left to
+//! would be, drawn by quickloop so its buttons can sit beside minimize, maximize and close. Left to
 //! right: the page counter and the file's name, then the shield, Open, Fill / Fit and Pin, then
 //! minimize, maximize and close, drawn here too, as the running Windows draws its own.
 //!
@@ -130,12 +130,7 @@ impl TitleBar {
         let s = theme::surround();
         f.fill(Rect::new(left, -h, vp.width - left, h), s.bg);
         // Buttons from the right, as many as fit.
-        let wanted = [
-            (Button::Pin, c.pinned.is_some()),
-            (Button::View, c.view.is_some()),
-            (Button::Open, c.open),
-            (Button::Shield, c.protection.is_some()),
-        ];
+        let wanted = [(Button::Pin, c.pinned.is_some()), (Button::View, c.view.is_some()), (Button::Open, c.open), (Button::Shield, c.protection.is_some())];
         let bw = ui.px(BUTTON_W);
         let mut right = vp.width - caption.reserve;
         let mut buttons = Vec::new();
@@ -292,11 +287,11 @@ fn system_button_colors(i: u8, c: Caption, bar: Color, dark: bool) -> (Option<Co
 /// What the hint under button `b` says, or `None` for none.
 fn hint(b: Button, c: &Content) -> Option<String> {
     Some(match b {
-        Button::Pin if c.pinned == Some(true) => UNPIN_HINT.to_string(),
-        Button::Pin => PIN_HINT.to_string(),
-        Button::Open => OPEN_HINT.to_string(),
-        Button::View if c.view == Some(ViewMode::Fit) => FIT_HINT.to_string(),
-        Button::View => FILL_HINT.to_string(),
+        Button::Pin if c.pinned == Some(true) => crate::i18n::t("titlebar.unpin").to_string(),
+        Button::Pin => crate::i18n::t("titlebar.pin").to_string(),
+        Button::Open => crate::i18n::t("titlebar.open").to_string(),
+        Button::View if c.view == Some(ViewMode::Fit) => crate::i18n::t("titlebar.fit").to_string(),
+        Button::View => crate::i18n::t("titlebar.fill").to_string(),
         Button::Shield => c.protection?.hint(),
     })
 }
@@ -372,7 +367,7 @@ mod tests {
         let vp = Viewport::new(800, 600);
         TitleBar::draw(&mut f, &vp, 0, Caption { maximized: true, ..caption(true) }, &content(&p), &FixedMeasure);
         for g in [SYS_MIN, SYS_RESTORE, SYS_CLOSE] {
-            assert!(f.texts().iter().any(|t| *t == g), "glyph {g:?}");
+            assert!(f.texts().contains(&g), "glyph {g:?}");
         }
     }
 
@@ -397,8 +392,8 @@ mod tests {
         assert_eq!(bar.hit(right - 121, -16), Some(Button::Shield));
         assert_eq!(bar.hit(right + 1, -16), None, "minimize, maximize and close are the window's");
         assert_eq!(bar.hit(right - 1, 1), None, "the content is not the strip");
-        assert!(f.texts().iter().any(|t| *t == "3 / 12"));
-        assert!(f.texts().iter().any(|t| *t == "report.pdf"));
+        assert!(f.texts().contains(&"3 / 12"));
+        assert!(f.texts().contains(&"report.pdf"));
     }
 
     #[test]
@@ -418,6 +413,6 @@ mod tests {
         let c = Content { title: "a.txt", page: None, view: None, pinned: Some(true), protection: None, open: false, hover: Some(Button::Pin) };
         let bar = TitleBar::draw(&mut f, &vp, 0, caption(true), &c, &FixedMeasure);
         assert_eq!(bar.hit(800 - 138 - 41, -16), None);
-        assert!(f.texts().iter().any(|t| *t == UNPIN_HINT), "the hint shows while hovered");
+        assert!(f.texts().contains(&UNPIN_HINT), "the hint shows while hovered");
     }
 }

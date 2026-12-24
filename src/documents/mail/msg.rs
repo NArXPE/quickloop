@@ -138,18 +138,15 @@ impl<F: Read + Seek + 'static> Reader<F> {
     fn children(&self, base: &str, prefix: &str) -> Vec<String> {
         let cf = self.cf.borrow();
         let Ok(dir) = cf.read_storage(base) else { return Vec::new() };
-        let mut v: Vec<String> =
-            dir.filter(|e| e.is_storage() && e.name().starts_with(prefix)).map(|e| join(base, e.name())).collect();
+        let mut v: Vec<String> = dir.filter(|e| e.is_storage() && e.name().starts_with(prefix)).map(|e| join(base, e.name())).collect();
         v.sort();
         v
     }
 
     fn read_named(&self) -> HashMap<([u8; 16], u32), u16> {
         let mut map = HashMap::new();
-        let (Some(guids), Some(entries)) = (
-            self.stream("/__nameid_version1.0/__substg1.0_00020102"),
-            self.stream("/__nameid_version1.0/__substg1.0_00030102"),
-        ) else {
+        let (Some(guids), Some(entries)) = (self.stream("/__nameid_version1.0/__substg1.0_00020102"), self.stream("/__nameid_version1.0/__substg1.0_00030102"))
+        else {
             return map;
         };
         for e in entries.chunks_exact(8) {
@@ -294,10 +291,7 @@ impl<F: Read + Seek + 'static> Reader<F> {
         for r in self.children(base, "__recip_version1.0_#") {
             let fixed = self.fixed(&r, 8);
             let name = self.string(&r, DISPLAY_NAME, cp).unwrap_or_default();
-            let email = [SMTP_ADDRESS, EMAIL_ADDRESS]
-                .into_iter()
-                .filter_map(|id| self.string(&r, id, cp))
-                .find(|e| e.contains('@') && !e.starts_with('/'));
+            let email = [SMTP_ADDRESS, EMAIL_ADDRESS].into_iter().filter_map(|id| self.string(&r, id, cp)).find(|e| e.contains('@') && !e.starts_with('/'));
             let p = person(&name, email.as_deref());
             if p.is_empty() {
                 continue;
@@ -331,10 +325,8 @@ impl<F: Read + Seek + 'static> Reader<F> {
                 out.push(Attachment { name, content_id, hidden, size: 0, content: Content::Message(Box::new(nested)) });
                 continue;
             }
-            let name = s(ATTACH_LONG_FILENAME)
-                .or_else(|| s(ATTACH_FILENAME))
-                .or_else(|| s(DISPLAY_NAME))
-                .unwrap_or_else(|| format!("attachment {}", out.len() + 1));
+            let name =
+                s(ATTACH_LONG_FILENAME).or_else(|| s(ATTACH_FILENAME)).or_else(|| s(DISPLAY_NAME)).unwrap_or_else(|| format!("attachment {}", out.len() + 1));
             let data = prop_path(&a, ATTACH_DATA, PT_BINARY);
             let size = self.stream_len(&data).unwrap_or(0);
             let copier: Copier = {

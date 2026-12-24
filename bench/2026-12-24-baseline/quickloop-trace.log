@@ -1,0 +1,1935 @@
+     1.5 start P:\Quickloop\bench\corpus-local\archive-medium.zip
+     2.1 warm-up begin
+     3.6 loaded zip
+     5.0 warm-up done
+     6.2 window created
+     7.2 paint begin
+     7.6 view done
+    16.1 draw done
+    16.3 report
+     0.4 start P:\Quickloop\bench\corpus-local\archive-medium.zip
+     0. 8  warm-up begin
+   0.8 loaded zip
+     3.4 window created
+     3.5 warm-up done
+     4.6 paint begin
+     5.0 view done
+     9.7 draw done
+     9.8 report
+     0.8 start P:\Quickloop\bench\corpus-local\archive-medium.zip
+          1.3 warm-up begin
+1.3 loaded zip
+     4.4   window created 
+  4.4 warm-up done
+     5.9 paint begin
+     6.3 view done
+    11.2 draw done
+    11.3 report
+     0.4 start P:\Quickloop\bench\corpus-local\archive-medium.zip
+     0.7 loaded zip
+     0.7 warm-up begin
+     3.7 warm-up done
+     3.7 window created
+     5.3 paint begin
+     5.8 view done
+    10.3 draw done
+    10.4 report
+     0.4 start P:\Quickloop\bench\corpus-local\archive-medium.zip
+     0.7 warm-up begin
+     0.7 loaded zip
+     3.2 warm-up done
+     3.3 window created
+     4.9 paint begin
+     6.0 view done
+     9.9 draw done
+    10.0 report
+     0.4 start P:\Quickloop\bench\corpus-local\archive-small.zip
+     0.8 warm-up begin
+     3.2 warm-up done
+    22.7 loaded zip
+    25.6 window created
+    29.0 paint begin
+    29.9 view done
+    35.7 draw done
+    35.8 report
+     1.3 start P:\Quickloop\bench\corpus-local\archive-small.zip
+     2.2 warm-up begin
+     2.4 loaded zip
+     7.3 window created
+     7.5 warm-up done
+     8.3 paint begin
+     8.6 view done
+    12.5 draw done
+    12.6 report
+     0.4 start P:\Quickloop\bench\corpus-local\archive-small.zip
+       0. 7   warm-up begin0.
+7 loaded zip
+     3.1 window created
+     3.3 warm-up done
+     4.5 paint begin
+     4.8 view done
+    19.0 draw done
+    19.1 report
+     0.9 start P:\Quickloop\bench\corpus-local\archive-small.zip
+     1.3 loaded zip
+     1.3 warm-up begin
+     3.7 window created
+     4.3 warm-up done
+     5.2 paint begin
+     5.4 view done
+     8.9 draw done
+     9.0 report
+     0.7 start P:\Quickloop\bench\corpus-local\archive-small.zip
+     1.2 warm-up begin
+     1.3 loaded zip
+     4.2 window created
+     4.3 warm-up done
+     6.1 paint begin
+     6.4 view done
+     9.9 draw done
+    10.0 report
+     0.6 start P:\Quickloop\bench\corpus-local\calendar-medium.ics
+     1.1 warm-up begin
+     2.8 loaded ics
+     3.9 warm-up done
+     4.7 window created
+     5.7 paint begin
+     8.0 view done
+    13.8 draw done
+    13.9 report
+     0.4 start P:\Quickloop\bench\corpus-local\calendar-medium.ics
+     0.7 warm-up begin
+     1.3 loaded ics
+     3.2 window created
+     3.3 warm-up done
+     4.3 paint begin
+     5.6 view done
+     9.5 draw done
+     9.6 report
+     0.4 start P:\Quickloop\bench\corpus-local\calendar-medium.ics
+     0.7 warm-up begin
+     1.3 loaded ics
+     3.3 window created
+     3.9 warm-up done
+     4.7 paint begin
+     6.1 view done
+    10.4 draw done
+    10.6 report
+     0.4 start P:\Quickloop\bench\corpus-local\calendar-medium.ics
+     0.8 warm-up begin
+     1.3 loaded ics
+     3.5 window created
+     3.6 warm-up done
+     4.4 paint begin
+     5.5 view done
+     9.5 draw done
+     9.7 report
+     0.4 start P:\Quickloop\bench\corpus-local\calendar-medium.ics
+     0.7 warm-up begin
+     1.2 loaded ics
+      3. 5  window created 
+ 3.5 warm-up done
+     4.9 paint begin
+     6.3 view done
+    10.1 draw done
+    10.3 report
+     0.4 start P:\Quickloop\bench\corpus-local\calendar-small.ics
+     0.7 warm-up begin
+     0.8 loaded ics
+     3.0 window created
+     3.6 warm-up done
+     4.2 paint begin
+     4.7 view done
+     8.1 draw done
+     8.2 report
+     1.3 start P:\Quickloop\bench\corpus-local\calendar-small.ics
+     2.2 warm-up begin
+     2.5 loaded ics
+     7.6 window created
+     8.1 warm-up done
+     8.6 paint begin
+     9.1 view done
+    13.0 draw done
+    13.2 report
+     0.4 start P:\Quickloop\bench\corpus-local\calendar-small.ics
+     0.6 warm-up begin
+     0.8 loaded ics
+     3.5 warm-up done
+     4.0 window created
+     5.1 paint begin
+     5.6 view done
+    10.0 draw done
+    10.1 report
+     0.6 start P:\Quickloop\bench\corpus-local\calendar-small.ics
+     0.9 warm-up begin
+     1.0 loaded ics
+     4.1 window created
+     4.8 warm-up done
+     5.5 paint begin
+     6.0 view done
+     9.6 draw done
+     9.8 report
+     0.5 start P:\Quickloop\bench\corpus-local\calendar-small.ics
+     0.8 warm-up begin
+     0.9 loaded ics
+     3.6 window created
+     3.7 warm-up done
+     5.2 paint begin
+     5.8 view done
+     9.4 draw done
+     9.5 report
+     0.4 start P:\Quickloop\bench\corpus-local\config-medium.yaml
+     0.7 warm-up begin
+     4.0 warm-up done
+     8.1 loaded text
+     9.2 window created
+    10.9 paint begin
+    23.3 view done
+    28.6 draw done
+    28.7 report
+     0.4 start P:\Quickloop\bench\corpus-local\config-medium.yaml
+     0.7 warm-up begin
+     0.8 loaded text
+     4.5 window created
+     4.6 warm-up done
+     6.0 paint begin
+     6.3 view done
+    10.6 draw done
+    10.7 report
+     0.7 start P:\Quickloop\bench\corpus-local\config-medium.yaml
+     1.2 warm-up begin
+     1.3 loaded text
+     4.3 window created
+     4.4 warm-up done
+     5.8 paint begin
+     6.2 view done
+    10.7 draw done
+    10.9 report
+     0.6 start P:\Quickloop\bench\corpus-local\config-medium.yaml
+     1.0 warm-up begin
+     1.2 loaded text
+     4.5 window created
+     4.6 warm-up done
+     5.6 paint begin
+     5.9 view done
+    11.0 draw done
+    11.1 report
+     0.8 start P:\Quickloop\bench\corpus-local\config-medium.yaml
+     1.4 warm-up begin
+     1.5 loaded text
+     6.4 window created
+     6.6 warm-up done
+     7.9 paint begin
+     8.3 view done
+    12.5 draw done
+    12.6 report
+     0.8 start P:\Quickloop\bench\corpus-local\config-small.yaml
+     1.4 warm-up begin
+     2.2 loaded text
+     5. 0  warm-up done 
+  5.0 window created
+     6.9 paint begin
+     7.3 view done
+    12.2 draw done
+    12.5 report
+     0.4 start P:\Quickloop\bench\corpus-local\config-small.yaml
+     0.7 loaded text
+     0.7 warm-up begin
+     3.1 window created
+     3.5 warm-up done
+     4.2 paint begin
+     4.7 view done
+     8.6 draw done
+     8.8 report
+     0.4 start P:\Quickloop\bench\corpus-local\config-small.yaml
+     0.7 loaded text
+     0.7 warm-up begin
+     3.4 window created
+     3.9 warm-up done
+     4.5 paint begin
+     4.9 view done
+    10.0 draw done
+    10.1 report
+     0.7 start P:\Quickloop\bench\corpus-local\config-small.yaml
+        1 . 21 .warm-up begin3
+ loaded text
+     6.2 warm-up done
+     6.6 window created
+     7.4 paint begin
+     7.7 view done
+    12.8 draw done
+    12.9 report
+     0.4 start P:\Quickloop\bench\corpus-local\config-small.yaml
+     0.7 loaded text
+     0.7 warm-up begin
+     3.9 window created
+     4.4 warm-up done
+     4.8 paint begin
+     5.1 view done
+    10.1 draw done
+    10.3 report
+     0.4 start P:\Quickloop\bench\corpus-local\contacts-medium.vcf
+     0.7 warm-up begin
+     4.2 warm-up done
+    14.7 loaded vcf
+    15.5 window created
+    16.6 paint begin
+    17.7 view done
+    31.5 draw done
+    31.6 report
+     0.7 start P:\Quickloop\bench\corpus-local\contacts-medium.vcf
+     1.2 warm-up begin
+     2.6 loaded vcf
+     5.1 warm-up done
+     5.9 window created
+     7.6 paint begin
+     8.5 view done
+    13.3 draw done
+    13.4 report
+     0.4 start P:\Quickloop\bench\corpus-local\contacts-medium.vcf
+     0.7 warm-up begin
+     1.8 loaded vcf
+     3.8 window created
+     3.9 warm-up done
+     4.9 paint begin
+     5.8 view done
+     9.6 draw done
+     9.7 report
+     0.9 start P:\Quickloop\bench\corpus-local\contacts-medium.vcf
+     1.3 warm-up begin
+     2.3 loaded vcf
+     3.3 warm-up done
+     3.7 window created
+     5.2 paint begin
+     6.1 view done
+    10.4 draw done
+    10.5 report
+     0.6 start P:\Quickloop\bench\corpus-local\contacts-medium.vcf
+     1.0 warm-up begin
+     2.3 loaded vcf
+     4.5 warm-up done
+     5.4 window created
+     6.9 paint begin
+     7.9 view done
+    12.7 draw done
+    12.9 report
+     0.5 start P:\Quickloop\bench\corpus-local\contacts-small.vcf
+     0.9 warm-up begin
+     1.1 loaded vcf
+     4.0 window created
+     5.5 paint begin
+     5.9 warm-up done
+     6.3 view done
+     9.7 draw done
+     9.8 report
+     0.4 start P:\Quickloop\bench\corpus-local\contacts-small.vcf
+     0.7 warm-up begin
+     0.8 loaded vcf
+     2.8 window created
+          44..9 9warm-up done 
+paint begin
+     5.6 view done
+     9.2 draw done
+     9.3 report
+     0.9 start P:\Quickloop\bench\corpus-local\contacts-small.vcf
+     1.2 warm-up begin
+     1.2 loaded vcf
+          43..08  warm-up donewindow created
+
+    16.0 paint begin
+    16.6 view done
+    20.4 draw done
+    20.5 report
+     0.4 start P:\Quickloop\bench\corpus-local\contacts-small.vcf
+     0.7 warm-up begin
+     0.8 loaded vcf
+     3.1 window created
+     3.6 warm-up done
+     4.4 paint begin
+     4.9 view done
+     9.5 draw done
+     9.8 report
+     0.4 start P:\Quickloop\bench\corpus-local\contacts-small.vcf
+     0.7 warm-up begin
+     0.8 loaded vcf
+     3.8 window created
+     3.9 warm-up done
+     4.9 paint begin
+     5.4 view done
+     8.9 draw done
+     9.0 report
+     1.3 start P:\Quickloop\bench\corpus-local\data-medium.json
+     2.2 warm-up begin
+     6.1 loaded text
+     7.3 warm-up done
+     8.4 window created
+     9.6 paint begin
+    10.2 view done
+    20.4 draw done
+    20.6 report
+     0.4 start P:\Quickloop\bench\corpus-local\data-medium.json
+     0.7 warm-up begin
+     1.0 loaded text
+     3.9 window created
+     4.0 warm-up done
+     5.1 paint begin
+     5.6 view done
+    14.1 draw done
+    14.2 report
+     0.4 start P:\Quickloop\bench\corpus-local\data-medium.json
+     0.7 warm-up begin
+     0.9 loaded text
+     3.0 window created
+     3.0 warm-up done
+     4.3 paint begin
+     4.8 view done
+    13.8 draw done
+    13.9 report
+     0.6 start P:\Quickloop\bench\corpus-local\data-medium.json
+     1.0 warm-up begin
+     1.2 loaded text
+     4.3 window created
+     4.4 warm-up done
+     6.0 paint begin
+     6.6 view done
+    15.8 draw done
+    16.0 report
+     0.4 start P:\Quickloop\bench\corpus-local\data-medium.json
+     0.7 warm-up begin
+     0.9 loaded text
+     3.2 window created
+     3.3 warm-up done
+     4.3 paint begin
+     5.0 view done
+    14.3 draw done
+    14.5 report
+     0.4 start P:\Quickloop\bench\corpus-local\data-medium.xml
+     0.7 warm-up begin
+     2.6 warm-up done
+    21.3 loaded text
+    24.0 window created
+    27.3 paint begin
+    28.3 view done
+    36.2 draw done
+    36.4 report
+     0.4 start P:\Quickloop\bench\corpus-local\data-medium.xml
+     0.7 warm-up begin
+     0.9 loaded text
+     3.9 window created
+     4.0 warm-up done
+     5.1 paint begin
+     5.6 view done
+    13.3 draw done
+    13.4 report
+     0.4 start P:\Quickloop\bench\corpus-local\data-medium.xml
+     0.7 warm-up begin
+     0.9 loaded text
+     3.2 window created
+     3.8 warm-up done
+     4.5 paint begin
+     5.2 view done
+    14.1 draw done
+    14.2 report
+     0.6 start P:\Quickloop\bench\corpus-local\data-medium.xml
+     1.0 warm-up begin
+     1.3 loaded text
+     3.8 warm-up done
+     3.8 window created
+     5.6 paint begin
+     6.2 view done
+    14.2 draw done
+    14.3 report
+     0.4 start P:\Quickloop\bench\corpus-local\data-medium.xml
+     0.7 warm-up begin
+     0.9 loaded text
+     2.8 window created
+     4.0 warm-up done
+     4.4 paint begin
+     5.6 view done
+    13.5 draw done
+    13.6 report
+     0.7 start P:\Quickloop\bench\corpus-local\data-small.json
+     1.2 warm-up begin
+     1.8 loaded text
+     4.4 warm-up done
+     4.5 window created
+     5.5 paint begin
+     5.8 view done
+    10.4 draw done
+    10.6 report
+     1.4 start P:\Quickloop\bench\corpus-local\data-small.json
+          22..45 loaded text
+ warm-up begin
+     6.0 window created
+     6.1 warm-up done
+     7.0 paint begin
+     7.5 view done
+    11.9 draw done
+    12.0 report
+     0.4 start P:\Quickloop\bench\corpus-local\data-small.json
+     0.7 warm-up begin
+     0.7 loaded text
+     4.4 warm-up done
+     4.5 window created
+     6.1 paint begin
+     6.4 view done
+    11.3 draw done
+    11.6 report
+     0.4 start P:\Quickloop\bench\corpus-local\data-small.json
+        0. 7  0.loaded text7
+ warm-up begin
+     3.5 window created
+     3.6 warm-up done
+     4.8 paint begin
+     5.2 view done
+     9.7 draw done
+     9.8 report
+     0.5 start P:\Quickloop\bench\corpus-local\data-small.json
+     0.8 loaded text
+     0.8 warm-up begin
+     2.8 window created
+     3.8 warm-up done
+     4.4 paint begin
+     5.2 view done
+    10.3 draw done
+    10.4 report
+     0.4 start P:\Quickloop\bench\corpus-local\data-small.xml
+     0.7 warm-up begin
+     2.8 loaded text
+     4.4 warm-up done
+     5.0 window created
+     6.5 paint begin
+     6.8 view done
+    12.2 draw done
+    12.4 report
+     0.7 start P:\Quickloop\bench\corpus-local\data-small.xml
+      1 . 2   warm-up begin1
+.2 loaded text
+     7.1 window created
+     7.3 warm-up done
+     8.5 paint begin
+     8.8 view done
+    14.3 draw done
+    14.5 report
+     0.4 start P:\Quickloop\bench\corpus-local\data-small.xml
+     0.7 loaded text
+     0.7 warm-up begin
+     2.9 window created
+     3.6 warm-up done
+     4.6 paint begin
+     4.9 view done
+     9.9 draw done
+    10.1 report
+     0.4 start P:\Quickloop\bench\corpus-local\data-small.xml
+     0.7 loaded text
+     0.7 warm-up begin
+     3.1 window created
+     3.2 warm-up done
+     4.2 paint begin
+     4.6 view done
+     9.2 draw done
+     9.4 report
+     0.4 start P:\Quickloop\bench\corpus-local\data-small.xml
+     0.7 loaded text
+     0.7 warm-up begin
+     3.2 window created
+     3.4 warm-up done
+     4.4 paint begin
+     4.7 view done
+     9.8 draw done
+     9.9 report
+     0.5 start P:\Quickloop\bench\corpus-local\lib-medium.rs
+     0.9 warm-up begin
+     3.3 warm-up done
+    26.7 loaded text
+    29.5 window created
+    32.8 paint begin
+    33.8 view done
+    40.0 draw done
+    40.1 report
+     0.6 start P:\Quickloop\bench\corpus-local\lib-medium.rs
+     1.1 warm-up begin
+     1.2 loaded text
+     5.4 window created
+     5.5 warm-up done
+     6.7 paint begin
+     7.0 view done
+    11.4 draw done
+    11.5 report
+     0.5 start P:\Quickloop\bench\corpus-local\lib-medium.rs
+     0.8 warm-up begin
+     1.0 loaded text
+     3.4 window created
+     3.4 warm-up done
+     4.4 paint begin
+     4.7 view done
+     9.6 draw done
+     9.8 report
+     0.5 start P:\Quickloop\bench\corpus-local\lib-medium.rs
+     0.8 warm-up begin
+     0.9 loaded text
+     4.8 warm-up done
+     5.1 window created
+     6.6 paint begin
+     7.0 view done
+    11.5 draw done
+    11.6 report
+     0.4 start P:\Quickloop\bench\corpus-local\lib-medium.rs
+     0.7 warm-up begin
+     0.8 loaded text
+     3.4 window created
+     5.3 paint begin
+     5.5  warm-up done  
+  5.7 view done
+    10.7 draw done
+    10.9 report
+     0.4 start P:\Quickloop\bench\corpus-local\lib-small.rs
+     0.8 warm-up begin
+     1.5 loaded text
+     5.0 window created
+     5.8 warm-up done
+     7.0 paint begin
+     7.6 view done
+    12.9 draw done
+    13.0 report
+     0.4 start P:\Quickloop\bench\corpus-local\lib-small.rs
+     0.7 warm-up begin
+     0.7 loaded text
+     2.7 warm-up done
+     2.8 window created
+     3.8 paint begin
+     4.2 view done
+    20.3 draw done
+    20.4 report
+     0.8 start P:\Quickloop\bench\corpus-local\lib-small.rs
+     1.1 warm-up begin
+     1.2 loaded text
+     4.1 window created
+     4.5 warm-up done
+     5.1 paint begin
+     5.5 view done
+     9.7 draw done
+     9.9 report
+     0.4 start P:\Quickloop\bench\corpus-local\lib-small.rs
+     0.8 warm-up begin
+     0.8 loaded text
+     2.8 window created
+     4.3 paint begin
+     4.9 view done
+     5.0 warm-up done
+     9.3 draw done
+     9.4 report
+     0.6 start P:\Quickloop\bench\corpus-local\lib-small.rs
+     1.0 warm-up begin
+     1.1 loaded text
+     4.1 window created
+     4.7 warm-up done
+     5.4 paint begin
+     5.8 view done
+    11.0 draw done
+    11.1 report
+     1.2 start P:\Quickloop\bench\corpus-local\mail-large.eml
+     2.1 warm-up begin
+     6.2 warm-up done
+    10.9 loaded mail
+    12.6 window created
+    14.3 paint begin
+    18.3 view done
+    24.3 draw done
+    24.4 report
+     0.5 start P:\Quickloop\bench\corpus-local\mail-large.eml
+     0.9 warm-up begin
+     2.2 loaded mail
+     5.3 window created
+     5.9 warm-up done
+     6.6 paint begin
+     9.5 view done
+    14.8 draw done
+    15.0 report
+     0.8 start P:\Quickloop\bench\corpus-local\mail-large.eml
+     1.0 warm-up begin
+     2.0 loaded mail
+     3.8 warm-up done
+     4.7 window created
+     5.7 paint begin
+     8.8 view done
+    14.6 draw done
+    14.8 report
+     0.6 start P:\Quickloop\bench\corpus-local\mail-large.eml
+     1.0 warm-up begin
+     1.9 loaded mail
+     3.4 warm-up done
+     3.6 window created
+     4.7 paint begin
+     7.7 view done
+    13.2 draw done
+    13.4 report
+     0.4 start P:\Quickloop\bench\corpus-local\mail-large.eml
+     0.7 warm-up begin
+     1.7 loaded mail
+     4.4 warm-up done
+     4.9 window created
+     6.5 paint begin
+     9.8 view done
+    15.5 draw done
+    15.7 report
+     0.6 start P:\Quickloop\bench\corpus-local\mail-medium.eml
+     1.0 warm-up begin
+     2.7 warm-up done
+     3.9 loaded mail
+     5.1 window created
+     6.7 paint begin
+     9.2 view done
+    14.6 draw done
+    14.7 report
+     0.4 start P:\Quickloop\bench\corpus-local\mail-medium.eml
+     0.6 warm-up begin
+     1.0 loaded mail
+         3 .3.5 window created6
+ warm-up done
+     5.9 paint begin
+     8.4 view done
+    13.4 draw done
+    13.5 report
+     0.5 start P:\Quickloop\bench\corpus-local\mail-medium.eml
+     0.8 warm-up begin
+     1.1 loaded mail
+        3 . 73 .warm-up done7
+ window created
+     4.8 paint begin
+     7.2 view done
+    12.6 draw done
+    12.7 report
+     0.6 start P:\Quickloop\bench\corpus-local\mail-medium.eml
+     1.0 warm-up begin
+     1.3 loaded mail
+     4.9 window created
+     5.5 warm-up done
+     6.1 paint begin
+     8.3 view done
+    13.0 draw done
+    13.2 report
+     0.5 start P:\Quickloop\bench\corpus-local\mail-medium.eml
+     0.9 warm-up begin
+     1.1 loaded mail
+     3.6 window created
+     4.1 warm-up done
+     5.0 paint begin
+     7.4 view done
+    13.0 draw done
+    13.2 report
+     0.4 start P:\Quickloop\bench\corpus-local\mail-small.eml
+     0.7 warm-up begin
+     0.9 loaded mail
+     2.8 window created
+     3.3 warm-up done
+     3.8 paint begin
+     4.6 view done
+     9.6 draw done
+     9.9 report
+     0.4 start P:\Quickloop\bench\corpus-local\mail-small.eml
+     0.7 warm-up begin
+     0.8 loaded mail
+     3.7 window created
+     3.9 warm-up done
+     4.7 paint begin
+     5.3 view done
+     9.1 draw done
+     9.2 report
+     0.6 start P:\Quickloop\bench\corpus-local\mail-small.eml
+     1.1 warm-up begin
+     1.4 loaded mail
+       4. 4  window created 
+4.4 warm-up done
+     6.0 paint begin
+     6.8 view done
+    10.7 draw done
+    10.9 report
+     1.3 start P:\Quickloop\bench\corpus-local\mail-small.eml
+     1.9 warm-up begin
+     2.2 loaded mail
+     7.4 window created
+     7.6 warm-up done
+     8.7 paint begin
+     9.4 view done
+    13.1 draw done
+    13.3 report
+     0.5 start P:\Quickloop\bench\corpus-local\mail-small.eml
+     0.8 warm-up begin
+     1.0 loaded mail
+     4.7 window created
+     4.7 warm-up done
+     5.9 paint begin
+     6.5 view done
+    10.4 draw done
+    10.5 report
+     0.4 start P:\Quickloop\bench\corpus-local\notes-medium.txt
+     0.7 warm-up begin
+     2.3 warm-up done
+     5.0 loaded text
+     6.3 window created
+     7.7 paint begin
+     8.1 view done
+    15.1 draw done
+    15.2 report
+     0.8 start P:\Quickloop\bench\corpus-local\notes-medium.txt
+     1.4 warm-up begin
+     1.7 loaded text
+     4.4 window created
+     4.9 warm-up done
+     5.6 paint begin
+     5.9 view done
+    11.4 draw done
+    11.5 report
+     0.4 start P:\Quickloop\bench\corpus-local\notes-medium.txt
+     0.7 warm-up begin
+     1.0 loaded text
+     3.8 window created
+     4.3 warm-up done
+     5.0 paint begin
+     5.2 view done
+    10.8 draw done
+    10.9 report
+     0.4 start P:\Quickloop\bench\corpus-local\notes-medium.txt
+     0.7 warm-up begin
+     1.0 loaded text
+     3.7 window created 
+    3.8 warm-up done
+     5.1 paint begin
+     5.4 view done
+    11.2 draw done
+    11.3 report
+     0.4 start P:\Quickloop\bench\corpus-local\notes-medium.txt
+     0.7 warm-up begin
+     1.2 loaded text
+     5.3 window created
+     5.4 warm-up done
+     6.4 paint begin
+     7.0 view done
+    12.5 draw done
+    12.6 report
+     0.5 start P:\Quickloop\bench\corpus-local\notes-small.txt
+     0.8 warm-up begin
+     2.3 warm-up done
+     2.9 loaded text
+     3.7 window created
+     4.7 paint begin
+     5.0 view done
+    10.3 draw done
+    10.4 report
+     0.4 start P:\Quickloop\bench\corpus-local\notes-small.txt
+     0. 7   warm-up begin 
+ 0.7 loaded text
+     3.7 window created
+     3.8 warm-up done
+     4.9 paint begin
+     5.2 view done
+    11.1 draw done
+    11.3 report
+     0.5 start P:\Quickloop\bench\corpus-local\notes-small.txt
+     0.9 warm-up begin
+     1.0 loaded text
+     5.4   window created
+   5.4 warm-up done
+     6.4 paint begin
+     6.7 view done
+    12.3 draw done
+    12.5 report
+     0.7 start P:\Quickloop\bench\corpus-local\notes-small.txt
+     1.1 warm-up begin
+     1.2 loaded text
+     4.2 window created
+     4.3 warm-up done
+     5.4 paint begin
+     5.8 view done
+    11.0 draw done
+    11.1 report
+     0.8 start P:\Quickloop\bench\corpus-local\notes-small.txt
+     1.1 warm-up begin
+     1.1 loaded text
+     3.4 window created
+     4.4 warm-up done
+     4.9 paint begin
+     5.2 view done
+    10.2 draw done
+    10.3 report
+     0.4 start P:\Quickloop\bench\corpus-local\orders-medium.csv
+     0.7 warm-up begin
+     2.5 warm-up done
+    25.1 loaded csv
+    27.9 window created
+    30.8 paint begin
+    32.2 view done
+    38.0 draw done
+    38.1 report
+     0.4 start P:\Quickloop\bench\corpus-local\orders-medium.csv
+     0.7 warm-up begin
+     0.7 loaded csv
+     3.5 window created
+     3.6 warm-up done
+     4.5 paint begin
+     4.9 view done
+    10.7 draw done
+    10.8 report
+     0.4 start P:\Quickloop\bench\corpus-local\orders-medium.csv
+     0.7 loaded csv
+     0.7 warm-up begin
+     3.0 window created
+     3.2 warm-up done
+     4.1 paint begin
+     4.5 view done
+    10.0 draw done
+    10.1 report
+     0.4 start P:\Quickloop\bench\corpus-local\orders-medium.csv
+     0.7 warm-up begin
+     0.7 loaded csv
+     3.5 window created
+     4.2 warm-up done
+     5.3 paint begin
+     6.0 view done
+    11.6 draw done
+    11.8 report
+     0.5 start P:\Quickloop\bench\corpus-local\orders-medium.csv
+     0.9 warm-up begin
+     0.9 loaded csv
+     5.0 warm-up done
+     5.2 window created
+     6.6 paint begin
+     7.0 view done
+    13.6 draw done
+    13.8 report
+     0.8 start P:\Quickloop\bench\corpus-local\orders-medium.tsv
+     1.1 warm-up begin
+     1.7 loaded csv
+     4.6 warm-up done
+     4.7 window created
+     6.0 paint begin
+     6.4 view done
+    11.6 draw done
+    11.8 report
+     0.4 start P:\Quickloop\bench\corpus-local\orders-medium.tsv
+      0. 7   warm-up begin 0.
+7 loaded csv
+     2.7 window created
+     3.2 warm-up done
+     3.6 paint begin
+     4.0 view done
+     9.3 draw done
+     9.4 report
+     0.8 start P:\Quickloop\bench\corpus-local\orders-medium.tsv
+     1.4 warm-up begin
+     1.6 loaded csv
+     6.1 warm-up done
+     6.2 window created
+     8.1 paint begin
+     8.6 view done
+    13.9 draw done
+    14.0 report
+     0.8 start P:\Quickloop\bench\corpus-local\orders-medium.tsv
+     1.3  warm-up begin 
+   1.4 loaded csv
+     5.5 window created
+     7.2 warm-up done
+     7.3 paint begin
+     7.8 view done
+    12.8 draw done
+    12.9 report
+     0.4 start P:\Quickloop\bench\corpus-local\orders-medium.tsv
+     0.7 loaded csv
+     0.7 warm-up begin
+     3.7 warm-up done
+     3.8 window created
+     5.2 paint begin
+     5.8 view done
+    11.1 draw done
+    11.2 report
+     0.5 start P:\Quickloop\bench\corpus-local\orders-small.csv
+     0.9 warm-up begin
+     4.3 warm-up done
+    24.0 loaded csv
+    27.0 window created
+    30.6 paint begin
+    31.9 view done
+    49.7 draw done
+    49.8 report
+     1.3 start P:\Quickloop\bench\corpus-local\orders-small.csv
+     2.3 warm-up begin
+     2.4 loaded csv
+     7.5 window created
+     7.7 warm-up done
+     8.8 paint begin
+     9.3 view done
+    15.1 draw done
+    15.2 report
+     0.6 start P:\Quickloop\bench\corpus-local\orders-small.csv
+     1.1 warm-up begin
+     1.2 loaded csv
+     4.0 warm-up done
+     4.0 window created
+     6.1 paint begin
+     6.5 view done
+    11.9 draw done
+    12.0 report
+     0.5 start P:\Quickloop\bench\corpus-local\orders-small.csv
+     1.0 warm-up begin
+     1.0 loaded csv
+     4.0 warm-up done
+     4.1 window created
+    16.3 paint begin
+    16.7 view done
+    22.5 draw done
+    22.6 report
+     0.5 start P:\Quickloop\bench\corpus-local\orders-small.csv
+     0.8 warm-up begin
+     0.8 loaded csv
+     3.9 warm-up done
+     3.9 window created
+     5.2 paint begin
+     5.6 view done
+    11.9 draw done
+    12.1 report
+     0.6 start P:\Quickloop\bench\corpus-local\orders-small.tsv
+     1.0 warm-up begin
+     3.6 warm-up done
+    18.7 loaded csv
+    19.6 window created
+    20.9 paint begin
+    21.3 view done
+    26.0 draw done
+    26.1 report
+     0.4 start P:\Quickloop\bench\corpus-local\orders-small.tsv
+     0.7 loaded csv
+     0.7 warm-up begin
+     3.5 window created
+     3.7 warm-up done
+     5.0 paint begin
+     5.4 view done
+    10.5 draw done
+    10.7 report
+     0.7 start P:\Quickloop\bench\corpus-local\orders-small.tsv
+     1.1 warm-up begin
+     1.2 loaded csv
+     3.4 warm-up done
+     3.4 window created
+     4.4 paint begin
+     4.7 view done
+    10.5 draw done
+    10.7 report
+     0.5 start P:\Quickloop\bench\corpus-local\orders-small.tsv
+     0.8 warm-up begin 
+    0.8 loaded csv
+     3.2 window created
+     3.3 warm-up done
+     4.8 paint begin
+     5.1 view done
+    10.1 draw done
+    10.2 report
+     0.4 start P:\Quickloop\bench\corpus-local\orders-small.tsv
+     0.7 warm-up begin
+     0.7 loaded csv
+     3.4 window created
+     3.5 warm-up done
+     4.7 paint begin
+     5.0 view done
+    22.1 draw done
+    22.2 report
+     0.6 start P:\Quickloop\bench\corpus-local\page-medium.html
+     0.9 warm-up begin
+     3.1 warm-up done
+     4.7 loaded text
+     5.6 window created
+     6.7 paint begin
+     7.0 view done
+    13.4 draw done
+    13.6 report
+     0.4 start P:\Quickloop\bench\corpus-local\page-medium.html
+     0.7 warm-up begin
+     0.7 loaded text
+     3.6 window created
+     3.7 warm-up done
+     4.9 paint begin
+     5.3 view done
+    10.4 draw done
+    10.5 report
+     0.6 start P:\Quickloop\bench\corpus-local\page-medium.html
+     1.0 warm-up begin
+     1.1 loaded text
+     2.7 window created
+     3.8 warm-up done
+     4.6 paint begin
+     5.0 view done
+    10.3 draw done
+    10.4 report
+     0.7 start P:\Quickloop\bench\corpus-local\page-medium.html
+     1.2 warm-up begin
+     1.4 loaded text
+     4.4 window created
+     4.5 warm-up done
+     5.6 paint begin
+     5.9 view done
+    12.2 draw done
+    12.3 report
+     0.4 start P:\Quickloop\bench\corpus-local\page-medium.html
+     0.7 warm-up begin
+     0.8 loaded text
+     2.3 window created
+     3.4 warm-up done
+     4.0 paint begin
+     4.4 view done
+    10.5 draw done
+    10.6 report
+     0.4 start P:\Quickloop\bench\corpus-local\page-small.html
+     0.7 warm-up begin
+     3.4 warm-up done
+     4.9 loaded text
+     6.8 window created
+     8.6 paint begin
+     9.1 view done
+    13.9 draw done
+    14.0 report
+     0.8 start P:\Quickloop\bench\corpus-local\page-small.html
+     1.3 warm-up begin
+     1.4 loaded text
+     4.0 window created
+     4.1 warm-up done
+     5.2 paint begin
+     5.7 view done
+    20.1 draw done
+    20.3 report
+     0.8 start P:\Quickloop\bench\corpus-local\page-small.html
+     1.2 warm-up begin
+     1.2 loaded text
+     4.0 window created
+     4.1 warm-up done
+     5.5 paint begin
+     5.7 view done
+    21.1 draw done
+    21.2 report
+     0.4 start P:\Quickloop\bench\corpus-local\page-small.html
+     0.7 warm-up begin
+     0.7 loaded text
+     4.8 warm-up done
+     5.0 window created
+     6.0 paint begin
+     6.4 view done
+    11.2 draw done
+    11.3 report
+     0.4 start P:\Quickloop\bench\corpus-local\page-small.html
+     0.7 warm-up begin
+     0.7 loaded text
+     4.5 warm-up done
+     4.6 window created
+     6.1 paint begin
+     6.4 view done
+    11.3 draw done
+    11.4 report
+     0.4 start P:\Quickloop\bench\corpus-local\photo-medium.bmp
+     0.7 warm-up begin
+     9.8 warm-up done
+    13.8 loaded image
+    14.7 window created
+    15.8 paint begin
+   400.5 view done
+   417.6 draw done
+   417.9 report
+     0.8 start P:\Quickloop\bench\corpus-local\photo-medium.bmp
+     1.4 warm-up begin
+     5.8 warm-up done
+     7.6 loaded image
+     8.4 window created
+     9.7 paint begin
+    27.9 view done
+    31.4 draw done
+    31.5 report
+     0.4 start P:\Quickloop\bench\corpus-local\photo-medium.bmp
+     0.7 warm-up begin
+     3.4 warm-up done
+     5.6 loaded image
+     6.3 window created
+     7.3 paint begin
+    26.5 view done
+    34.1 draw done
+    34.2 report
+     0.7 start P:\Quickloop\bench\corpus-local\photo-medium.bmp
+     1.2 warm-up begin
+     4.3 warm-up done
+     6.5 loaded image
+     7.4 window created
+     9.0 paint begin
+    28.1 view done
+    31.9 draw done
+    32.0 report
+     0.5 start P:\Quickloop\bench\corpus-local\photo-medium.bmp
+     1.4 warm-up begin
+     3.3 warm-up done
+     5.9 loaded image
+     6.7 window created
+     7.9 paint begin
+    27.1 view done
+    30.9 draw done
+    31.1 report
+     0.4 start P:\Quickloop\bench\corpus-local\photo-medium.gif
+     0.7 warm-up begin
+     2.7 warm-up done
+    15.9 loaded image
+    16.7 window created
+    17.9 paint begin
+    60.3 view done
+    63.9 draw done
+    64.0 report
+     0.5 start P:\Quickloop\bench\corpus-local\photo-medium.gif
+     0.9 warm-up begin
+     4.2 warm-up done
+     9.1 loaded image
+    10.7 window created
+    12.1 paint begin
+    42.9 view done
+    46.6 draw done
+    46.7 report
+     0.4 start P:\Quickloop\bench\corpus-local\photo-medium.gif
+     0.7 warm-up begin
+     5.0 warm-up done
+     8.4 loaded image
+     9.1 window created
+    10.3 paint begin
+    41.3 view done
+    44.9 draw done
+    45.0 report
+     0.4 start P:\Quickloop\bench\corpus-local\photo-medium.gif
+     0.7 warm-up begin
+     2.8 warm-up done
+     6.6 loaded image
+     7.4 window created
+     8.5 paint begin
+    39.7 view done
+    43.3 draw done
+    43.4 report
+     0.4 start P:\Quickloop\bench\corpus-local\photo-medium.gif
+     0.7 warm-up begin
+     3.9 warm-up done
+     8.0 loaded image
+     9.0 window created
+    10.0 paint begin
+    42.2 view done
+    45.7 draw done
+    45.8 report
+     0.4 start P:\Quickloop\bench\corpus-local\photo-medium.jpg
+     0.7 warm-up begin
+     2.2 warm-up done
+    13.4 loaded image
+    14.8 window created
+    16.8 paint begin
+    33.9 view done
+    37.8 draw done
+    37.9 report
+     0.4 start P:\Quickloop\bench\corpus-local\photo-medium.jpg
+     0.7 warm-up begin
+     3.4 warm-up done
+     6.9 loaded image
+     7.7 window created
+     9.1 paint begin
+    22.1 view done
+    26.1 draw done
+    26.2 report
+     0.5 start P:\Quickloop\bench\corpus-local\photo-medium.jpg
+     1.0 warm-up begin
+     4.6 warm-up done
+     8.5 loaded image
+     9.7 window created
+    10.8 paint begin
+    24.6 view done
+    28.3 draw done
+    28.4 report
+     0.9 start P:\Quickloop\bench\corpus-local\photo-medium.jpg
+     1.2 warm-up begin
+     5.6 warm-up done
+    10.4 loaded image
+    11.6 window created
+    13.2 paint begin
+    26.8 view done
+    31.0 draw done
+    31.1 report
+     0.4 start P:\Quickloop\bench\corpus-local\photo-medium.jpg
+     0.8 warm-up begin
+     4.0 warm-up done
+    19.5 loaded image
+    21.1 window created
+    23.2 paint begin
+    36.6 view done
+    40.9 draw done
+    41.0 report
+     0.4 start P:\Quickloop\bench\corpus-local\photo-medium.png
+     0.7 warm-up begin
+     2.5 warm-up done
+    16.5 loaded image
+    17.3 window created
+    18.9 paint begin
+    54.1 view done
+    57.6 draw done
+    57.8 report
+     0.6 start P:\Quickloop\bench\corpus-local\photo-medium.png
+     1.0 warm-up begin
+     3.4 warm-up done
+     6.9 loaded image
+     7.8 window created
+     9.0 paint begin
+    31.3 view done
+    35.1 draw done
+    35.2 report
+     0.6 start P:\Quickloop\bench\corpus-local\photo-medium.png
+     0.9 warm-up begin
+     4.1 warm-up done
+     8.0 loaded image
+     8.8 window created
+    10.1 paint begin
+    32.1 view done
+    35.6 draw done
+    35.7 report
+     0.5 start P:\Quickloop\bench\corpus-local\photo-medium.png
+     0.8 warm-up begin
+     3.8 warm-up done
+     8.0 loaded image
+     9.2 window created
+    11.8 paint begin
+    33.9 view done
+    37.6 draw done
+    37.7 report
+     0.5 start P:\Quickloop\bench\corpus-local\photo-medium.png
+     0.8 warm-up begin
+     5.6 warm-up done
+     8.9 loaded image
+     9.6 window created
+    11.3 paint begin
+    33.6 view done
+    37.1 draw done
+    37.3 report
+     0.7 start P:\Quickloop\bench\corpus-local\photo-small.bmp
+     1.2 warm-up begin
+     6.5 warm-up done
+     9.3 loaded image
+    10.2 window created
+    11.7 paint begin
+    78.7 view done
+    82.2 draw done
+    82.3 report
+     0.4 start P:\Quickloop\bench\corpus-local\photo-small.bmp
+     0.7 warm-up begin
+     4.3 warm-up done
+     6.1 loaded image
+     6.8 window created
+     7.9 paint begin
+    11.5 view done
+    15.1 draw done
+    15.2 report
+     0.5 start P:\Quickloop\bench\corpus-local\photo-small.bmp
+     0.9 warm-up begin
+     4.0 warm-up done
+     5.8 loaded image
+     7.1 window created
+     9.0 paint begin
+    12.4 view done
+    16.5 draw done
+    16.6 report
+     0.6 start P:\Quickloop\bench\corpus-local\photo-small.bmp
+     1.0 warm-up begin
+     4.2 warm-up done
+     6.5 loaded image
+     7.3 window created
+     8.5 paint begin
+    11.5 view done
+    15.3 draw done
+    15.5 report
+     0.5 start P:\Quickloop\bench\corpus-local\photo-small.bmp
+     0.9 warm-up begin
+     5.4 warm-up done
+     7.0 loaded image
+     7.8 window created
+     9.1 paint begin
+    12.4 view done
+    18.0 draw done
+    18.2 report
+     0.6 start P:\Quickloop\bench\corpus-local\photo-small.gif
+     1.0 warm-up begin
+     2.5 warm-up done
+    27.9 loaded image
+    29.1 window created
+    30.6 paint begin
+    37.8 view done
+    41.6 draw done
+    41.8 report
+     0.5 start P:\Quickloop\bench\corpus-local\photo-small.gif
+     0.9 warm-up begin
+     6.0 warm-up done
+     9.3 loaded image
+    10.2 window created
+    11.6 paint begin
+    15.7 view done
+    20.0 draw done
+    20.1 report
+     1.3 start P:\Quickloop\bench\corpus-local\photo-small.gif
+     2.2 warm-up begin
+     6.2 warm-up done
+    12.6 loaded image
+    13.7 window created
+    14.8 paint begin
+    18.8 view done
+    23.2 draw done
+    23.3 report
+     0.4 start P:\Quickloop\bench\corpus-local\photo-small.gif
+     0.7 warm-up begin
+     3.4 warm-up done
+     7.5 loaded image
+     8.8 window created
+    10.5 paint begin
+    14.7 view done
+    19.4 draw done
+    19.5 report
+     0.4 start P:\Quickloop\bench\corpus-local\photo-small.gif
+     0.7 warm-up begin
+     3.6 warm-up done
+     7.2 loaded image
+     7.9 window created
+     9.5 paint begin
+    13.3 view done
+    18.3 draw done
+    18.4 report
+     0.8 start P:\Quickloop\bench\corpus-local\photo-small.jpg
+     1.1 warm-up begin
+     2.8 warm-up done
+    22.5 loaded image
+    23.3 window created
+    24.8 paint begin
+    29.4 view done
+    33.5 draw done
+    33.6 report
+     0.4 start P:\Quickloop\bench\corpus-local\photo-small.jpg
+     0.7 warm-up begin
+     4.0 warm-up done
+     7.4 loaded image
+     8.4 window created
+     9.8 paint begin
+    12.3 view done
+    16.1 draw done
+    16.3 report
+     1.1 start P:\Quickloop\bench\corpus-local\photo-small.jpg
+     1.9 warm-up begin
+     6.8 warm-up done
+    13.4 loaded image
+    14.6 window created
+    16.5 paint begin
+    19.0 view done
+    24.0 draw done
+    24.2 report
+     0.4 start P:\Quickloop\bench\corpus-local\photo-small.jpg
+     0.7 warm-up begin
+     3.5 warm-up done
+     7.5 loaded image
+     8.1 window created
+     9.5 paint begin
+    12.5 view done
+    16.4 draw done
+    16.5 report
+     0.8 start P:\Quickloop\bench\corpus-local\photo-small.jpg
+     1.4 warm-up begin
+     6.4 warm-up done
+    10.5 loaded image
+    11.7 window created
+    13.2 paint begin
+    15.7 view done
+    20.1 draw done
+    20.2 report
+     0.4 start P:\Quickloop\bench\corpus-local\photo-small.png
+     0.7 warm-up begin
+     2.7 warm-up done
+     9.7 loaded image
+    10.9 window created
+    12.5 paint begin
+    16.3 view done
+    20.9 draw done
+    21.0 report
+     0.6 start P:\Quickloop\bench\corpus-local\photo-small.png
+     0.9 warm-up begin
+     4.2 warm-up done
+     7.4 loaded image
+     8.4 window created
+     9.7 paint begin
+    12.9 view done
+    16.9 draw done
+    17.0 report
+     0.4 start P:\Quickloop\bench\corpus-local\photo-small.png
+     0.7 warm-up begin
+     4.4 warm-up done
+     8.1 loaded image
+     9.0 window created
+    10.1 paint begin
+    13.4 view done
+    17.1 draw done
+    17.3 report
+     0.4 start P:\Quickloop\bench\corpus-local\photo-small.png
+     0.7 warm-up begin
+     4.2 warm-up done
+     7.4 loaded image
+     8.2 window created
+     9.5 paint begin
+    12.6 view done
+    16.6 draw done
+    16.8 report
+     0.8 start P:\Quickloop\bench\corpus-local\photo-small.png
+     1.5 warm-up begin
+     4.9 warm-up done
+     8.3 loaded image
+     9.0 window created
+    10.0 paint begin
+    13.0 view done
+    17.4 draw done
+    17.5 report
+     0.6 start P:\Quickloop\bench\corpus-local\readme-medium.md
+     0.9 warm-up begin
+     4.3 warm-up done
+    29.3 loaded markdown
+    32.1 window created
+    34.9 paint begin
+    39.9 view done
+    47.3 draw done
+    47.4 report
+     0.4 start P:\Quickloop\bench\corpus-local\readme-medium.md
+     0.7 warm-up begin
+     1.3 loaded markdown
+     3.4 window created
+     3.4 warm-up done
+     4.7 paint begin
+     6.6 view done
+    11.2 draw done
+    11.3 report
+     1.3 start P:\Quickloop\bench\corpus-local\readme-medium.md
+     2.2 warm-up begin
+     4.1 loaded markdown
+       8 . 7  8warm-up done.
+7 window created
+    10.1 paint begin
+    12.7 view done
+    16.9 draw done
+    17.0 report
+     0.6 start P:\Quickloop\bench\corpus-local\readme-medium.md
+     1.1 warm-up begin
+     2.1 loaded markdown
+     4.6 window created
+     5.1 warm-up done
+     5.7 paint begin
+     7.6 view done
+    12.7 draw done
+    12.8 report
+     0.4 start P:\Quickloop\bench\corpus-local\readme-medium.md
+     0.7 warm-up begin
+     1.5 loaded markdown
+     4.6 window created
+     4.7 warm-up done
+     5.6 paint begin
+     7.8 view done
+    12.8 draw done
+    12.9 report
+     0.4 start P:\Quickloop\bench\corpus-local\readme-small.md
+     0.7 warm-up begin
+     2.4 warm-up done
+     9.2 loaded markdown
+    10.0 window created
+    12.7 paint begin
+    14.4 view done
+    18.5 draw done
+    18.6 report
+     0.4 start P:\Quickloop\bench\corpus-local\readme-small.md
+     0.7 warm-up begin
+     0.8 loaded markdown
+     3.3 window created
+     3.3 warm-up done
+     4.7 paint begin
+     6.0 view done
+    10.2 draw done
+    10.3 report
+     0.4 start P:\Quickloop\bench\corpus-local\readme-small.md
+     0.7 warm-up begin
+     0.8 loaded markdown
+       3 . 2  3window created.
+2 warm-up done
+     4.2 paint begin
+     6.1 view done
+    10.6 draw done
+    10.8 report
+     0.4 start P:\Quickloop\bench\corpus-local\readme-small.md
+     0.7 warm-up begin
+     0.8 loaded markdown
+         3 .33. 3window created 
+warm-up done
+     4.8 paint begin
+     6.4 view done
+    11.0 draw done
+    11.2 report
+     0.8 start P:\Quickloop\bench\corpus-local\readme-small.md
+     1.3 warm-up begin
+     1.5 loaded markdown
+     4.9 window created
+     4.9 warm-up done
+     6.0 paint begin
+     7.3 view done
+    11.6 draw done
+    11.7 report
+     0.4 start P:\Quickloop\bench\corpus-local\scan-medium.tif
+     0.7 warm-up begin
+     3.6 warm-up done
+    16.8 loaded image-pages
+    17.5 window created
+    18.7 paint begin
+   204.7 view done
+   208.5 draw done
+   208.6 report
+     0.4 start P:\Quickloop\bench\corpus-local\scan-medium.tif
+     0.7 warm-up begin
+     3.8 warm-up done
+     7.9 loaded image-pages
+     8.6 window created
+     9.9 paint begin
+   201.3 view done
+   205.3 draw done
+   205.4 report
+     0.4 start P:\Quickloop\bench\corpus-local\scan-medium.tif
+     0.7 warm-up begin
+     4.4 warm-up done
+     8.2 loaded image-pages
+     9.2 window created
+    10.4 paint begin
+   197.4 view done
+   201.4 draw done
+   201.5 report
+     0.4 start P:\Quickloop\bench\corpus-local\scan-medium.tif
+     0.7 warm-up begin
+     3.4 warm-up done
+     8.1 loaded image-pages
+     8.8 window created
+     9.7 paint begin
+   198.0 view done
+   202.0 draw done
+   202.1 report
+     0.4 start P:\Quickloop\bench\corpus-local\scan-medium.tif
+     0.8 warm-up begin
+     4.0 warm-up done
+     8.3 loaded image-pages
+     9.0 window created
+    10.0 paint begin
+   198.2 view done
+   202.1 draw done
+   202.2 report
+     0.6 start P:\Quickloop\bench\corpus-local\scan-small.tif
+     1.0 warm-up begin
+     4.0 warm-up done
+    12.8 loaded image
+    13.6 window created
+    15.7 paint begin
+    78.6 view done
+    82.2 draw done
+    82.3 report
+     0.4 start P:\Quickloop\bench\corpus-local\scan-small.tif
+     0.7 warm-up begin
+     3.7 warm-up done
+     6.7 loaded image
+     7.5 window created
+     8.6 paint begin
+    69.6 view done
+    73.0 draw done
+    73.1 report
+     0.4 start P:\Quickloop\bench\corpus-local\scan-small.tif
+     0.7 warm-up begin
+     3.2 warm-up done
+     7.1 loaded image
+     8.2 window created
+     9.6 paint begin
+    70.8 view done
+    74.4 draw done
+    74.5 report
+     0.4 start P:\Quickloop\bench\corpus-local\scan-small.tif
+     0.7 warm-up begin
+     3.2 warm-up done
+     7.1 loaded image
+     7.9 window created
+     9.3 paint begin
+    69.7 view done
+    73.1 draw done
+    73.2 report
+     0.4 start P:\Quickloop\bench\corpus-local\scan-small.tif
+     0.7 warm-up begin
+     3.6 warm-up done
+     7.2 loaded image
+     8.0 window created
+     9.1 paint begin
+    70.8 view done
+    74.2 draw done
+    74.3 report
+     0.5 start P:\Quickloop\bench\corpus-local\script-medium.py
+     1.0 warm-up begin
+     2.7 warm-up done
+    24.6 loaded text
+    27.6 window created
+    31.1 paint begin
+    32.1 view done
+    37.1 draw done
+    37.2 report
+     0.4 start P:\Quickloop\bench\corpus-local\script-medium.py
+     0.7 warm-up begin
+     0.8 loaded text
+     3.3 window created
+     3.4 warm-up done
+     4.6 paint begin
+     5.0 view done
+     9.6 draw done
+     9.7 report
+     0.7 start P:\Quickloop\bench\corpus-local\script-medium.py
+     1.3 warm-up begin
+     1.6 loaded text
+     5.9 window created
+     5.9 warm-up done
+     7.0 paint begin
+     7.3 view done
+    12.4 draw done
+    12.5 report
+     0.5 start P:\Quickloop\bench\corpus-local\script-medium.py
+     0.8 warm-up begin
+     0.8 loaded text
+     3.8 warm-up done
+     3.9 window created
+     5.2 paint begin
+     5.7 view done
+    10.2 draw done
+    10.3 report
+     0.8 start P:\Quickloop\bench\corpus-local\script-medium.py
+     1.2 warm-up begin
+     1.3 loaded text
+     4.0 window created
+     4.5 warm-up done
+     5.1 paint begin
+     5.4 view done
+    11.3 draw done
+    11.4 report
+     0.4 start P:\Quickloop\bench\corpus-local\script-small.py
+     0.7 warm-up begin
+     3.1 warm-up done
+     4.8 loaded text
+     5.7 window created
+     6.9 paint begin
+     7.5 view done
+    11.9 draw done
+    12.0 report
+     0.4 start P:\Quickloop\bench\corpus-local\script-small.py
+     0.7 loaded text
+     0.7 warm-up begin
+     3.1 window created
+     3.2 warm-up done
+     4.5 paint begin
+     4.8 view done
+     9.0 draw done
+     9.1 report
+     0.7 start P:\Quickloop\bench\corpus-local\script-small.py
+       1 . 2  1warm-up begin.
+3 loaded text
+     4.6 window created
+     4.7 warm-up done
+     6.1 paint begin
+     6.5 view done
+    11.3 draw done
+    11.4 report
+     0.4 start P:\Quickloop\bench\corpus-local\script-small.py
+     0.7 loaded text
+     0.7 warm-up begin
+     3.1 window created
+     3.2 warm-up done
+     4.4 paint begin
+     4.7 view done
+     9.8 draw done
+     9.9 report
+     0.4 start P:\Quickloop\bench\corpus-local\script-small.py
+     0.7 loaded text
+     0.7 warm-up begin
+     3.2 window created
+     3.3 warm-up done
+     4.4 paint begin
+     4.8 view done
+    21.3 draw done
+    21.4 report
+     0.4 start P:\Quickloop\bench\corpus-local\server-medium.log
+     0.7 warm-up begin
+     2.4 warm-up done
+    13.8 loaded text
+    15.1 window created
+    16.6 paint begin
+    17.0 view done
+    22.8 draw done
+    23.0 report
+     0.6 start P:\Quickloop\bench\corpus-local\server-medium.log
+     1.1 warm-up begin
+     1.6 loaded text
+         4 .48. 8window created 
+warm-up done
+     6.4 paint begin
+     6.7 view done
+    11.9 draw done
+    12.0 report
+     0.6 start P:\Quickloop\bench\corpus-local\server-medium.log
+     1.1 warm-up begin
+     1.5 loaded text
+        5.3 window created
+  5.3 warm-up done
+     6.3 paint begin
+     6.6 view done
+    11.7 draw done
+    12.0 report
+     0.4 start P:\Quickloop\bench\corpus-local\server-medium.log
+     0.7 warm-up begin
+     1.0 loaded text
+     3.4 window created
+     3.5 warm-up done
+     4.5 paint begin
+     4.9 view done
+    10.1 draw done
+    10.3 report
+     0.7 start P:\Quickloop\bench\corpus-local\server-medium.log
+     1.1 warm-up begin
+     1.6 loaded text
+     4.2 window created
+     4.3 warm-up done
+     5.6 paint begin
+     6.2 view done
+    12.4 draw done
+    12.5 report
+     0.7 start P:\Quickloop\bench\corpus-local\server-small.log
+     1.1 warm-up begin
+     3.3 warm-up done
+    21.5 loaded text
+    24.2 window created
+    27.6 paint begin
+    28.1 view done
+    33.4 draw done
+    33.6 report
+     0.7 start P:\Quickloop\bench\corpus-local\server-small.log
+     1.0 warm-up begin
+     1.1 loaded text
+     3.5 window created
+     5.5 paint begin
+     5.5 warm-up done
+     5.8 view done
+    11.0 draw done
+    11.1 report
+     0.6 start P:\Quickloop\bench\corpus-local\server-small.log
+     1.1 warm-up begin
+     1.1 loaded text
+     4.0 window created
+     4.5 warm-up done
+     5.0 paint begin
+     5.4 view done
+    11.8 draw done
+    11.9 report
+     0.4 start P:\Quickloop\bench\corpus-local\server-small.log
+     0.7 warm-up begin
+     0.8 loaded text
+     3.3 window created
+     4.4 warm-up done
+     5.7 paint begin
+     6.1 view done
+    11.2 draw done
+    11.3 report
+     0.4 start P:\Quickloop\bench\corpus-local\server-small.log
+     0.8 warm-up begin
+     0.9 loaded text
+     3.6 window created
+     5.2 warm-up done
+     5.4 paint begin
+     5.8 view done
+    11.3 draw done
+    11.4 report
+     0.4 start P:\Quickloop\bench\corpus-local\settings-medium.ini
+     0.7 warm-up begin
+     2.5 warm-up done
+     9.4 loaded text
+    11.3 window created
+    14.3 paint begin
+    14.9 view done
+    19.3 draw done
+    19.5 report
+     0.7 start P:\Quickloop\bench\corpus-local\settings-medium.ini
+     1.2 warm-up begin
+     1.3 loaded text
+     4.7 window created
+     6.2 paint begin
+     6.3 warm-up done
+     6.8 view done
+    10.4 draw done
+    10.6 report
+     0.6 start P:\Quickloop\bench\corpus-local\settings-medium.ini
+     1.0 warm-up begin
+     1.0 loaded text
+     4.4 window created
+     4.5 warm-up done
+     5.9 paint begin
+     6.2 view done
+    10.0 draw done
+    10.1 report
+     0.4 start P:\Quickloop\bench\corpus-local\settings-medium.ini
+     0.7  warm-up begin
+    0.7 loaded text
+     3.3 window created
+     3.8 warm-up done
+     4.4 paint begin
+     4.8 view done
+     9.5 draw done
+     9.8 report
+     0.4 start P:\Quickloop\bench\corpus-local\settings-medium.ini
+     0.7 warm-up begin
+     0.7 loaded text
+     3.0 window created
+     3.1 warm-up done
+     4.2 paint begin
+     4.7 view done
+     9.0 draw done
+     9.2 report
+     0.4 start P:\Quickloop\bench\corpus-local\settings-small.ini
+     0.7 warm-up begin
+     0.7 loaded text
+     3.2 window created
+     5.6 warm-up done
+     5.8 paint begin
+     6.2 view done
+     9.8 draw done
+     9.9 report
+     0.6 start P:\Quickloop\bench\corpus-local\settings-small.ini
+     1.1 warm-up begin
+     1.2 loaded text
+     5.6 window created
+     5.7 warm-up done
+     6.7 paint begin
+     7.0 view done
+    10.8 draw done
+    10.9 report
+     0.4 start P:\Quickloop\bench\corpus-local\settings-small.ini
+     0.7 warm-up begin
+     0.7 loaded text
+     3.1 window created
+     3.2 warm-up done
+     4.3 paint begin
+     4.9 view done
+     8.9 draw done
+     9.0 report
+     0.6 start P:\Quickloop\bench\corpus-local\settings-small.ini
+     1.0 warm-up begin
+     1.1 loaded text
+     3.5 window created
+     4.0 warm-up done
+     4.7 paint begin
+     5.0 view done
+     8.5 draw done
+     8.6 report
+     0.5 start P:\Quickloop\bench\corpus-local\settings-small.ini
+     0.8 warm-up begin
+     0.8 loaded text
+     4.0 window created
+     4.1 warm-up done
+     5.3 paint begin
+     5.7 view done
+     9.4 draw done
+     9.6 report

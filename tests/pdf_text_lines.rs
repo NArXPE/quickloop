@@ -1,7 +1,10 @@
 //! How a PDF page's text lines are joined back into paragraphs for copying
 //! (`page_stack::line_joins`), on line boxes laid out like a typical page.
 
-use qlite::documents::{page_stack::{line_joins, TextLine}, Wrapped};
+use quickloop::documents::{
+    page_stack::{line_joins, TextLine},
+    Wrapped,
+};
 
 /// A 10 pt line whose top is `top` points up the page, running from `left` to `right`.
 fn line(left: f32, top: f32, right: f32) -> TextLine {

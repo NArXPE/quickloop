@@ -1,6 +1,6 @@
 //! Arrow-key browsing while a Preview is open, and recovery from a Viewer that died.
 
-use qlite::helper::{Action, Event, Helper, Key, Selection, FIRST_SETTLE, RECHECK, RELEASE_SETTLE, SETTLE};
+use quickloop::helper::{Action, Event, Helper, Key, Selection, FIRST_SETTLE, RECHECK, RELEASE_SETTLE, SETTLE};
 use std::path::PathBuf;
 
 fn file(name: &str) -> PathBuf {

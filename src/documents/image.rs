@@ -18,17 +18,14 @@ use std::{path::Path, sync::Arc};
 
 use super::platform::Platform;
 use super::{
-    theme, page_stack::{self, PageSource, PageStack, PagedDocument, PlacedPage, TileCache},
-    Bitmap, Color, Document, Format, Selectable, Frame, Item, Measure, OpenContext, Rect, Size, Steps, TextStyle, ViewMode, Viewport,
+    page_stack::{self, PageSource, PageStack, PagedDocument, PlacedPage, TileCache},
+    theme, Bitmap, Color, Document, Format, Frame, Item, Measure, OpenContext, Rect, Selectable, Size, Steps, TextStyle, ViewMode, Viewport,
 };
 
-pub const EXTENSIONS: &[&str] = &[
-    "png", "jpg", "jpeg", "jpe", "jfif", "gif", "bmp", "dib", "tif", "tiff", "webp", "heic", "heif", "avif", "ico", "cur",
-    "emf", "wmf", "jxr", "wdp", "hdp",
-];
+pub const EXTENSIONS: &[&str] =
+    &["png", "jpg", "jpeg", "jpe", "jfif", "gif", "bmp", "dib", "tif", "tiff", "webp", "heic", "heif", "avif", "ico", "cur", "emf", "wmf", "jxr", "wdp", "hdp"];
 
 pub const FORMAT: Format = Format { name: "image", extensions: EXTENSIONS, folders: false, open };
-
 
 /// Rendered page tiles kept for scrolling back through a multi-page TIFF.
 const PAGE_CACHE_BYTES: usize = 4 * 1024 * 1024;
@@ -104,9 +101,7 @@ impl PageSource for ImagePages {
         f.fill(placed.rect, Color::WHITE);
         let full = Size { width: placed.rect.w, height: placed.rect.h };
         let ImagePages { src, cache } = self;
-        page_stack::draw_tiled(f, cache, placed, window, |tile| {
-            src.render_page(placed.index, full, tile, Color::WHITE).ok()
-        });
+        page_stack::draw_tiled(f, cache, placed, window, |tile| src.render_page(placed.index, full, tile, Color::WHITE).ok());
     }
 
     fn end_frame(&mut self) {
@@ -158,17 +153,7 @@ struct ImageDoc {
 
 impl ImageDoc {
     fn new(src: Box<dyn Source>, backdrop: fn() -> Color) -> Self {
-        ImageDoc {
-            src,
-            cache: None,
-            tiles: TileCache::new(PAGE_CACHE_BYTES),
-            no_tiles: false,
-            error: None,
-            path: None,
-            card: None,
-            bg: backdrop(),
-            backdrop,
-        }
+        ImageDoc { src, cache: None, tiles: TileCache::new(PAGE_CACHE_BYTES), no_tiles: false, error: None, path: None, card: None, bg: backdrop(), backdrop }
     }
 }
 
@@ -343,7 +328,9 @@ pub fn fill_width(native: Size, width: i32) -> Size {
 pub enum Metafile {
     Emf,
     /// `placeable` when it starts with the Aldus header that gives its size.
-    Wmf { placeable: bool },
+    Wmf {
+        placeable: bool,
+    },
 }
 
 /// Whether `bytes` are a WMF or EMF picture, by their header.

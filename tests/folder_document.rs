@@ -2,7 +2,7 @@
 
 mod support;
 
-use qlite::documents::{self, folder, Document, FixedMeasure, OpenContext, Viewport};
+use quickloop::documents::{self, folder, Document, FixedMeasure, OpenContext, Viewport};
 use std::time::{Duration, SystemTime};
 use support::TempDir;
 

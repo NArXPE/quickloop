@@ -8,16 +8,16 @@ use std::{
     sync::{atomic::AtomicBool, Mutex},
 };
 
-use qlite::documents::{
-    self,
+use quickloop::documents::{
+    self, later,
     platform::{Platform, PORTABLE},
     program::{
         hash::{self, Check, Hash, Wait},
         msi, pe, Trust,
     },
-    later, Host, Document, FixedMeasure, Item, OpenContext, Viewport,
+    Document, FixedMeasure, Host, Item, OpenContext, Viewport,
 };
-use qlite::update::{sha256, Sha256};
+use quickloop::update::{sha256, Sha256};
 use support::{
     der::{self, CertSpec, C, CN, O},
     TempDir,
@@ -54,7 +54,7 @@ fn utf16z(s: &str) -> Vec<u8> {
 }
 
 fn pad4(v: &mut Vec<u8>) {
-    while v.len() % 4 != 0 {
+    while !v.len().is_multiple_of(4) {
         v.push(0);
     }
 }
@@ -161,7 +161,16 @@ const PUBLISHER: &[(&str, &str)] = &[(C, "GB"), (O, "Harbour Software Ltd"), (CN
 const CA: &[(&str, &str)] = &[(C, "GB"), (CN, "Harbour Code Signing CA")];
 
 fn signature() -> Vec<u8> {
-    let signer = der::cert(&CertSpec { subject: PUBLISHER, issuer: CA, serial: &[0x42], from: "250101000000Z", until: "280101000000Z", ca: false, dns: &[], code_signing: true });
+    let signer = der::cert(&CertSpec {
+        subject: PUBLISHER,
+        issuer: CA,
+        serial: &[0x42],
+        from: "250101000000Z",
+        until: "280101000000Z",
+        ca: false,
+        dns: &[],
+        code_signing: true,
+    });
     der::signed_data(&[signer], Some((CA, &[0x42])))
 }
 
@@ -178,7 +187,6 @@ const STRINGS: &[(&str, &str)] = &[
 fn view_text(doc: &mut Box<dyn Document>) -> String {
     doc.view(&Viewport::new(1200, 100_000), &FixedMeasure).texts().join(" | ")
 }
-
 
 /// Opens with the hash and the VirusTotal link switched on (both are off by default).
 fn open(dir: &TempDir, name: &str, bytes: &[u8]) -> Box<dyn Document> {
@@ -293,7 +301,17 @@ fn an_installer_shows_its_product_version_and_maker() {
     let mut doc = documents::open(&path, &OpenContext { host: host(), ..OpenContext::default() });
     assert_eq!(doc.kind(), "program");
     let t = view_text(&mut doc);
-    for want in ["Windows Installer package", "Tide Planner", "Harbour Software Ltd", "2.5.7", "64-bit (x64)", "1033", "All users", "Valid: Windows trusts", "Harbour Code Signing CA"] {
+    for want in [
+        "Windows Installer package",
+        "Tide Planner",
+        "Harbour Software Ltd",
+        "2.5.7",
+        "64-bit (x64)",
+        "1033",
+        "All users",
+        "Valid: Windows trusts",
+        "Harbour Code Signing CA",
+    ] {
         assert!(t.contains(want), "{want:?} missing from {t}");
     }
 }
@@ -326,7 +344,6 @@ fn damaged_programs_never_panic_and_never_run() {
 fn hex(b: &[u8]) -> String {
     b.iter().map(|b| format!("{b:02x}")).collect()
 }
-
 
 /// Where the link whose text starts with `word` was drawn: its centre.
 fn link_at(doc: &mut Box<dyn Document>, word: &str) -> (i32, i32) {
@@ -391,11 +408,7 @@ fn a_checksum_file_next_to_the_program_is_compared() {
     let dir = TempDir::new("exe-sums");
     let good = pe_file(false, STRINGS, None, 0);
     let bad = pe_file(false, STRINGS, None, 1);
-    std::fs::write(
-        dir.join("SHA256SUMS"),
-        format!("{}  dist/Good.EXE\n{}  bad.exe\n", hex(&sha256(&good)), hex(&sha256(&good))),
-    )
-    .unwrap();
+    std::fs::write(dir.join("SHA256SUMS"), format!("{}  dist/Good.EXE\n{}  bad.exe\n", hex(&sha256(&good)), hex(&sha256(&good)))).unwrap();
     let t = view_text(&mut open(&dir, "good.exe", &good));
     assert!(t.contains("Checksum | Matches SHA256SUMS"), "{t}");
     let t = view_text(&mut open(&dir, "bad.exe", &bad));
@@ -452,7 +465,7 @@ fn the_card_says_how_far_the_hash_got() {
 
 #[test]
 fn virustotal_gets_only_a_well_formed_hash() {
-    use qlite::handover::virustotal_url;
+    use quickloop::handover::virustotal_url;
     let d = "AB".repeat(32);
     assert_eq!(virustotal_url(&d).as_deref(), Some(format!("https://www.virustotal.com/gui/file/{}", "ab".repeat(32)).as_str()));
     assert_eq!(virustotal_url("ab"), None);

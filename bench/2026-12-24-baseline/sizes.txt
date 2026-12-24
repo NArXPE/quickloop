@@ -1,0 +1,6 @@
+version: 0.3.1
+exe bytes: 6663680
+pdfium.dll bytes: 7904768
+zip bytes: 7364110
+exe sha256: b5f5c3b00e6d2adfee049155ebadb3e2d0a74cda9e372f327c6341e6caa0b309
+zip sha256: 54b89b0f8b37a78faf6de75656169db3eceeb3364b11bde7102243453aefe3f9

@@ -1,8 +1,8 @@
 //! Where a Preview opens: where it was left, or (first time) beside Explorer, or centred on
 //! Explorer's monitor.
 
-use qlite::placement::{place, Monitor, DEFAULT_SIZE};
-use qlite::settings::WindowRect;
+use quickloop::placement::{place, Monitor, DEFAULT_SIZE};
+use quickloop::settings::WindowRect;
 
 fn r(x: i32, y: i32, width: i32, height: i32) -> WindowRect {
     WindowRect { x, y, width, height }
@@ -82,7 +82,7 @@ fn with_no_explorer_window_it_is_centred_on_the_primary_monitor() {
 
 #[test]
 fn a_new_preview_steps_off_a_pinned_window_on_its_spot() {
-    use qlite::placement::cascade;
+    use quickloop::placement::cascade;
     let at = r(100, 100, 1100, 800);
     // Nothing pinned, or pinned elsewhere: unchanged.
     assert_eq!(cascade(at, &[], 30), at);

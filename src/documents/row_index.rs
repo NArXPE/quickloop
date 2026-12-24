@@ -102,15 +102,7 @@ impl<S: Scan> RowIndex<S> {
     /// An index of content starting at `start` (after any BOM) in a file of `len` bytes,
     /// stopping at `max_rows` rows.
     pub fn new(scan: S, start: usize, len: usize, max_rows: u64) -> Self {
-        RowIndex {
-            scan,
-            marks: vec![S::Mark::new(start, 0)],
-            next_byte: start,
-            next_row: 0,
-            since_mark: 0,
-            done: start >= len || max_rows == 0,
-            max_rows,
-        }
+        RowIndex { scan, marks: vec![S::Mark::new(start, 0)], next_byte: start, next_row: 0, since_mark: 0, done: start >= len || max_rows == 0, max_rows }
     }
 
     pub fn scan(&self) -> &S {

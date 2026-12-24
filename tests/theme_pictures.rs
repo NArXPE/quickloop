@@ -6,13 +6,12 @@ mod support;
 
 use std::time::Duration;
 
-use qlite::documents::{
+use quickloop::documents::{
     self,
     image::Source,
     platform::{Platform, PORTABLE},
-    Host,
     theme::{self, Palette},
-    Bitmap, Color, Document, FixedMeasure, Frame, Item, OpenContext, Size, Viewport,
+    Bitmap, Color, Document, FixedMeasure, Frame, Host, Item, OpenContext, Size, Viewport,
 };
 use support::TempDir;
 
@@ -70,10 +69,7 @@ fn view(doc: &mut Box<dyn Document>) -> Frame {
 
 /// Views until no picture is still loading and the document is idle.
 fn settled(doc: &mut Box<dyn Document>, loading: Color) -> Frame {
-    support::view_until(
-        || view(doc),
-        |f| !f.items.iter().any(|i| matches!(i, Item::Fill { color, .. } if *color == loading)),
-    )
+    support::view_until(|| view(doc), |f| !f.items.iter().any(|i| matches!(i, Item::Fill { color, .. } if *color == loading)))
 }
 
 fn picture_colour(f: &Frame) -> Option<Color> {

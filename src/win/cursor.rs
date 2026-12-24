@@ -73,14 +73,7 @@ fn planes(art: &[&str; 16], zoom: usize) -> ([u8; 128], [u8; 128]) {
 fn make(art: &[&str; 16]) -> isize {
     unsafe {
         // Twice the size once the arrow is drawn bigger (high DPI): the art fits 32 x 32 either way.
-        let zoom = if windows::Win32::UI::WindowsAndMessaging::GetSystemMetrics(
-            windows::Win32::UI::WindowsAndMessaging::SM_CYCURSOR,
-        ) >= 48
-        {
-            2
-        } else {
-            1
-        };
+        let zoom = if windows::Win32::UI::WindowsAndMessaging::GetSystemMetrics(windows::Win32::UI::WindowsAndMessaging::SM_CYCURSOR) >= 48 { 2 } else { 1 };
         let (and, xor) = planes(art, zoom);
         let hot = (8 * zoom) as i32;
         let inst = GetModuleHandleW(None).unwrap_or_default();

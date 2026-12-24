@@ -24,7 +24,7 @@ use super::{
     Align, Color, Document, Family, Format, OpenContext,
 };
 
-pub const EXTENSIONS: &[&str] = &["md", "markdown", "mdown", "mkd", "mkdn"];
+pub const EXTENSIONS: &[&str] = &["md", "markdown", "mdown", "mkd", "mkdn", "mdx", "adoc", "asciidoc", "rst"];
 
 pub const FORMAT: Format = Format { name: "markdown", extensions: EXTENSIONS, folders: false, open };
 
@@ -57,15 +57,152 @@ fn open_checked(path: &Path, ctx: &OpenContext, links: Arc<Check>) -> Result<Box
     let bytes = bytes.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(&bytes);
     let text = String::from_utf8_lossy(bytes);
     let pal = theme::palette();
-    let flowed = parse(&text, &links, &pal);
-    Ok(FlowDocument::plain_boxed("markdown", flowed, pal, LocalPictures { path: path.to_path_buf(), links }, reparse, ctx.host))
+    let ext = super::extension(path);
+    let flowed = parse(&prepare(&text, &ext), &links, &pal);
+    Ok(FlowDocument::plain_boxed("markdown", flowed, pal, LocalPictures { path: path.to_path_buf(), links, ext }, reparse, ctx.host))
 }
 
 /// Parses the file again in `pal`'s colours, when the theme changes.
 fn reparse(src: &LocalPictures, pal: &Palette) -> Option<Flowed> {
     let bytes = crate::documents::file_access::read(&src.path).ok()?;
     let bytes = bytes.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(&bytes);
-    Some(parse(&String::from_utf8_lossy(bytes), &src.links, pal))
+    Some(parse(&prepare(&String::from_utf8_lossy(bytes), &src.ext), &src.links, pal))
+}
+
+/// Frontmatter, MDX and the light AsciiDoc/reStructuredText conversions, into Markdown.
+fn prepare(text: &str, ext: &str) -> String {
+    let text = strip_frontmatter(text);
+    match ext {
+        "adoc" | "asciidoc" => asciidoc_to_markdown(&text),
+        "rst" => rst_to_markdown(&text),
+        "mdx" => mdx_to_markdown(&text),
+        _ => text.to_string(),
+    }
+}
+
+/// Drops a leading `---` ... `---`/`...` YAML frontmatter block.
+fn strip_frontmatter(text: &str) -> String {
+    let rest = text.strip_prefix("---\r\n").or_else(|| text.strip_prefix("---\n"));
+    let Some(rest) = rest else { return text.to_string() };
+    for (i, line) in rest.split_inclusive('\n').enumerate() {
+        let _ = i;
+        let t = line.trim_end_matches(['\r', '\n']);
+        if t == "---" || t == "..." {
+            return rest[line.len()..].trim_start_matches(['\r', '\n']).to_string();
+        }
+    }
+    text.to_string()
+}
+
+/// MDX: imports/exports and JSX tags removed; Markdown left.
+fn mdx_to_markdown(text: &str) -> String {
+    let mut out = String::new();
+    for line in text.lines() {
+        let t = line.trim_start();
+        if t.starts_with("import ") || t.starts_with("export ") {
+            continue;
+        }
+        let mut rest = line;
+        while let Some(lt) = rest.find('<') {
+            let Some(gt) = rest[lt..].find('>') else { break };
+            let tag = &rest[lt + 1..lt + gt];
+            let jsx = tag.starts_with('/') || tag.chars().next().is_some_and(|c| c.is_ascii_uppercase());
+            if jsx {
+                out.push_str(&rest[..lt]);
+                rest = &rest[lt + gt + 1..];
+            } else {
+                out.push_str(&rest[..lt + gt + 1]);
+                rest = &rest[lt + gt + 1..];
+            }
+        }
+        out.push_str(rest);
+        out.push('\n');
+    }
+    out
+}
+
+/// AsciiDoc basics: headings (`=`, `==`...), links (`url[text]`), attributes and block
+/// directives skipped; the rest is Markdown-compatible enough for the same renderer.
+fn asciidoc_to_markdown(text: &str) -> String {
+    let mut out = String::new();
+    for line in text.lines() {
+        let t = line.trim_start();
+        if t.starts_with(':') && t.contains(':') && !t.starts_with("::") {
+            continue;
+        }
+        if t.starts_with("[source") || t.starts_with("----") || t == "...." {
+            continue;
+        }
+        let level = t.chars().take_while(|c| *c == '=').count();
+        if level > 0 && level <= 6 && t.as_bytes().get(level) == Some(&b' ') {
+            out.push_str(&"#".repeat(level));
+            out.push(' ');
+            out.push_str(&t[level + 1..]);
+            out.push('\n');
+            continue;
+        }
+        // link[text] -> [text](link); https://x[text]
+        let mut l = line.to_string();
+        if let Some(bracket) = l.find('[') {
+            let before = &l[..bracket];
+            let start = before.rfind(|c: char| c.is_whitespace()).map_or(0, |i| i + 1);
+            let url = before[start..].to_string();
+            if (url.starts_with("http://") || url.starts_with("https://")) && l[bracket..].contains(']') {
+                let close = l[bracket..].find(']').unwrap_or(0);
+                let label = l[bracket + 1..bracket + close].to_string();
+                l.replace_range(start..bracket + close + 1, &format!("[{label}]({url})"));
+            }
+        }
+        out.push_str(&l);
+        out.push('\n');
+    }
+    out
+}
+
+/// reStructuredText basics: underlined headings become Markdown headings; directives and
+/// overline rules skipped; the rest goes through Markdown.
+fn rst_to_markdown(text: &str) -> String {
+    let lines: Vec<&str> = text.lines().collect();
+    let mut out = String::new();
+    let mut i = 0;
+    let is_rule = |s: &str| {
+        let t = s.trim();
+        t.len() >= 3 && t.chars().next().is_some_and(|c| "=-~^\"'`#*+".contains(c)) && t.chars().all(|c| c == t.chars().next().unwrap())
+    };
+    while i < lines.len() {
+        let line = lines[i];
+        let t = line.trim();
+        if t.starts_with(".. ") {
+            i += 1;
+            continue;
+        }
+        let next_rule = lines.get(i + 1).is_some_and(|n| is_rule(n) && n.trim().len() >= t.len().max(3));
+        if !t.is_empty() && next_rule {
+            let ch = lines[i + 1].trim().chars().next().unwrap_or('=');
+            let level = match ch {
+                '=' => 1,
+                '-' => 2,
+                '~' => 3,
+                '^' => 4,
+                _ => 2,
+            };
+            out.push_str(&"#".repeat(level));
+            out.push(' ');
+            out.push_str(t);
+            out.push('\n');
+            i += 2;
+            continue;
+        }
+        if is_rule(line) && i > 0 && !lines[i - 1].trim().is_empty() && lines.get(i + 1).is_some_and(|n| is_rule(n)) {
+            // Overline: the title line follows; skip the overline.
+            i += 1;
+            continue;
+        }
+        out.push_str(line);
+        out.push('\n');
+        i += 1;
+    }
+    out
 }
 
 /// Pictures named by their path on disk (links judged when parsed), and the file itself, to
@@ -73,6 +210,7 @@ fn reparse(src: &LocalPictures, pal: &Palette) -> Option<Flowed> {
 struct LocalPictures {
     path: PathBuf,
     links: Arc<Check>,
+    ext: String,
 }
 
 impl PictureSource for LocalPictures {
@@ -488,4 +626,3 @@ fn picture_size(links: &Check, path: &Path) -> Option<(i32, i32)> {
     let (w, h) = crate::documents::codec::picture::header_size(&head)?;
     Some((w.clamp(1, 20_000) as i32, h.clamp(1, 20_000) as i32))
 }
-

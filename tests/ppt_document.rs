@@ -3,7 +3,7 @@
 
 mod support;
 
-use qlite::documents::{self, ppt, FixedMeasure, OpenContext, Viewport};
+use quickloop::documents::{self, ppt, FixedMeasure, OpenContext, Viewport};
 use support::{write_compound, TempDir};
 
 /// A record: header (version, instance, type, length) and body.
@@ -173,7 +173,7 @@ fn edits_that_name_each_other_in_a_circle_are_followed_once() {
     // A second, later edit with a big directory of its own; each edit names the other as the
     // one before it. Followed round and round, the directory would be read a thousand times.
     let dir_at = stream.len() as u32;
-    let runs: Vec<u32> = (0..250).flat_map(|_| std::iter::once(100 | 4095 << 20).chain(std::iter::repeat(0).take(4095))).collect();
+    let runs: Vec<u32> = (0..250).flat_map(|_| std::iter::once(100 | 4095 << 20).chain(std::iter::repeat_n(0, 4095))).collect();
     stream.extend(rec(0, 0, 0x1772, &u32s(&runs)));
     let second_at = stream.len() as u32;
     stream.extend(rec(0, 0, 0x0FF5, &u32s(&[0, 3, first_at as u32, dir_at, 1, 4, 1])));

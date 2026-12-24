@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// qlite - minimal-RAM file previewer for Windows. Copyright (C) 2026 qlite contributors. See LICENSE.
+// quickloop - minimal-RAM file previewer for Windows. Copyright (C) 2026 quickloop contributors. See LICENSE.
 
-//! The test copy of a shared install: a second copy of qlite beside the main one (the main
-//! copy's folder name with `-test` added, such as `C:\Program Files\qlite-test`), which the
+//! The test copy of a shared install: a second copy of quickloop beside the main one (the main
+//! copy's folder name with `-test` added, such as `C:\Program Files\quickloop-test`), which the
 //! administrator keeps on beta or test builds for the users listed in the administrator's
 //! file:
 //!
@@ -30,7 +30,7 @@ fn stripped(dir: &Path) -> Option<PathBuf> {
     (cut > 0 && name.is_char_boundary(cut) && name[cut..].eq_ignore_ascii_case(SUFFIX)).then(|| dir.with_file_name(&name[..cut]))
 }
 
-/// Whether `dir` is a test copy's folder: its name is a main copy's (one with a qlite.exe, as
+/// Whether `dir` is a test copy's folder: its name is a main copy's (one with a quickloop.exe, as
 /// `has_exe` says) with [`SUFFIX`] added. A folder that only happens to end in `-test` isn't.
 pub fn is_test(dir: &Path, has_exe: impl Fn(&Path) -> bool) -> bool {
     stripped(dir).is_some_and(|main| has_exe(&main))
@@ -47,13 +47,13 @@ pub fn main_of(dir: &Path, has_exe: impl Fn(&Path) -> bool) -> PathBuf {
 /// The test copy's folder (there or not), from either copy's folder.
 pub fn test_of(dir: &Path, has_exe: impl Fn(&Path) -> bool) -> PathBuf {
     let main = main_of(dir, has_exe);
-    let name = main.file_name().map_or_else(|| "qlite".to_string(), |n| n.to_string_lossy().into_owned());
+    let name = main.file_name().map_or_else(|| "quickloop".to_string(), |n| n.to_string_lossy().into_owned());
     main.with_file_name(format!("{name}{SUFFIX}"))
 }
 
-/// Whether `dir` holds a qlite.exe: the usual `has_exe` for the functions above.
+/// Whether `dir` holds a quickloop.exe: the usual `has_exe` for the functions above.
 pub fn has_exe(dir: &Path) -> bool {
-    dir.join("qlite.exe").is_file()
+    dir.join("quickloop.exe").is_file()
 }
 
 /// Whether a folder, as seen once open, is one only administrators can change: a real folder
@@ -71,7 +71,7 @@ pub fn listed(users: &[String], domain: &str, user: &str) -> bool {
 }
 
 /// Where a Helper running from `dir` should be: the other copy's folder when it should move,
-/// None to stay. A listed user moves to the test copy if it has a qlite.exe; anyone else on a
+/// None to stay. A listed user moves to the test copy if it has a quickloop.exe; anyone else on a
 /// test copy moves back to the main copy if that has one.
 pub fn move_to(dir: &Path, listed: bool, has_exe: impl Fn(&Path) -> bool) -> Option<PathBuf> {
     let target = match (is_test(dir, &has_exe), listed) {
@@ -90,11 +90,7 @@ pub fn users(admin: &str) -> Vec<String> {
 /// The channel `test_channel` under `[admin]` names; Beta when it is missing or stable (a
 /// test copy on stable releases would be the main copy again).
 pub fn channel(admin: &str) -> Channel {
-    crate::settings::admin_list(admin, "test_channel")
-        .first()
-        .and_then(|c| Channel::from_name(c))
-        .filter(|c| *c != Channel::Stable)
-        .unwrap_or(Channel::Beta)
+    crate::settings::admin_list(admin, "test_channel").first().and_then(|c| Channel::from_name(c)).filter(|c| *c != Channel::Stable).unwrap_or(Channel::Beta)
 }
 
 /// The value `test_users` is written with.

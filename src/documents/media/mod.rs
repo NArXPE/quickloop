@@ -25,15 +25,14 @@ use std::{
 pub use transport::{Caps, Event, PlayState, Speed, Step, Transport, FULL_VOLUME, STEP_LIMIT};
 
 use super::{
-    platform::Platform, theme, Bitmap, Brush, Color, Document, Format, Frame, Item, Measure, OpenContext, Rect, Selectable, Seg, Size,
-    Steps, TextStyle, Vector, Viewport,
+    platform::Platform, theme, Bitmap, Brush, Color, Document, Format, Frame, Item, Measure, OpenContext, Rect, Seg, Selectable, Size, Steps, TextStyle,
+    Vector, Viewport,
 };
 
 pub const AUDIO_EXTENSIONS: &[&str] = &["mp3", "m4a", "aac", "wav", "wma", "flac", "ogg", "oga", "opus", "aiff", "aif", "aifc"];
 /// `.ts` is TypeScript to the text format, which hands a file that is really an MPEG
 /// transport stream on to [`VIDEO`] through `documents::hand_off`, so the video switch holds.
-pub const VIDEO_EXTENSIONS: &[&str] =
-    &["mp4", "m4v", "mov", "wmv", "avi", "mkv", "webm", "3gp", "ogv", "mpg", "mpeg", "m2ts", "mts", "m2t", "flv"];
+pub const VIDEO_EXTENSIONS: &[&str] = &["mp4", "m4v", "mov", "wmv", "avi", "mkv", "webm", "3gp", "ogv", "mpg", "mpeg", "m2ts", "mts", "m2t", "flv"];
 
 /// Files whose decoders, Windows' Windows Media ones, write machine code as they run: a
 /// sandboxed Viewer that forbids that crashes on their first frame, so a Viewer for one of
@@ -192,7 +191,7 @@ fn decoder_hint(path: &Path) -> Option<&'static str> {
     let ext = super::extension(path);
     Some(match ext.as_str() {
         // The Web Media Extensions handler is registered for Store apps only; desktop apps never see it.
-        "ogg" | "oga" | "ogv" | "opus" => "Windows plays Ogg and Opus only in Store apps, not in desktop programs like qlite",
+        "ogg" | "oga" | "ogv" | "opus" => "Windows plays Ogg and Opus only in Store apps, not in desktop programs like Quickloop",
         "mpg" | "mpeg" | "m2ts" | "mts" | "m2t" | "ts" => "MPEG-2 video plays once the MPEG-2 Video Extension from the Microsoft Store is installed",
         "flv" => "Windows has no player for Flash video",
         _ => return None,
@@ -271,7 +270,12 @@ enum Cover {
     /// Decoded to fit a box `side` pixels square, see-through parts over `bg`. The file's
     /// `bytes` are kept only if the picture can have see-through parts (anything but a JPEG),
     /// to decode it again on another theme's surround.
-    Decoded { bitmap: Arc<Bitmap>, side: i32, bg: Color, bytes: Option<Vec<u8>> },
+    Decoded {
+        bitmap: Arc<Bitmap>,
+        side: i32,
+        bg: Color,
+        bytes: Option<Vec<u8>>,
+    },
     Failed,
 }
 
@@ -414,7 +418,14 @@ impl MediaDoc {
 
     fn colors(&self) -> Colors {
         if self.video {
-            Colors { bg: Color::BLACK, strip: Color::hex(0x1C1C1C), text: Color::hex(0xE8E8E8), soft: Color::hex(0xA0A0A0), track: Color::hex(0x505050), played: Color::hex(0xE8E8E8) }
+            Colors {
+                bg: Color::BLACK,
+                strip: Color::hex(0x1C1C1C),
+                text: Color::hex(0xE8E8E8),
+                soft: Color::hex(0xA0A0A0),
+                track: Color::hex(0x505050),
+                played: Color::hex(0xE8E8E8),
+            }
         } else {
             let s = theme::surround();
             let dark = theme::is_dark();
@@ -494,7 +505,12 @@ impl MediaDoc {
             vec![Seg::Move(g * 0.70, g * 0.34), Seg::Line(g, g * 0.66), Seg::Move(g, g * 0.34), Seg::Line(g * 0.70, g * 0.66)]
         } else {
             // One wave for a quiet volume, two from half way.
-            let wave = |r: f32| [Seg::Move(g * 0.56 + r * 0.55, g * 0.5 - r), Seg::Cubic([g * 0.56 + r * 1.1, g * 0.5 - r * 0.55, g * 0.56 + r * 1.1, g * 0.5 + r * 0.55, g * 0.56 + r * 0.55, g * 0.5 + r])];
+            let wave = |r: f32| {
+                [
+                    Seg::Move(g * 0.56 + r * 0.55, g * 0.5 - r),
+                    Seg::Cubic([g * 0.56 + r * 1.1, g * 0.5 - r * 0.55, g * 0.56 + r * 1.1, g * 0.5 + r * 0.55, g * 0.56 + r * 0.55, g * 0.5 + r]),
+                ]
+            };
             let mut m = wave(g * 0.2).to_vec();
             if volume >= FULL_VOLUME / 2 {
                 m.extend(wave(g * 0.38));
@@ -524,9 +540,7 @@ impl MediaDoc {
         let bg = theme::surround().bg;
         let (bytes, before) = match std::mem::replace(&mut self.cover, Cover::Failed) {
             Cover::Encoded(bytes) => (bytes, None),
-            Cover::Decoded { bitmap, side: at, bg: was, bytes: Some(bytes) } if was != bg || at < side => {
-                (bytes, Some((bitmap, at, was)))
-            }
+            Cover::Decoded { bitmap, side: at, bg: was, bytes: Some(bytes) } if was != bg || at < side => (bytes, Some((bitmap, at, was))),
             Cover::Decoded { bitmap, side: at, bg: was, bytes } => {
                 self.cover = Cover::Decoded { bitmap: bitmap.clone(), side: at, bg: was, bytes };
                 return Some(bitmap);
@@ -672,7 +686,7 @@ impl Document for MediaDoc {
             return None;
         }
         self.sync();
-        Some(vp.clone())
+        Some(*vp)
     }
 
     fn selectable(&mut self) -> Selectable<'_> {

@@ -49,7 +49,11 @@ impl Protection {
     pub fn hint(&self) -> String {
         let why = |why: &str| {
             let why = why.trim().trim_end_matches('.');
-            if why.is_empty() { String::new() } else { format!(" Why: {why}.") }
+            if why.is_empty() {
+                String::new()
+            } else {
+                format!(" Why: {why}.")
+            }
         };
         match self {
             Protection::Contained => "Protected: this preview runs in the AppContainer sandbox. It can read only the file it shows, and can't reach your other files, the network or your programs.".to_string(),

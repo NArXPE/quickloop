@@ -4,7 +4,7 @@ mod support;
 
 use std::io::Write;
 
-use qlite::documents::{self, Document, FixedMeasure, OpenContext, Viewport};
+use quickloop::documents::{self, Document, FixedMeasure, OpenContext, Viewport};
 use support::TempDir;
 
 fn open(p: &std::path::Path) -> Box<dyn Document> {

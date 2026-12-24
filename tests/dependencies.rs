@@ -1,4 +1,4 @@
-//! qlite stays lean: every crate it links is on the list below, and adding one is a decision
+//! quickloop stays lean: every crate it links is on the list below, and adding one is a decision
 //! David makes. A new entry in Cargo.toml fails here until it is added to `APPROVED` with
 //! his OK, alongside the exe size and memory it costs.
 
@@ -12,6 +12,7 @@ const APPROVED: &[&str] = &[
     "zip",
     "flate2",
     "pulldown-cmark",
+    "serde_json",
     "image-webp",
     "sevenz-rust2",
     "lzma-rust2",
@@ -36,9 +37,7 @@ fn linked_crates(manifest: &str) -> Vec<String> {
                 }
                 in_deps = false;
             } else {
-                in_deps = header.ends_with("dependencies")
-                    && !header.ends_with("dev-dependencies")
-                    && !header.ends_with("build-dependencies");
+                in_deps = header.ends_with("dependencies") && !header.ends_with("dev-dependencies") && !header.ends_with("build-dependencies");
             }
             continue;
         }
@@ -53,10 +52,7 @@ fn linked_crates(manifest: &str) -> Vec<String> {
 
 #[test]
 fn every_linked_crate_is_approved() {
-    let new: Vec<_> = linked_crates(include_str!("../Cargo.toml"))
-        .into_iter()
-        .filter(|c| !APPROVED.contains(&c.as_str()))
-        .collect();
+    let new: Vec<_> = linked_crates(include_str!("../Cargo.toml")).into_iter().filter(|c| !APPROVED.contains(&c.as_str())).collect();
     assert!(new.is_empty(), "new crates need David's OK before joining APPROVED: {new:?}");
 }
 

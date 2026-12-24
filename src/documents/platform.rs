@@ -12,7 +12,7 @@ use std::{fmt, io, path::Path};
 
 use super::{image::Source, later, media::Engine, Bitmap, Color, Rect, Size};
 use crate::handover::CopyOutcome;
-use crate::photo_pipe::{Pipes, PhotoInput};
+use crate::photo_pipe::{PhotoInput, Pipes};
 
 /// What Windows says about a file's signature.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -42,11 +42,12 @@ pub struct Platform {
     /// An image stored inside another file (a camera RAW's JPEG preview): `len` bytes from
     /// `offset`, read from the file as decoding needs them. `orientation` (EXIF 1-8), when
     /// given, replaces whatever the picture itself says.
+    #[allow(clippy::type_complexity)]
     pub open_image_part: fn(&Path, u64, u64, Option<u16>) -> Result<Box<dyn Source>, String>,
     /// The part `src` of a WMF or EMF picture drawn at `full` size: premultiplied BGRA,
     /// see-through where it draws nothing.
     pub draw_metafile: fn(&[u8], Size, Rect) -> Result<Bitmap, String>,
-    /// Starts a photo decoder process (`qlite.exe --decode-photo...`).
+    /// Starts a photo decoder process (`quickloop.exe --decode-photo...`).
     pub spawn_photo_decoder: fn(&PhotoInput) -> io::Result<Pipes>,
     /// A decoder's peak working set in MB, once it has decoded (for the trace).
     pub photo_decoded: fn(u32),
@@ -55,6 +56,7 @@ pub struct Platform {
     /// Loads a font file (sfnt or collection) for this process only, by GDI, so text in
     /// [`Family::Loaded`](super::Family::Loaded) faces can be drawn; it is unloaded when the
     /// returned value is dropped. Never installed, never visible to other programs.
+    #[allow(clippy::type_complexity)]
     pub load_font: fn(&[u8]) -> Result<Box<dyn std::any::Any>, String>,
     /// Unpacks a WOFF2 web font to the sfnt inside it (Windows' DirectWrite does this).
     pub unpack_woff2: fn(&[u8]) -> Result<Vec<u8>, String>,
@@ -67,17 +69,18 @@ pub struct Platform {
     /// Puts text on the clipboard (a program card's "Copy" link next to its SHA-256).
     pub copy_text: fn(&str),
     /// Opens VirusTotal's page for a SHA-256 (64 hex digits) in the user's browser. Nothing
-    /// is uploaded or sent from qlite: the browser asks VirusTotal for the page.
+    /// is uploaded or sent from quickloop: the browser asks VirusTotal for the page.
     pub look_up_hash: fn(&str),
     /// "Copy to...": asks the user for a folder and copies everything in `staging` (a folder
     /// of unpacked files, see [`crate::copy_out`]) into it, never replacing a file. `items`
     /// is how many files and folders were picked, for the dialog. Returns at once; `done`
     /// is called (from any thread) when it is over, and the staging folder may go then.
+    #[allow(clippy::type_complexity)]
     pub copy_out: fn(staging: &Path, items: usize, done: Box<dyn FnOnce(CopyOutcome) + Send>),
     /// True if the file is on a network drive or share (a program's hash then waits to be
     /// asked for, rather than reading the whole file across the network).
     pub on_network: fn(&std::path::Path) -> bool,
-    /// Opens a library beside qlite.exe (pdfium.dll) if it may be loaded: see
+    /// Opens a library beside quickloop.exe (pdfium.dll) if it may be loaded: see
     /// [`crate::settings::beside_exe_usable`]. What it returns holds the file so nobody can change
     /// or swap it until it is dropped; load the library by its path before that.
     pub hold_beside_exe: fn(&Path) -> Result<Box<dyn std::any::Any>, String>,

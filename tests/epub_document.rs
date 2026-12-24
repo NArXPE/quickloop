@@ -2,7 +2,7 @@
 
 mod support;
 
-use qlite::documents::{self, Document, FixedMeasure, Frame, Item, OpenContext, Rect, Viewport};
+use quickloop::documents::{self, Document, FixedMeasure, Frame, Item, OpenContext, Rect, Viewport};
 use support::{write_zip, TempDir};
 
 const CONTAINER: &str = r#"<?xml version="1.0"?><container xmlns="urn:oasis:names:tc:opendocument:xmlns:container" version="1.0"><rootfiles><rootfile full-path="OEBPS/content.opf" media-type="application/oebps-package+xml"/></rootfiles></container>"#;

@@ -27,7 +27,7 @@ pub struct Planes<'a> {
 impl<'a> Planes<'a> {
     /// Rows `from..from + n` (`from` even, so chroma rows line up).
     pub fn rows(&self, from: usize, n: usize) -> Planes<'a> {
-        debug_assert!(from % 2 == 0);
+        debug_assert!(from.is_multiple_of(2));
         let n = n.min(self.height.saturating_sub(from));
         let y = self.y.get(from * self.y_stride..).unwrap_or(&[]);
         let uv = self.uv.get(from / 2 * self.uv_stride..).unwrap_or(&[]);
@@ -75,9 +75,7 @@ fn add_row<const K: usize>(row: &mut [[u64; 4]], cols: &[u32], p: &Planes, py: u
         }
         return;
     };
-    let rd = |b: &[u8], i: usize| -> u64 {
-        (if K == 2 { u16::from_le_bytes([b[i * 2], b[i * 2 + 1]]) as u32 } else { b[i] as u32 } >> shift) as u64
-    };
+    let rd = |b: &[u8], i: usize| -> u64 { (if K == 2 { u16::from_le_bytes([b[i * 2], b[i * 2 + 1]]) as u32 } else { b[i] as u32 } >> shift) as u64 };
     for ((ys, c), xs) in luma[..even * K].chunks_exact(2 * K).zip(chroma.chunks_exact(2 * K)).zip(cols.chunks_exact(2)) {
         let (cb, cr) = (rd(c, 0), rd(c, 1));
         for (i, &x) in xs.iter().enumerate() {
@@ -294,15 +292,7 @@ mod tests {
                     if ty >= h {
                         continue;
                     }
-                    let p = Planes {
-                        y: &y[ty * w + tx..],
-                        y_stride: w,
-                        uv: &uv[ty / 2 * w + tx..],
-                        uv_stride: w,
-                        width: 6,
-                        height: 2,
-                        wide: false,
-                    };
+                    let p = Planes { y: &y[ty * w + tx..], y_stride: w, uv: &uv[ty / 2 * w + tx..], uv_stride: w, width: 6, height: 2, wide: false };
                     s.add(tx, ty, &p);
                 }
                 s.done_above(band * 6 + strip + 2);

@@ -8,11 +8,7 @@
 use std::path::Path;
 
 use super::platform::Platform;
-use super::{
-    codec::picture,
-    image::Source,
-    Bitmap, Color, Size,
-};
+use super::{codec::picture, image::Source, Bitmap, Color, Size};
 
 /// One picture listed in an icon's directory.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

@@ -3,8 +3,8 @@
 
 use std::path::{Path, PathBuf};
 
-use qlite::handover::FileKind;
-use qlite::helper::grant::{anchor_for, grant, same, Anchor, Given, Grant, Refusal};
+use quickloop::handover::FileKind;
+use quickloop::helper::grant::{anchor_for, grant, same, Anchor, Given, Grant, Refusal};
 
 fn file(real: &str) -> Option<Anchor<'_>> {
     Some(Anchor { real, is_dir: false })

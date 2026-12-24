@@ -3,7 +3,7 @@
 
 mod support;
 
-use qlite::documents::{self, Document, FixedMeasure, OpenContext, Viewport};
+use quickloop::documents::{self, Document, FixedMeasure, OpenContext, Viewport};
 use support::TempDir;
 
 const S: usize = 2048;
@@ -100,7 +100,7 @@ fn iso_9660_and_joliet_images_list_their_files_under_their_folders() {
     }
 }
 
-/// A UDF tag: identifier, then a checksum qlite doesn't check.
+/// A UDF tag: identifier, then a checksum quickloop doesn't check.
 fn tag(id: u16) -> Vec<u8> {
     let mut t = vec![0u8; 16];
     t[0..2].copy_from_slice(&id.to_le_bytes());
@@ -122,12 +122,18 @@ fn file_entry(dir: bool, size: u64, data_at: u32) -> Vec<u8> {
 fn fid(name: &str, icb: u32, dir: bool, parent: bool) -> Vec<u8> {
     let mut f = tag(257);
     f.resize(38, 0);
-    f[18] = if parent { 0x0A } else if dir { 0x02 } else { 0 };
+    f[18] = if parent {
+        0x0A
+    } else if dir {
+        0x02
+    } else {
+        0
+    };
     let raw: Vec<u8> = if parent { Vec::new() } else { std::iter::once(16).chain(ucs2(name)).collect() };
     f[19] = raw.len() as u8;
     f[24..28].copy_from_slice(&le32(icb));
     f.extend(raw);
-    while f.len() % 4 != 0 {
+    while !f.len().is_multiple_of(4) {
         f.push(0);
     }
     f

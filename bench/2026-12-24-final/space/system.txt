@@ -1,0 +1,13 @@
+﻿Date:       2026-12-24 16:39
+Windows:    Microsoft Windows 11 Enterprise LTSC 10.0.26300 (build 26300)
+CPU:        11th Gen Intel(R) Core(TM) i7-11800H @ 2.30GHz (8 cores, 16 threads)
+RAM:        15.8 GB
+Disk:       WD Green 2.5 240GB (SSD, SATA) holding P:\Quickloop\bench\corpus-local
+Quickloop:      P:\Quickloop\dist\quickloop.exe 0.3.1 (sha256 D7B134EF3AEB)
+Flick:      (not run)
+PeekIt:     (not run)
+Peek:       (not run)
+Invoke:     Space (Space pressed in Explorer, one app running at a time)
+QuickLook:   
+QL plugins: (none)
+Runs:       3 per file per app, after 1 warm-up; settle = no change for 1500 ms; timeout 20000 ms

@@ -1,8 +1,8 @@
 //! Hosted Previews: the spec a launcher sends, and the colours it changes.
 
-use qlite::documents::theme::{palette, set_dark, set_host_colours, surround, Palette};
-use qlite::documents::Color;
-use qlite::host_frame::{Corners, Frame, HostColours, HostSpec};
+use quickloop::documents::theme::{palette, set_dark, set_host_colours, surround, Palette};
+use quickloop::documents::Color;
+use quickloop::host_frame::{Corners, Frame, HostColours, HostSpec};
 
 #[test]
 fn a_full_spec_parses() {

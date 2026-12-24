@@ -1,7 +1,7 @@
 //! Photo decoders and throwaway media players (`media_pipe`) for sandboxed Viewers, started by
 //! the Helper. A sandboxed Viewer may start
 //! no process at all (so a file that takes it over can't either); when it needs a decoder it
-//! makes the two pipes and asks the Helper, which starts `qlite.exe --decode-photo...` at low
+//! makes the two pipes and asks the Helper, which starts `quickloop.exe --decode-photo...` at low
 //! integrity on those pipes and gives the Viewer a handle that can only end or wait for it.
 //!
 //! At most `MAX_RUNNING` decoders run at once, for all Viewers together.
@@ -17,7 +17,7 @@ use std::{
     path::Path,
 };
 
-use qlite::{
+use quickloop::{
     handover::{DECODER_BROKER_CLASS, SPAWN_DECODER},
     helper::intake::{self, Request},
     photo_pipe::{PhotoInput, Pipes, Process},
@@ -32,14 +32,13 @@ use windows::{
             LibraryLoader::GetModuleHandleW,
             Pipes::CreatePipe,
             Threading::{
-                GetCurrentProcess, GetCurrentProcessId, OpenProcess, TerminateProcess, WaitForSingleObject,
-                PROCESS_DUP_HANDLE, PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_SYNCHRONIZE, PROCESS_TERMINATE,
+                GetCurrentProcess, GetCurrentProcessId, OpenProcess, TerminateProcess, WaitForSingleObject, PROCESS_DUP_HANDLE,
+                PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_SYNCHRONIZE, PROCESS_TERMINATE,
             },
         },
         UI::WindowsAndMessaging::{
-            ChangeWindowMessageFilterEx, CreateWindowExW, DefWindowProcW, DispatchMessageW, FindWindowExW, GetMessageW, RegisterClassW,
-            SendMessageTimeoutW, TranslateMessage, HWND_MESSAGE, MSG, MSGFLT_ALLOW, SMTO_ABORTIFHUNG, SMTO_BLOCK, WINDOW_EX_STYLE, WINDOW_STYLE,
-            WM_COPYDATA, WNDCLASSW,
+            ChangeWindowMessageFilterEx, CreateWindowExW, DefWindowProcW, DispatchMessageW, FindWindowExW, GetMessageW, RegisterClassW, SendMessageTimeoutW,
+            TranslateMessage, HWND_MESSAGE, MSG, MSGFLT_ALLOW, SMTO_ABORTIFHUNG, SMTO_BLOCK, WINDOW_EX_STYLE, WINDOW_STYLE, WM_COPYDATA, WNDCLASSW,
         },
     },
 };
@@ -57,20 +56,8 @@ pub fn start() {
         let hinst = GetModuleHandleW(None).unwrap_or_default();
         let wc = WNDCLASSW { lpfnWndProc: Some(proc), hInstance: hinst.into(), lpszClassName: PCWSTR(class.as_ptr()), ..Default::default() };
         RegisterClassW(&wc);
-        let Ok(h) = CreateWindowExW(
-            WINDOW_EX_STYLE(0),
-            PCWSTR(class.as_ptr()),
-            PCWSTR::null(),
-            WINDOW_STYLE(0),
-            0,
-            0,
-            0,
-            0,
-            HWND_MESSAGE,
-            None,
-            hinst,
-            None,
-        ) else {
+        let Ok(h) = CreateWindowExW(WINDOW_EX_STYLE(0), PCWSTR(class.as_ptr()), PCWSTR::null(), WINDOW_STYLE(0), 0, 0, 0, 0, HWND_MESSAGE, None, hinst, None)
+        else {
             return;
         };
         // Viewers are at low integrity: WM_COPYDATA from them is dropped unless allowed.
@@ -101,7 +88,7 @@ extern "system" fn proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) ->
 }
 
 /// Whether the broker may copy handles out of `process`: a process other than the Helper,
-/// at low integrity, running this same qlite.exe. A sandboxed Viewer sends the request, but
+/// at low integrity, running this same quickloop.exe. A sandboxed Viewer sends the request, but
 /// nothing says who sent it, so the process it names is checked instead. Copying handles
 /// only out of low-integrity processes means a request can never take anything from the
 /// Helper, the settings window or another normal-integrity process: what a low process gets
@@ -152,7 +139,7 @@ enum Started {
 }
 
 /// Starts a decoder on the Viewer's pipe ends; the decoder's handle in the Viewer, or None.
-unsafe fn serve(r: &qlite::handover::DecoderRequest, what: Started) -> Option<isize> {
+unsafe fn serve(r: &quickloop::handover::DecoderRequest, what: Started) -> Option<isize> {
     if !room_for_one() {
         return None;
     }
@@ -213,15 +200,7 @@ unsafe fn serve(r: &qlite::handover::DecoderRequest, what: Started) -> Option<is
         let started = started.ok()?;
         // The Viewer's handle may only end the decoder and wait for it.
         let mut theirs = HANDLE::default();
-        let given = DuplicateHandle(
-            me,
-            started.process,
-            viewer,
-            &mut theirs,
-            (PROCESS_TERMINATE | PROCESS_SYNCHRONIZE).0,
-            false,
-            Default::default(),
-        );
+        let given = DuplicateHandle(me, started.process, viewer, &mut theirs, (PROCESS_TERMINATE | PROCESS_SYNCHRONIZE).0, false, Default::default());
         if given.is_err() {
             let _ = TerminateProcess(started.process, 1);
         }
@@ -254,9 +233,8 @@ pub fn ask(broker: HWND, tag: usize, data: &str, timeout_ms: u32) -> Option<usiz
     let cds = COPYDATASTRUCT { dwData: tag, cbData: (data.len() * 2) as u32, lpData: data.as_ptr() as *mut _ };
     let mut result = 0usize;
     let flags = SMTO_ABORTIFHUNG | SMTO_BLOCK;
-    let ok = unsafe {
-        SendMessageTimeoutW(broker, WM_COPYDATA, WPARAM(0), LPARAM(&cds as *const COPYDATASTRUCT as isize), flags, timeout_ms, Some(&mut result))
-    };
+    let ok =
+        unsafe { SendMessageTimeoutW(broker, WM_COPYDATA, WPARAM(0), LPARAM(&cds as *const COPYDATASTRUCT as isize), flags, timeout_ms, Some(&mut result)) };
     (ok.0 != 0).then_some(result)
 }
 
@@ -288,12 +266,12 @@ pub fn spawn(broker: HWND, input: &PhotoInput) -> io::Result<Pipes> {
         PhotoInput::File(p) => Some(p),
         PhotoInput::Stdin => None,
     };
-    on_new_pipes(broker, "photo decoder", |pid, stdin, stdout| (SPAWN_DECODER, qlite::handover::decoder_request(pid, stdin, stdout, path)))
+    on_new_pipes(broker, "photo decoder", |pid, stdin, stdout| (SPAWN_DECODER, quickloop::handover::decoder_request(pid, stdin, stdout, path)))
 }
 
 /// Asks the Helper for a throwaway media player (`media_pipe`), on two new pipes.
 pub fn spawn_player(broker: HWND) -> io::Result<Pipes> {
-    on_new_pipes(broker, "media player", |pid, stdin, stdout| (qlite::handover::SPAWN_PLAYER, qlite::handover::player_request(pid, stdin, stdout)))
+    on_new_pipes(broker, "media player", |pid, stdin, stdout| (quickloop::handover::SPAWN_PLAYER, quickloop::handover::player_request(pid, stdin, stdout)))
 }
 
 /// Makes the two pipes and asks the broker for a process on them with the message `ask`

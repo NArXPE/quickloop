@@ -1,6 +1,6 @@
 //! The settings window's About tab, Win32 side: asking GitHub for the newest version, and
 //! Update now (download, check, swap, wait for the Helper to move over). The decisions and the
-//! file work are `qlite::update`. The download half is also what `--admin-update` uses
+//! file work are `quickloop::update`. The download half is also what `--admin-update` uses
 //! (`admin_update.rs`).
 //!
 //! This runs in the settings process (or an administrator's `--admin-update`) only. The Helper
@@ -19,8 +19,8 @@ use std::{
     time::{Duration, Instant},
 };
 
-use qlite::update::run::{self, FrontEnd, Progress, ReleaseSource};
-use qlite::update::{self, Channel, Files, Version};
+use quickloop::update::run::{self, FrontEnd, Progress, ReleaseSource};
+use quickloop::update::{self, Channel, Files, Version};
 use windows::{
     core::{w, PCSTR, PCWSTR, PWSTR},
     Win32::{
@@ -62,12 +62,12 @@ pub enum Outcome {
     /// Installed. No Helper was running (this was a settings window opened by hand), so none
     /// was started.
     NoHelper,
-    /// Installed, but the old Helper didn't move over to the new qlite.exe in time.
+    /// Installed, but the old Helper didn't move over to the new quickloop.exe in time.
     HelperStuck,
     /// Installed in this copy's folder, but the running Helper is another copy's (from another
     /// folder), which doesn't move over.
     OtherCopy,
-    /// The folder doesn't let this user replace qlite's files. Nothing was changed.
+    /// The folder doesn't let this user replace quickloop's files. Nothing was changed.
     CantUpdateHere,
     /// Nothing to install (already this version, or an older one); the text says which.
     Nothing(String),
@@ -189,7 +189,7 @@ fn last_error(what: &str) -> String {
 /// A session that finds the proxy by itself (Windows' settings, WPAD), or with the system's
 /// default proxy where that isn't supported.
 unsafe fn session(api: &Api) -> Result<Handle<'_>, String> {
-    let agent = wide(&format!("qlite/{}", update::CURRENT));
+    let agent = wide(&format!("quickloop/{}", update::CURRENT));
     let mut raw = (api.open)(PCWSTR(agent.as_ptr()), WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY.0, PCWSTR::null(), PCWSTR::null(), 0);
     if raw.is_null() {
         raw = (api.open)(PCWSTR(agent.as_ptr()), WINHTTP_ACCESS_TYPE_DEFAULT_PROXY.0, PCWSTR::null(), PCWSTR::null(), 0);
@@ -282,13 +282,13 @@ pub fn latest_version(channel: Channel) -> Result<Version, String> {
         let session = session(api)?;
         let deadline = Instant::now() + Duration::from_secs(30);
         let latest = if channel == Channel::Stable {
-            let reply = get(api, &session, update::LATEST_URL, 0, deadline)?;
+            let reply = get(api, &session, &update::latest_url(), 0, deadline)?;
             if !(300..400).contains(&reply.status) {
                 return Err(format!("GitHub answered {} where a redirect was expected", reply.status));
             }
             reply.location.as_deref().and_then(update::tag_from_location).ok_or_else(|| "GitHub names no release yet".to_string())?
         } else {
-            let reply = get(api, &session, update::FEED_URL, update::MAX_FEED, deadline)?;
+            let reply = get(api, &session, &update::feed_url(), update::MAX_FEED, deadline)?;
             if reply.status != 200 {
                 return Err(format!("GitHub answered {} for the releases feed", reply.status));
             }
@@ -370,7 +370,7 @@ struct Window<'a>(&'a dyn Fn(&str));
 impl FrontEnd for Window<'_> {
     fn progress(&mut self, step: Progress) {
         match step {
-            Progress::Downloading(v) => (self.0)(&format!("Downloading qlite {v}...")),
+            Progress::Downloading(v) => (self.0)(&format!("Downloading Quickloop {v}...")),
             Progress::CheckingDownload => (self.0)("Checking the download..."),
             Progress::Installing(_) => (self.0)("Installing..."),
             _ => {}
@@ -385,25 +385,25 @@ impl FrontEnd for Window<'_> {
 }
 
 fn install(version: Version, debug: bool, status: &dyn Fn(&str)) -> Outcome {
-    // The exe's path now: once qlite.exe is renamed aside this process's own name moves.
-    let Ok(exe) = std::env::current_exe() else { return Outcome::Failed("can't find qlite.exe".to_string()) };
+    // The exe's path now: once quickloop.exe is renamed aside this process's own name moves.
+    let Ok(exe) = std::env::current_exe() else { return Outcome::Failed("can't find quickloop.exe".to_string()) };
     // This is the user's own update, so the Helper that takes over deletes the `.old` files
     // (`update_cleanup`). It sees this named object, held until we return (that is, until
     // the new Helper has been seen, or the wait below has ended), and no administrator's
     // update ever makes one.
-    let _clean = Hold(instance::claim(qlite::update_cleanup::INTENT).0);
+    let _clean = Hold(instance::claim(quickloop::update_cleanup::INTENT).0);
     let old_helper = helper_pid();
     let outcome = run::install(&exe, &mut GitHub { known: Some(version), channel: Channel::Stable }, &mut Window(status));
     match outcome {
-        // What it left alone (a LICENSE.txt that isn't qlite's) is no failure.
+        // What it left alone (a LICENSE.txt that isn't quickloop's) is no failure.
         run::Outcome::Installed { .. } => {}
-        run::Outcome::NotQliteCopy | run::Outcome::NotWritable { .. } => return Outcome::CantUpdateHere,
-        run::Outcome::UpToDate(v) => return Outcome::Nothing(format!("qlite {v} is already installed.")),
-        run::Outcome::Older(v) => return Outcome::Nothing(format!("qlite {v} is older than this copy, so it wasn't installed.")),
+        run::Outcome::NotQuickloopCopy | run::Outcome::NotWritable { .. } => return Outcome::CantUpdateHere,
+        run::Outcome::UpToDate(v) => return Outcome::Nothing(format!("Quickloop {v} is already installed.")),
+        run::Outcome::Older(v) => return Outcome::Nothing(format!("Quickloop {v} is older than this copy, so it wasn't installed.")),
         run::Outcome::NoRelease { why, .. } | run::Outcome::Failed { why, .. } | run::Outcome::NoPrevious(why) => return Outcome::Failed(why),
         run::Outcome::RolledBack => {}
     }
-    // The Helper sees qlite.exe change and starts the new one itself (`self_watch`); all that is
+    // The Helper sees quickloop.exe change and starts the new one itself (`self_watch`); all that is
     // left is to wait for it, so there is one restart, never two. A Helper from another folder
     // never sees this one change.
     let Some(old_helper) = old_helper else { return Outcome::NoHelper };

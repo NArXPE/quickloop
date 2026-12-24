@@ -21,7 +21,6 @@ pub const EXTENSIONS: &[&str] = &["rtf"];
 
 pub const FORMAT: Format = Format { name: "rtf", extensions: EXTENSIONS, folders: false, open };
 
-
 fn open(path: &Path, ctx: &OpenContext) -> Result<Box<dyn Document>, String> {
     let file = crate::documents::file_access::open(path).map_err(|e| format!("This file can't be read: {e}"))?;
     // SAFETY: read-only map, only read through slices.
@@ -173,7 +172,6 @@ impl<'a> Iterator for Lexer<'a> {
     }
 }
 
-
 /// The character for one UTF-16 unit of text (RTF `\u` takes them one at a time, emoji as two).
 /// A high surrogate is kept in `high` until its low half arrives.
 pub(crate) fn utf16_unit(high: &mut Option<u32>, v: u32) -> Option<char> {
@@ -256,11 +254,47 @@ struct Picture {
 }
 
 const SKIPPED: &[&str] = &[
-    "stylesheet", "info", "header", "footer", "headerl", "headerr", "headerf", "footerl", "footerr", "footerf",
-    "listtable", "listoverridetable", "rsidtbl", "generator", "xmlnstbl", "themedata", "colorschememapping",
-    "datastore", "latentstyles", "fldinst", "filetbl", "revtbl", "pgdsctbl", "mmathPr", "nonshppict", "footnote",
-    "annotation", "atnid", "atnauthor", "bkmkstart", "bkmkend", "object", "objdata", "shpinst", "pn",
-    "userprops", "docvar", "template", "xform", "falt", "panose",
+    "stylesheet",
+    "info",
+    "header",
+    "footer",
+    "headerl",
+    "headerr",
+    "headerf",
+    "footerl",
+    "footerr",
+    "footerf",
+    "listtable",
+    "listoverridetable",
+    "rsidtbl",
+    "generator",
+    "xmlnstbl",
+    "themedata",
+    "colorschememapping",
+    "datastore",
+    "latentstyles",
+    "fldinst",
+    "filetbl",
+    "revtbl",
+    "pgdsctbl",
+    "mmathPr",
+    "nonshppict",
+    "footnote",
+    "annotation",
+    "atnid",
+    "atnauthor",
+    "bkmkstart",
+    "bkmkend",
+    "object",
+    "objdata",
+    "shpinst",
+    "pn",
+    "userprops",
+    "docvar",
+    "template",
+    "xform",
+    "falt",
+    "panose",
 ];
 
 /// The code page a font's `\fcharset` stands for (0 = the document's own).
@@ -434,11 +468,15 @@ impl Builder {
         }
         if self.rows.is_empty() {
             let mut prev = 0;
-            self.grid = self.cellx.iter().map(|&x| {
-                let w = (x - prev).max(1);
-                prev = x;
-                w
-            }).collect();
+            self.grid = self
+                .cellx
+                .iter()
+                .map(|&x| {
+                    let w = (x - prev).max(1);
+                    prev = x;
+                    w
+                })
+                .collect();
         }
         self.rows.push(std::mem::take(&mut self.row));
     }
