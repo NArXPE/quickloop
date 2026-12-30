@@ -20,6 +20,10 @@ pub enum Flavor {
     Yaml,
     /// Added, removed and hunk lines.
     Diff,
+    /// roff requests, `.\"` comments.
+    Roff,
+    /// HTTP request lines, headers and `#` comments.
+    Http,
 }
 
 pub struct Lang {
@@ -672,6 +676,8 @@ pub static LANGS: &[Lang] = &[
     Lang { flavor: Flavor::Ini, ..lang(&["ini", "cfg", "conf", "toml", "properties", "env", "reg", "inf", "editorconfig", "gitconfig"], NONE) },
     Lang { flavor: Flavor::Yaml, ..lang(&["yaml", "yml"], NONE) },
     Lang { flavor: Flavor::Diff, ..lang(&["diff", "patch"], NONE) },
+    Lang { flavor: Flavor::Roff, ..lang(&["roff", "man", "troff"], NONE) },
+    Lang { flavor: Flavor::Http, ..lang(&["http", "rest"], NONE) },
 ];
 
 /// Index into [`LANGS`] of the language files with extension `ext` are in.
@@ -700,6 +706,8 @@ pub fn spans(lang: &Lang, line: &str, state: &mut State) -> Vec<(Range<usize>, C
         Flavor::Ini => ini_spans(line),
         Flavor::Yaml => yaml_spans(line),
         Flavor::Diff => diff_spans(line),
+        Flavor::Roff => roff_spans(line),
+        Flavor::Http => http_spans(line),
     }
 }
 
@@ -957,6 +965,71 @@ fn yaml_spans(line: &str) -> Vec<(Range<usize>, Color)> {
 /// Diff colours: added lines green, removed red, hunk headers blue.
 pub const ADDED: Color = Color::hex(0x22863A);
 pub const REMOVED: Color = Color::hex(0xCB2431);
+
+fn roff_spans(line: &str) -> Vec<(Range<usize>, Color)> {
+    let b = line.as_bytes();
+    let lead = b.iter().take_while(|c| c.is_ascii_whitespace()).count();
+    let rest = &line[lead..];
+    if rest.starts_with(".\\\"") || rest.starts_with("'\\\"") || rest.starts_with("\\\"") {
+        return vec![(lead..b.len(), COMMENT)];
+    }
+    let mut out = Vec::new();
+    if matches!(b.get(lead), Some(b'.' | b'\'')) {
+        let mut end = lead + 1;
+        while end < b.len() && b[end].is_ascii_alphanumeric() {
+            end += 1;
+        }
+        if end > lead + 1 {
+            out.push((lead..end, LITERAL));
+        }
+    }
+    if let Some(p) = memchr::memmem::find(b, b"\\\"") {
+        out.push((p..b.len(), COMMENT));
+    }
+    out
+}
+
+const HTTP_METHODS: &[&str] = &["GET", "POST", "PUT", "DELETE", "HEAD", "PATCH", "OPTIONS"];
+
+fn http_spans(line: &str) -> Vec<(Range<usize>, Color)> {
+    let b = line.as_bytes();
+    let lead = b.iter().take_while(|c| c.is_ascii_whitespace()).count();
+    if b.get(lead) == Some(&b'#') {
+        return vec![(lead..b.len(), COMMENT)];
+    }
+    if lead == b.len() {
+        return Vec::new();
+    }
+    let mut word_end = lead;
+    while word_end < b.len() && b[word_end].is_ascii_alphabetic() {
+        word_end += 1;
+    }
+    if HTTP_METHODS.contains(&&line[lead..word_end]) && b.get(word_end).is_none_or(|c| c.is_ascii_whitespace()) {
+        let mut out = vec![(lead..word_end, LITERAL)];
+        let mut url = word_end;
+        while url < b.len() && b[url].is_ascii_whitespace() {
+            url += 1;
+        }
+        let mut url_end = url;
+        while url_end < b.len() && !b[url_end].is_ascii_whitespace() {
+            url_end += 1;
+        }
+        if url_end > url {
+            out.push((url..url_end, STRING));
+        }
+        return out;
+    }
+    if let Some(colon) = memchr::memchr(b':', b) {
+        let name = &b[lead..colon];
+        if colon > lead
+            && name.iter().all(|c| c.is_ascii_alphanumeric() || *c == b'-' || *c == b'_')
+            && b.get(colon + 1).is_none_or(|c| c.is_ascii_whitespace())
+        {
+            return vec![(lead..colon, KEY)];
+        }
+    }
+    Vec::new()
+}
 
 fn diff_spans(line: &str) -> Vec<(Range<usize>, Color)> {
     let n = line.len();

@@ -26,6 +26,7 @@ use super::{
     theme::{self, Palette},
     Document, Format, Frame, Host, Item, Measure, OpenContext, Rect, Viewport,
 };
+use crate::i18n;
 use hash::{Check, Hash, Wait};
 
 pub const EXTENSIONS: &[&str] = &["exe", "dll", "sys", "ocx", "cpl", "scr", "efi", "msi", "msp"];
@@ -42,11 +43,11 @@ pub use super::platform::Trust;
 impl Trust {
     pub fn text(&self) -> String {
         match self {
-            Trust::Valid => "Valid: Windows trusts this signature".to_string(),
-            Trust::Catalog => "Valid: Windows vouches for this file through a system catalog".to_string(),
-            Trust::NotSigned => "Not signed".to_string(),
-            Trust::Bad(why) => format!("Not valid: {why}"),
-            Trust::Unchecked(why) => format!("Not checked: {why}"),
+            Trust::Valid => i18n::t("program.trust_valid").to_string(),
+            Trust::Catalog => i18n::t("program.trust_catalog").to_string(),
+            Trust::NotSigned => i18n::t("program.not_signed").to_string(),
+            Trust::Bad(why) => i18n::tf("program.not_valid", &[why]),
+            Trust::Unchecked(why) => i18n::tf("program.not_checked", &[why]),
         }
     }
 }
@@ -103,11 +104,6 @@ enum Link {
     Start,
 }
 
-const COPY: &str = "Copy";
-const COPIED: &str = "Copied";
-const LOOK_UP: &str = "Look up on VirusTotal";
-const START: &str = "Work it out";
-
 fn flow(p: Program, bg: Host) -> Box<dyn Document> {
     let pal = theme::palette();
     let flowed = p.cards(&pal);
@@ -123,7 +119,7 @@ impl ProgramDocument {
         self.program.hash = Hash::Working;
         match self.bg.start("sha256", move |stop| hash::work_out(&path, stop)) {
             Ok(later) => self.hashing = Some(later),
-            Err(e) => self.program.hash = Hash::Failed(format!("it couldn't be started ({e})")),
+            Err(e) => self.program.hash = Hash::Failed(i18n::tf("program.hash_start_failed", &[&e.to_string()])),
         }
     }
 
@@ -178,6 +174,8 @@ impl Document for ProgramDocument {
             }
         }
         let waiting = matches!(self.program.hash, Hash::Waiting(_));
+        let copy = i18n::t("program.copy");
+        let copied = i18n::t("program.copied");
         // The card's only underlined text is its links (`Cards::row_with_links`).
         self.links = frame
             .items
@@ -187,7 +185,7 @@ impl Document for ProgramDocument {
                     *rect,
                     match text.trim() {
                         _ if waiting => Link::Start,
-                        COPY | COPIED => Link::Copy,
+                        t if t == copy || t == copied => Link::Copy,
                         _ => Link::LookUp,
                     },
                 )),
@@ -232,8 +230,8 @@ impl Document for ProgramDocument {
 }
 
 fn open(path: &Path, ctx: &OpenContext) -> Result<Box<dyn Document>, String> {
-    let file = crate::documents::file_access::open(path).map_err(|e| format!("This file can't be read: {e}"))?;
-    let map = super::map_file(file.file(), ctx).map_err(|e| format!("This file can't be read: {e}"))?;
+    let file = crate::documents::file_access::open(path).map_err(|e| i18n::tf("program.cant_read", &[&e.to_string()]))?;
+    let map = super::map_file(file.file(), ctx).map_err(|e| i18n::tf("program.cant_read", &[&e.to_string()]))?;
     let program = Program::read(&map, path)?;
     drop(map);
     Ok(Box::new(check_in_background(program, path.to_path_buf(), ctx)))
@@ -255,7 +253,7 @@ fn check_in_background(program: Program, path: PathBuf, ctx: &OpenContext) -> Pr
     let mut p = program;
     if pending.is_none() {
         p.trust = Some(match (big, p.has_signature) {
-            (true, true) => Trust::Unchecked("the file is too big to check quickly".to_string()),
+            (true, true) => Trust::Unchecked(i18n::t("program.too_big").to_string()),
             _ => Trust::NotSigned,
         });
     }
@@ -283,17 +281,17 @@ impl Program {
     pub fn read(bytes: &[u8], path: &Path) -> Result<Program, String> {
         let file_name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
         let (info, sig) = if pe::is_pe(bytes) {
-            let pe = pe::parse(bytes).ok_or("This program's headers are damaged")?;
+            let pe = pe::parse(bytes).ok_or_else(|| i18n::t("program.headers_damaged").to_string())?;
             let sig = pe.signature.clone().and_then(|r| bytes.get(r)).map(<[u8]>::to_vec);
             (Info::Pe(pe), sig)
         } else if bytes.starts_with(&[0xD0, 0xCF, 0x11, 0xE0]) {
-            let m = msi::parse(bytes).ok_or("This installer package is damaged")?;
+            let m = msi::parse(bytes).ok_or_else(|| i18n::t("program.msi_damaged").to_string())?;
             let sig = m.signature.clone();
             (Info::Msi(m), sig)
         } else if bytes.starts_with(b"MZ") {
-            return Err("This is an old DOS or 16-bit program, which Quickloop can't describe".to_string());
+            return Err(i18n::t("program.dos").to_string());
         } else {
-            return Err("This isn't a Windows program or installer, or it is damaged".to_string());
+            return Err(i18n::t("program.not_windows").to_string());
         };
         let signer = sig.as_deref().and_then(pe::signer);
         Ok(Program { file_name, info, signer, has_signature: sig.is_some(), trust: None, hash: Hash::Off, virustotal: false, copied: false })
@@ -325,10 +323,12 @@ impl Program {
     }
 
     fn pe_card(&self, c: &mut Cards, pe: &pe::Pe) {
-        let net = if pe.dotnet { ".NET " } else { "" };
-        let kind = match pe.kind.as_str() {
-            "Library (DLL)" if pe.dotnet => ".NET library (DLL)".to_string(),
-            k => format!("{net}{k}"),
+        let kind = if pe.dotnet && pe.dll {
+            i18n::t("program.net_library").to_string()
+        } else if pe.dotnet {
+            format!(".NET {}", pe.kind)
+        } else {
+            pe.kind.clone()
         };
         let description = pe.string("FileDescription");
         let product = pe.string("ProductName");
@@ -336,34 +336,35 @@ impl Program {
         c.start(Some(&format!("{kind} \u{2022} {}", pe.machine)), title);
         c.subtitle(pe.string("CompanyName"));
         if product != title {
-            c.row("Product", product);
+            c.row(i18n::t("program.product"), product);
         }
         let file_version = match pe.string("FileVersion") {
             "" => pe.file_version.clone(),
             v => v.to_string(),
         };
-        c.row("Version", &file_version);
+        c.row(i18n::t("program.version"), &file_version);
         let product_version = match pe.string("ProductVersion") {
             "" => pe.product_version.clone(),
             v => v.to_string(),
         };
         if product_version != file_version {
-            c.row("Product version", &product_version);
+            c.row(i18n::t("program.product_version"), &product_version);
         }
-        c.row("Copyright", pe.string("LegalCopyright"));
-        c.row("Trademarks", pe.string("LegalTrademarks"));
+        c.row(i18n::t("program.copyright"), pe.string("LegalCopyright"));
+        c.row(i18n::t("program.trademarks"), pe.string("LegalTrademarks"));
         let original = pe.string("OriginalFilename");
         if !original.eq_ignore_ascii_case(&self.file_name) {
-            c.row("Original name", original);
+            c.row(i18n::t("program.original_name"), original);
         }
-        c.row("Comments", pe.string("Comments"));
+        c.row(i18n::t("program.comments"), pe.string("Comments"));
         if let Some(t) = pe.built {
-            c.row("Built", &date_text_civil(civil(t)));
+            c.row(i18n::t("program.built"), &date_text_civil(civil(t)));
         }
     }
 
     fn msi_card(&self, c: &mut Cards, m: &msi::Msi) {
-        let kicker = if m.patch || self.file_name.to_ascii_lowercase().ends_with(".msp") { "Windows Installer patch" } else { "Windows Installer package" };
+        let kicker =
+            if m.patch || self.file_name.to_ascii_lowercase().ends_with(".msp") { i18n::t("program.msi_patch") } else { i18n::t("program.msi_package") };
         let title = [m.property("ProductName"), m.subject.as_str(), m.title.as_str(), self.file_name.as_str()]
             .into_iter()
             .find(|s| !s.trim().is_empty())
@@ -374,72 +375,71 @@ impl Program {
             v => v,
         };
         c.subtitle(maker);
-        c.row("Version", m.property("ProductVersion"));
+        c.row(i18n::t("program.version"), m.property("ProductVersion"));
         let (platform, langs) = m.template.split_once(';').unwrap_or((m.template.as_str(), ""));
         let platform = match platform.trim() {
-            "Intel" | "" => "32-bit (x86)".to_string(),
-            "x64" | "AMD64" => "64-bit (x64)".to_string(),
-            "Arm64" => "64-bit (ARM64)".to_string(),
-            "Intel64" => "64-bit (Itanium)".to_string(),
+            "Intel" | "" => i18n::t("program.x86").to_string(),
+            "x64" | "AMD64" => i18n::t("program.x64").to_string(),
+            "Arm64" => i18n::t("program.arm64").to_string(),
+            "Intel64" => i18n::t("program.itanium").to_string(),
             p => p.to_string(),
         };
         if !m.template.is_empty() {
-            c.row("Runs on", &platform);
+            c.row(i18n::t("program.runs_on"), &platform);
         }
-        c.row("Languages", langs);
+        c.row(i18n::t("program.languages"), langs);
         c.row(
-            "Installs for",
+            i18n::t("program.installs_for"),
             match m.property("ALLUSERS") {
-                "1" => "All users",
-                "2" => "All users or just you (the installer asks)",
+                "1" => i18n::t("program.all_users"),
+                "2" => i18n::t("program.all_users_or_you"),
                 _ => "",
             },
         );
-        c.row("Product code", m.property("ProductCode"));
-        c.row("Upgrade code", m.property("UpgradeCode"));
-        c.row("Comments", &m.comments);
-        c.row("Help", m.property("ARPHELPLINK"));
+        c.row(i18n::t("program.product_code"), m.property("ProductCode"));
+        c.row(i18n::t("program.upgrade_code"), m.property("UpgradeCode"));
+        c.row(i18n::t("program.comments"), &m.comments);
+        c.row(i18n::t("program.help"), m.property("ARPHELPLINK"));
     }
 
     fn signature_rows(&self, c: &mut Cards) {
         let verdict = match &self.trust {
-            None => "Checking\u{2026}".to_string(),
-            Some(Trust::NotSigned) if self.has_signature => "Signed, but the signature can't be read".to_string(),
+            None => i18n::t("program.checking").to_string(),
+            Some(Trust::NotSigned) if self.has_signature => i18n::t("program.sig_unreadable").to_string(),
             Some(t) => t.text(),
         };
-        c.row("Signature", &verdict);
+        c.row(i18n::t("program.signature"), &verdict);
         if let Some(s) = &self.signer {
             let org = s.subject.iter().rev().find(|a| a.0 == "O").map(|a| a.1.as_str()).unwrap_or_default();
             let who = x509::short_name(&s.subject);
-            c.row("Signed by", &if org.is_empty() || org == who { who } else { format!("{who} ({org})") });
-            c.row("Certificate from", &x509::short_name(&s.issuer));
+            c.row(i18n::t("program.signed_by"), &if org.is_empty() || org == who { who } else { format!("{who} ({org})") });
+            c.row(i18n::t("program.cert_from"), &x509::short_name(&s.issuer));
             if let Some(t) = &s.not_after {
-                c.row("Certificate valid until", &format!("{:04}-{:02}-{:02}", t.year, t.month, t.day));
+                c.row(i18n::t("program.cert_until"), &format!("{:04}-{:02}-{:02}", t.year, t.month, t.day));
             }
-            c.row("Certificate thumbprint", &s.sha1);
+            c.row(i18n::t("program.cert_thumbprint"), &s.sha1);
         }
     }
 
     fn hash_rows(&self, c: &mut Cards) {
         match &self.hash {
             Hash::Off => {}
-            Hash::Working => c.row("SHA-256", "Calculating\u{2026}"),
-            Hash::Waiting(Wait::Big) => c.row_with_links("SHA-256", &format!("Not worked out yet: the file is over {} MB", hash::AUTO_MAX >> 20), &[START]),
-            Hash::Waiting(Wait::Network) => c.row_with_links("SHA-256", "Not worked out yet: the file is on a network drive", &[START]),
-            Hash::Failed(why) => c.row("SHA-256", &format!("Not worked out: {why}")),
+            Hash::Working => c.row("SHA-256", i18n::t("program.calculating")),
+            Hash::Waiting(Wait::Big) => {
+                c.row_with_links("SHA-256", &i18n::tf("program.not_worked_big", &[&(hash::AUTO_MAX >> 20).to_string()]), &[i18n::t("program.work_out")])
+            }
+            Hash::Waiting(Wait::Network) => c.row_with_links("SHA-256", i18n::t("program.not_worked_network"), &[i18n::t("program.work_out")]),
+            Hash::Failed(why) => c.row("SHA-256", &i18n::tf("program.not_worked", &[why])),
             Hash::Done { hex, check } => {
-                let copy = if self.copied { COPIED } else { COPY };
-                let links = [copy, LOOK_UP];
+                let copy = if self.copied { i18n::t("program.copied") } else { i18n::t("program.copy") };
+                let links = [copy, i18n::t("program.look_up")];
                 c.row_with_links("SHA-256", hex, &links[..if self.virustotal { 2 } else { 1 }]);
                 match check {
-                    Some(Check::Matches(file)) => c.row("Checksum", &format!("Matches {file}")),
+                    Some(Check::Matches(file)) => c.row(i18n::t("program.checksum"), &i18n::tf("program.matches", &[file])),
                     Some(Check::Differs(file)) => {
                         // Named files like setup.exe are common, so a list beside it may be for
                         // another program: say what differs, not that this one is bad.
-                        c.row(
-                            "Checksum",
-                            &format!("Doesn't match {file}, which lists another SHA-256 under this name. It may be for a different version or download."),
-                        )
+                        c.row(i18n::t("program.checksum"), &i18n::tf("program.differs", &[file]))
                     }
                     None => {}
                 }

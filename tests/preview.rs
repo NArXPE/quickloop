@@ -574,7 +574,6 @@ fn documents_without_a_view_choice_do_not_pan_on_a_left_drag_but_do_on_a_middle_
 /// corner, "Pinned" while pinned, with a hint naming the P key on hover.
 mod pin_button {
     use super::*;
-    use quickloop::documents::pin_button::{PIN_HINT, UNPIN_HINT};
 
     fn texts(p: &mut Preview) -> Vec<String> {
         p.paint(1000, 700, &FixedMeasure).0.texts().into_iter().map(str::to_string).collect()
@@ -609,13 +608,15 @@ mod pin_button {
     #[test]
     fn hovering_shows_a_hint_with_the_key() {
         let mut p = pinnable();
-        assert!(!texts(&mut p).contains(&PIN_HINT.to_string()));
+        let pin_hint = quickloop::i18n::t("titlebar.pin").to_string();
+        let unpin_hint = quickloop::i18n::t("titlebar.unpin").to_string();
+        assert!(!texts(&mut p).contains(&pin_hint));
         assert!(p.hover(1000 - 12, 12));
-        assert!(texts(&mut p).contains(&PIN_HINT.to_string()));
+        assert!(texts(&mut p).contains(&pin_hint));
         p.set_pinned(Some(true));
-        assert!(texts(&mut p).contains(&UNPIN_HINT.to_string()));
+        assert!(texts(&mut p).contains(&unpin_hint));
         assert!(p.hover(-1, -1));
-        assert!(!texts(&mut p).contains(&UNPIN_HINT.to_string()));
+        assert!(!texts(&mut p).contains(&unpin_hint));
     }
 
     #[test]

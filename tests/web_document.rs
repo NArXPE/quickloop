@@ -87,6 +87,39 @@ fn chm_shows_its_name_and_any_uncompressed_html() {
 }
 
 #[test]
+fn a_web_file_over_the_limit_shows_its_first_part_with_a_note() {
+    use quickloop::documents::web;
+    let dir = TempDir::new("web-large");
+    let mut bytes = b"<!doctype html><html><body><h1>Start of huge page</h1><p>First part body</p>".to_vec();
+    bytes.resize(web::MAX_BYTES as usize, b' ');
+    bytes.extend_from_slice(b"<p>Past the limit</p>");
+    let mut doc = open(&dir, "huge.html", &bytes);
+    assert_eq!(doc.kind(), "web");
+    let f = view(&mut doc);
+    let t = f.texts();
+    assert!(t.contains(&"Start of huge page"), "{t:?}");
+    let joined = t.join(" | ");
+    assert!(joined.contains("First part body"), "{t:?}");
+    assert!(joined.contains("This file is larger than 16 MB; only its first part is shown."), "{t:?}");
+    assert!(!joined.contains("Past the limit"), "only the first part is read: {t:?}");
+}
+
+#[test]
+fn a_web_file_at_the_limit_has_no_truncated_note() {
+    use quickloop::documents::web;
+    let dir = TempDir::new("web-limit");
+    let mut bytes = b"<!doctype html><html><body><h1>Whole page</h1><p>Body at the limit</p>".to_vec();
+    bytes.resize(web::MAX_BYTES as usize, b' ');
+    let mut doc = open(&dir, "limit.html", &bytes);
+    let f = view(&mut doc);
+    let t = f.texts();
+    assert!(t.contains(&"Whole page"), "{t:?}");
+    let joined = t.join(" | ");
+    assert!(joined.contains("Body at the limit"), "{joined}");
+    assert!(!joined.contains("larger than 16 MB"), "exactly at the limit is not truncated: {joined}");
+}
+
+#[test]
 fn svgz_is_unpacked_and_drawn_like_svg() {
     use std::io::Write;
     let dir = TempDir::new("web-svgz");

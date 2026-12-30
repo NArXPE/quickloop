@@ -11,6 +11,8 @@ use std::{
     path::{Path, PathBuf},
 };
 
+use crate::i18n;
+
 pub mod run;
 
 /// `owner/name` of the GitHub repository Quickloop releases live in. The release workflow builds
@@ -219,7 +221,7 @@ pub fn asset_present(status: u32) -> Option<bool> {
 
 /// "Updated from Quickloop 1.0.0 to 1.1.0."
 pub fn updated_text(from: Version) -> String {
-    format!("Updated from Quickloop {from} to {CURRENT}.")
+    i18n::tf("update.updated", &[&from.to_string(), CURRENT])
 }
 
 /// A release's page without `https://`, for the settings window to show.
@@ -231,13 +233,13 @@ pub fn release_text(v: Version) -> String {
 /// it couldn't), and whether it is an error. `updated_from`: the check runs right after an
 /// update from that version, which the line says first, whatever the check found.
 /// `cant_update`: an update was refused here before (the folder can't be written).
-pub fn checked_text(found: &Result<Version, String>, updated_from: Option<Version>, cant_update: bool) -> (String, bool) {
+pub fn checked_text(found: &Result<Version, i18n::Message>, updated_from: Option<Version>, cant_update: bool) -> (String, bool) {
     let (text, error) = match found {
-        Ok(v) if is_newer(*v) && cant_update => (format!("Quickloop {v} is available. Can't update here. Download it from {}", release_text(*v)), true),
-        Ok(v) if is_newer(*v) => (format!("Quickloop {v} is available.\nRelease page: {}", release_text(*v)), false),
-        Ok(_) if updated_from.is_some() => ("You're up to date.".to_string(), false),
-        Ok(_) => ("You have the latest version.".to_string(), false),
-        Err(why) => (format!("Couldn't check for updates: {why}"), true),
+        Ok(v) if is_newer(*v) && cant_update => (i18n::tf("update.available_cant", &[&v.to_string(), &release_text(*v)]), true),
+        Ok(v) if is_newer(*v) => (i18n::tf("update.available", &[&v.to_string(), &release_text(*v)]), false),
+        Ok(_) if updated_from.is_some() => (i18n::t("update.up_to_date").to_string(), false),
+        Ok(_) => (i18n::t("update.latest").to_string(), false),
+        Err(why) => (i18n::tf("update.check_failed", &[&why.to_string()]), true),
     };
     match updated_from {
         // A failed check goes on a line of its own, below the update's.
@@ -299,8 +301,8 @@ pub fn newest_in_feed(feed: &str, channel: Channel) -> Option<Version> {
 /// A new GitHub issue for feedback on this build, filled in with its version and channel.
 pub fn feedback_url() -> String {
     let channel = Version::current().and_then(|v| v.3).map_or("stable", |p| p.channel.name());
-    let title = format!("Feedback on Quickloop {CURRENT}");
-    let body = format!("Quickloop {CURRENT} ({channel} build)\n\nWhat happened, and what did you expect?\n");
+    let title = i18n::tf("update.feedback_title", &[CURRENT]);
+    let body = i18n::tf("update.feedback_body", &[CURRENT, channel]);
     format!("{}?title={}&body={}", new_issue_url(), query_escape(&title), query_escape(&body))
 }
 
@@ -488,9 +490,9 @@ pub fn entry_is_safe(name: &str) -> bool {
 /// The files to install, by index into `names`: the entries `quickloop-X.Y.Z/<name>` for each of
 /// [`FILES`]. Err if any entry name is unsafe (the whole archive is refused), a file is listed
 /// twice, or `quickloop.exe` or `pdfium.dll` is missing.
-pub fn pick_entries(names: &[String], version: Version) -> Result<Vec<(usize, &'static str)>, String> {
+pub fn pick_entries(names: &[String], version: Version) -> Result<Vec<(usize, &'static str)>, i18n::Message> {
     if let Some(bad) = names.iter().find(|n| !entry_is_safe(n)) {
-        return Err(format!("the download has an unsafe file name ({bad:?})"));
+        return Err(i18n::Message::new("update.unsafe_name", &[&format!("{bad:?}")]));
     }
     let top = format!("quickloop-{version}/");
     let mut picked = Vec::new();
@@ -499,8 +501,8 @@ pub fn pick_entries(names: &[String], version: Version) -> Result<Vec<(usize, &'
         match (found.next(), found.next()) {
             (Some((i, _)), None) => picked.push((i, want)),
             (None, _) if !SWAPPED.contains(&want) => {}
-            (None, _) => return Err(format!("the download has no {want}")),
-            _ => return Err(format!("the download has {want} twice")),
+            (None, _) => return Err(i18n::Message::new("update.missing_file", &[want])),
+            _ => return Err(i18n::Message::new("update.duplicate_file", &[want])),
         }
     }
     Ok(picked)
@@ -508,16 +510,16 @@ pub fn pick_entries(names: &[String], version: Version) -> Result<Vec<(usize, &'
 
 /// The release's version, from the zip's entry names: they all sit under one top folder,
 /// `quickloop-X.Y.Z/`.
-pub fn version_from_entries(names: &[String]) -> Result<Version, String> {
+pub fn version_from_entries(names: &[String]) -> Result<Version, i18n::Message> {
     if let Some(bad) = names.iter().find(|n| !entry_is_safe(n)) {
-        return Err(format!("the download has an unsafe file name ({bad:?})"));
+        return Err(i18n::Message::new("update.unsafe_name", &[&format!("{bad:?}")]));
     }
     let mut tops = names.iter().map(|n| n.split('/').next().unwrap_or(""));
-    let first = tops.next().ok_or_else(|| "the zip is empty".to_string())?;
+    let first = tops.next().ok_or_else(|| i18n::Message::new("update.zip_empty", &[]))?;
     if tops.any(|t| t != first) {
-        return Err("the zip has more than one top folder".to_string());
+        return Err(i18n::Message::new("update.zip_multiple_roots", &[]));
     }
-    first.strip_prefix("quickloop-").and_then(Version::parse).ok_or_else(|| format!("the zip's folder {first:?} isn't quickloop-X.Y.Z"))
+    first.strip_prefix("quickloop-").and_then(Version::parse).ok_or_else(|| i18n::Message::new("update.zip_bad_folder", &[&format!("{first:?}")]))
 }
 
 /// Release files read into memory: (name, contents).
@@ -525,41 +527,41 @@ pub type Files = Vec<(&'static str, Vec<u8>)>;
 
 type Archive<'a> = zip::ZipArchive<Cursor<&'a [u8]>>;
 
-fn open_zip(zip_bytes: &[u8]) -> Result<(Archive<'_>, Vec<String>), String> {
-    let mut archive = zip::ZipArchive::new(Cursor::new(zip_bytes)).map_err(|e| format!("the download isn't a zip ({e})"))?;
+fn open_zip(zip_bytes: &[u8]) -> Result<(Archive<'_>, Vec<String>), i18n::Message> {
+    let mut archive = zip::ZipArchive::new(Cursor::new(zip_bytes)).map_err(|e| i18n::Message::new("update.not_zip", &[&e.to_string()]))?;
     let names: Vec<String> = (0..archive.len())
         .map(|i| archive.by_index_raw(i).and_then(|f| f.name().map(|n| n.into_owned())))
         .collect::<Result<_, _>>()
-        .map_err(|e| format!("the zip can't be read ({e})"))?;
+        .map_err(|e| i18n::Message::new("update.zip_unreadable", &[&e.to_string()]))?;
     Ok((archive, names))
 }
 
 /// The four files out of the release zip, read into memory: (name, contents).
-pub fn extract(zip_bytes: &[u8], version: Version) -> Result<Files, String> {
+pub fn extract(zip_bytes: &[u8], version: Version) -> Result<Files, i18n::Message> {
     let (archive, names) = open_zip(zip_bytes)?;
     unpack(archive, &names, version)
 }
 
 /// [`extract`] for a zip whose version isn't known beforehand: it is the one its top folder
 /// names.
-pub fn extract_any(zip_bytes: &[u8]) -> Result<(Version, Files), String> {
+pub fn extract_any(zip_bytes: &[u8]) -> Result<(Version, Files), i18n::Message> {
     let (archive, names) = open_zip(zip_bytes)?;
     let version = version_from_entries(&names)?;
     Ok((version, unpack(archive, &names, version)?))
 }
 
-fn unpack(mut archive: Archive<'_>, names: &[String], version: Version) -> Result<Files, String> {
+fn unpack(mut archive: Archive<'_>, names: &[String], version: Version) -> Result<Files, i18n::Message> {
     let mut files = Vec::new();
     for (i, name) in pick_entries(names, version)? {
-        let entry = archive.by_index(i).map_err(|e| format!("{name} can't be read from the zip ({e})"))?;
+        let entry = archive.by_index(i).map_err(|e| i18n::Message::new("update.entry_unreadable", &[name, &e.to_string()]))?;
         let mut bytes = Vec::new();
-        entry.take(MAX_DOWNLOAD as u64 + 1).read_to_end(&mut bytes).map_err(|e| format!("{name} can't be read from the zip ({e})"))?;
+        entry.take(MAX_DOWNLOAD as u64 + 1).read_to_end(&mut bytes).map_err(|e| i18n::Message::new("update.entry_unreadable", &[name, &e.to_string()]))?;
         if bytes.len() > MAX_DOWNLOAD {
-            return Err(format!("{name} in the zip is too large"));
+            return Err(i18n::Message::new("update.entry_too_large", &[name]));
         }
         // A program file that isn't one stops the update before anything is replaced.
         if SWAPPED.contains(&name) && !bytes.starts_with(b"MZ") {
-            return Err(format!("{name} in the zip isn't a Windows program"));
+            return Err(i18n::Message::new("update.entry_not_program", &[name]));
         }
         files.push((name, bytes));
     }
@@ -568,21 +570,22 @@ fn unpack(mut archive: Archive<'_>, names: &[String], version: Version) -> Resul
 
 /// Checks the zip `zip` (named `name`) against the line for `name` in `sums`, the text of a
 /// `SHA256SUMS.txt`. Err says why it must not be installed.
-pub fn verify(zip: &[u8], name: &str, sums: &str) -> Result<(), String> {
-    let want = digest_for(sums, name).ok_or_else(|| format!("SHA256SUMS.txt doesn't list {name}"))?;
+pub fn verify(zip: &[u8], name: &str, sums: &str) -> Result<(), i18n::Message> {
+    let want = digest_for(sums, name).ok_or_else(|| i18n::Message::new("update.sums_missing_entry", &[name]))?;
     if sha256(zip) != want {
-        return Err("The download doesn't match its checksum, so it wasn't installed.".to_string());
+        return Err(i18n::Message::new("update.checksum_mismatch", &[]));
     }
     Ok(())
 }
 
 /// A file of at most `cap` bytes, read whole; Err says what was wrong, naming `path`.
-fn read_capped(path: &Path, cap: usize) -> Result<Vec<u8>, String> {
-    let file = std::fs::File::open(path).map_err(|e| format!("can't read {}: {e}", path.display()))?;
+fn read_capped(path: &Path, cap: usize) -> Result<Vec<u8>, i18n::Message> {
+    let cant_read = |e: &dyn std::fmt::Display| i18n::Message::new("update.cant_read", &[&path.display().to_string(), &e.to_string()]);
+    let file = std::fs::File::open(path).map_err(|e| cant_read(&e))?;
     let mut bytes = Vec::new();
-    file.take(cap as u64 + 1).read_to_end(&mut bytes).map_err(|e| format!("can't read {}: {e}", path.display()))?;
+    file.take(cap as u64 + 1).read_to_end(&mut bytes).map_err(|e| cant_read(&e))?;
     if bytes.len() > cap {
-        return Err(format!("{} is larger than expected", path.display()));
+        return Err(i18n::Message::new("update.too_large", &[&path.display().to_string()]));
     }
     Ok(bytes)
 }
@@ -590,10 +593,10 @@ fn read_capped(path: &Path, cap: usize) -> Result<Vec<u8>, String> {
 /// A release zip on disk (local or on a share), checked against the `SHA256SUMS.txt` in the
 /// same folder and unpacked: its version and the four files. Refused if the sums file is
 /// missing, doesn't list the zip, or doesn't match.
-pub fn open_local(zip: &Path) -> Result<(Version, Files), String> {
-    let name = zip.file_name().and_then(|n| n.to_str()).ok_or_else(|| format!("can't read the name of {}", zip.display()))?;
+pub fn open_local(zip: &Path) -> Result<(Version, Files), i18n::Message> {
+    let name = zip.file_name().and_then(|n| n.to_str()).ok_or_else(|| i18n::Message::new("update.cant_read_name", &[&zip.display().to_string()]))?;
     let sums_path = zip.with_file_name("SHA256SUMS.txt");
-    let sums = read_capped(&sums_path, MAX_SUMS).map_err(|e| format!("{e}; Quickloop won't install a zip without its SHA256SUMS.txt beside it"))?;
+    let sums = read_capped(&sums_path, MAX_SUMS).map_err(|e| i18n::Message::new("update.no_sums", &[&e.to_string()]))?;
     let bytes = read_capped(zip, MAX_DOWNLOAD)?;
     verify(&bytes, name, &String::from_utf8_lossy(&sums))?;
     extract_any(&bytes)
@@ -655,11 +658,11 @@ pub enum InstallError {
     /// was replaced.
     NotWritable,
     /// Anything else. Whatever was swapped has been put back (or the text says it couldn't).
-    Failed(String),
+    Failed(i18n::Message),
 }
 
-fn io_failed(what: &str, e: std::io::Error) -> InstallError {
-    InstallError::Failed(format!("{what}: {e}"))
+fn io_failed(what: &i18n::Message, e: std::io::Error) -> InstallError {
+    InstallError::Failed(what.with(&e.to_string()))
 }
 
 /// Why the update lock couldn't be taken.
@@ -693,8 +696,6 @@ fn lock(dir: &Path) -> Result<UpdateLock, LockFail> {
         Err(e) => Err(LockFail::Other(e)),
     }
 }
-
-const BUSY: &str = "another update is running in this folder (quickloop-update.lock is in use); try again when it has finished";
 
 /// Whether `existing`, the bytes of a text file already in quickloop's folder, is the one quickloop
 /// shipped (so an update may replace it) rather than a file of the user's that happens to
@@ -731,9 +732,7 @@ fn overwritable_program(path: &Path) -> Result<(), InstallError> {
     let name = path.file_name().map_or_else(String::new, |n| n.to_string_lossy().into_owned());
     match free_or_program(path) {
         true => Ok(()),
-        false => Err(InstallError::Failed(format!(
-            "{name} is in the way and isn't a Quickloop program, so nothing was changed. Move or rename it, then update again"
-        ))),
+        false => Err(InstallError::Failed(i18n::Message::new("update.in_the_way", &[&name]))),
     }
 }
 
@@ -762,12 +761,12 @@ pub fn install(dir: &Path, files: &[(&str, Vec<u8>)]) -> Result<Vec<String>, Ins
 /// the Previews, so a refused or failed update leaves them open.
 pub fn install_with(dir: &Path, files: &[(&str, Vec<u8>)], before_swap: &mut dyn FnMut()) -> Result<Vec<String>, InstallError> {
     if let Some((name, _)) = files.iter().find(|(n, _)| !FILES.contains(n)) {
-        return Err(InstallError::Failed(format!("{name} isn't one of Quickloop's files")));
+        return Err(InstallError::Failed(i18n::Message::new("update.not_quickloop_file", &[name])));
     }
     let _lock = lock(dir).map_err(|e| match e {
-        LockFail::Busy => InstallError::Failed(BUSY.to_string()),
+        LockFail::Busy => InstallError::Failed(i18n::Message::new("update.busy", &[])),
         LockFail::Denied => InstallError::NotWritable,
-        LockFail::Other(e) => io_failed("couldn't take the update lock", e),
+        LockFail::Other(e) => io_failed(&i18n::Message::new("update.lock_failed", &[]), e),
     })?;
     let at = |name: &str, ext: &str| dir.join(format!("{name}{ext}"));
     // Everything that could make this stop is looked at before anything is written.
@@ -782,8 +781,8 @@ pub fn install_with(dir: &Path, files: &[(&str, Vec<u8>)], before_swap: &mut dyn
         match read_capped(&at(name, ""), MAX_TEXT) {
             Err(_) if !at(name, "").exists() => texts.push(entry),
             Ok(existing) if text_file_is_quickloops(name, &existing) => texts.push(entry),
-            Ok(_) => left_alone.push(format!("{name} was left as it is: it isn't Quickloop's")),
-            Err(e) => left_alone.push(format!("{name} was left as it is: {e}")),
+            Ok(_) => left_alone.push(i18n::tf("update.left_alone_not_ours", &[name])),
+            Err(e) => left_alone.push(i18n::Message::new("update.left_alone_error", &[name, &e.to_string()]).to_string()),
         }
     }
     let tag = std::process::id();
@@ -801,7 +800,7 @@ pub fn install_with(dir: &Path, files: &[(&str, Vec<u8>)], before_swap: &mut dyn
         };
         write().map_err(|e| match e.kind() {
             std::io::ErrorKind::PermissionDenied => InstallError::NotWritable,
-            _ => io_failed(&format!("couldn't write {name}.new-{tag}"), e),
+            _ => io_failed(&i18n::Message::new("update.cant_write_new", &[name, &tag.to_string()]), e),
         })?;
     }
     before_swap();
@@ -810,18 +809,25 @@ pub fn install_with(dir: &Path, files: &[(&str, Vec<u8>)], before_swap: &mut dyn
         let mut stuck = Vec::new();
         for name in aside.into_iter().rev() {
             if let Err(e) = std::fs::rename(at(name, ".old"), at(name, "")) {
-                stuck.push(format!("{name}.old: {e}"));
+                stuck.push(i18n::Message::new("update.old_stuck", &[name, &e.to_string()]));
             }
         }
         return match stuck.is_empty() {
             true => Err(e),
-            false => Err(InstallError::Failed(format!("the update failed and couldn't put back {}", stuck.join(", ")))),
+            false => {
+                let shown = stuck.iter().map(|m| m.to_string()).collect::<Vec<_>>().join(", ");
+                let canonical = stuck.iter().map(|m| m.canonical().to_string()).collect::<Vec<_>>().join(", ");
+                Err(InstallError::Failed(i18n::Message::from_parts(
+                    i18n::tf("update.failed_restore", &[&shown]),
+                    i18n::tf_en("update.failed_restore", &[&canonical]),
+                )))
+            }
         };
     }
     // The programs are in: now the documents.
     for (name, _) in texts {
         if let Err(e) = std::fs::rename(temp(name), at(name, "")) {
-            left_alone.push(format!("{name} wasn't replaced: {e}"));
+            left_alone.push(i18n::tf("update.not_replaced", &[name, &e.to_string()]));
         }
     }
     Ok(left_alone)
@@ -853,16 +859,14 @@ fn swap<'a>(dir: &Path, files: &'a [(&'a str, Vec<u8>)], tag: u32, aside: &mut V
         }
         std::fs::rename(at(name, ""), at(name, ".old")).map_err(|e| match e.kind() {
             // The folder may be fine and the last update's copy still in use.
-            std::io::ErrorKind::PermissionDenied if at(name, ".old").exists() => {
-                InstallError::Failed(format!("{name}.old from the last update is still in use; close Quickloop's previews and try again in a minute"))
-            }
+            std::io::ErrorKind::PermissionDenied if at(name, ".old").exists() => InstallError::Failed(i18n::Message::new("update.old_in_use", &[name])),
             std::io::ErrorKind::PermissionDenied if aside.is_empty() => InstallError::NotWritable,
-            _ => io_failed(&format!("couldn't move {name} aside"), e),
+            _ => io_failed(&i18n::Message::new("update.cant_move_aside", &[name]), e),
         })?;
         aside.push(name);
     }
     for name in programs() {
-        std::fs::rename(at(name, &format!(".new-{tag}")), at(name, "")).map_err(|e| io_failed(&format!("couldn't put the new {name} in place"), e))?;
+        std::fs::rename(at(name, &format!(".new-{tag}")), at(name, "")).map_err(|e| io_failed(&i18n::Message::new("update.cant_put_new", &[name]), e))?;
     }
     Ok(())
 }
@@ -871,11 +875,11 @@ fn swap<'a>(dir: &Path, files: &'a [(&'a str, Vec<u8>)], tag: u32, aside: &mut V
 #[derive(Debug, PartialEq, Eq)]
 pub enum RollbackError {
     /// There is no previous version beside quickloop.exe to go back to. Nothing was changed.
-    NoPrevious(String),
+    NoPrevious(i18n::Message),
     /// Windows refused to rename in the folder. Nothing was changed.
     NotWritable,
     /// Anything else; whatever was swapped has been put back.
-    Failed(String),
+    Failed(i18n::Message),
 }
 
 fn at(dir: &Path, name: &str, ext: &str) -> PathBuf {
@@ -906,7 +910,7 @@ fn toggle(dir: &Path, name: &str) -> std::io::Result<()> {
 fn swap_is_free(tmp: &Path) -> std::io::Result<()> {
     match free_or_program(tmp) {
         true => Ok(()),
-        false => Err(std::io::Error::other(format!("{} is in the way and isn't a Quickloop program", tmp.display()))),
+        false => Err(std::io::Error::other(i18n::Message::new("update.swap_in_the_way", &[&tmp.display().to_string()]))),
     }
 }
 
@@ -915,21 +919,19 @@ fn swap_is_free(tmp: &Path) -> std::io::Result<()> {
 /// Refused unless both `.old` files are there and are programs.
 pub fn rollback(dir: &Path) -> Result<(), RollbackError> {
     let _lock = lock(dir).map_err(|e| match e {
-        LockFail::Busy => RollbackError::Failed(BUSY.to_string()),
+        LockFail::Busy => RollbackError::Failed(i18n::Message::new("update.busy", &[])),
         LockFail::Denied => RollbackError::NotWritable,
-        LockFail::Other(e) => RollbackError::Failed(format!("couldn't take the update lock: {e}")),
+        LockFail::Other(e) => RollbackError::Failed(i18n::Message::new("update.rollback_lock_failed", &[&e.to_string()])),
     })?;
     for name in SWAPPED {
         if let Err(e) = swap_is_free(&at(dir, name, ".swap")) {
-            return Err(RollbackError::Failed(e.to_string()));
+            return Err(RollbackError::Failed(e.to_string().into()));
         }
         match program_at(&at(dir, name, ".old")) {
             Ok(true) => {}
-            Ok(false) => return Err(RollbackError::Failed(format!("{name}.old isn't a Windows program"))),
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
-                return Err(RollbackError::NoPrevious(format!("there is no {name}.old beside quickloop.exe, so there is no previous version to go back to")))
-            }
-            Err(e) => return Err(RollbackError::Failed(format!("can't read {name}.old: {e}"))),
+            Ok(false) => return Err(RollbackError::Failed(i18n::Message::new("update.old_not_program", &[name]))),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Err(RollbackError::NoPrevious(i18n::Message::new("update.no_previous", &[name]))),
+            Err(e) => return Err(RollbackError::Failed(i18n::Message::new("update.cant_read_old", &[name, &e.to_string()]))),
         }
     }
     let mut done: Vec<&str> = Vec::new();
@@ -938,10 +940,8 @@ pub fn rollback(dir: &Path) -> Result<(), RollbackError> {
             let undone = done.iter().rev().all(|n| toggle(dir, n).is_ok());
             return Err(match e.kind() {
                 std::io::ErrorKind::PermissionDenied if done.is_empty() => RollbackError::NotWritable,
-                _ if !undone => {
-                    RollbackError::Failed(format!("couldn't go back ({name}: {e}) and couldn't put the first file back; check {} by hand", dir.display()))
-                }
-                _ => RollbackError::Failed(format!("couldn't swap {name} with {name}.old: {e}")),
+                _ if !undone => RollbackError::Failed(i18n::Message::new("update.rollback_cant_restore", &[name, &e.to_string(), &dir.display().to_string()])),
+                _ => RollbackError::Failed(i18n::Message::new("update.rollback_swap_failed", &[name, &e.to_string()])),
             });
         }
         done.push(name);
@@ -1041,23 +1041,23 @@ pub struct Running {
 pub fn running_text(users: &[Running], swapped: bool) -> String {
     let names = |list: &[&Running]| list.iter().map(|r| r.user.as_str()).collect::<Vec<_>>().join(", ");
     let n = users.len();
-    let people = |n: usize| if n == 1 { "1 user".to_string() } else { format!("{n} users") };
+    let people = |n: usize| {
+        if n == 1 {
+            i18n::t("update.one_user").to_string()
+        } else {
+            i18n::tf("update.many_users", &[&n.to_string()])
+        }
+    };
     if n == 0 {
-        return "Quickloop isn't running for anyone right now.".to_string();
+        return i18n::t("update.nobody_running").to_string();
     }
     let all: Vec<&Running> = users.iter().collect();
     if !swapped {
-        return format!("Quickloop is running for {}: {}.", people(n), names(&all));
+        return i18n::tf("update.running_for", &[&people(n), &names(&all)]);
     }
     let waiting: Vec<&Running> = users.iter().filter(|r| r.on_old).collect();
     if waiting.is_empty() {
-        return format!("Quickloop is running for {}, all on the new version.", people(n));
+        return i18n::tf("update.running_all_new", &[&people(n)]);
     }
-    format!(
-        "Quickloop is running for {}: {} moved over, {} waiting for their previews to close ({}).",
-        people(n),
-        n - waiting.len(),
-        waiting.len(),
-        names(&waiting)
-    )
+    i18n::tf("update.running_moved", &[&people(n), &(n - waiting.len()).to_string(), &waiting.len().to_string(), &names(&waiting)])
 }

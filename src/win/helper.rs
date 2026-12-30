@@ -577,14 +577,14 @@ impl Win32 {
                             super::container::start(exe, args, launch, path, log, self.ready_event)
                                 .map(|(child, ran)| (child, ran.map_or(Ran::Unknown, Ran::Event)))
                         }
-                        None => Err((Reason::SettingsNotPassed, "settings file unreadable".to_string())),
+                        None => Err((Reason::SettingsNotPassed, quickloop::i18n::t("helper.settings_unreadable").to_string())),
                     }
                 } else {
                     match launch.encode() {
                         Some(value) => super::low_spawn::start(exe, args, &[(launch::ENV, value.as_os_str())], None, log, false)
                             .map(|child| (child, Ran::Unknown))
                             .map_err(|e| (Reason::LowStartFailed, e)),
-                        None => Err((Reason::LowStartFailed, "launch value too long".to_string())),
+                        None => Err((Reason::LowStartFailed, quickloop::i18n::t("helper.launch_too_long").to_string())),
                     }
                 };
                 if let Some(handle) = log {
@@ -864,7 +864,7 @@ impl ViewerProcess for Win32 {
                 }
                 Err((why, error)) => {
                     last_error = Some(match why {
-                        Reason::SettingsNotPassed => format!("Quickloop's settings couldn't be handed to the Viewer ({error})"),
+                        Reason::SettingsNotPassed => quickloop::i18n::tf("helper.settings_not_passed", &[&error]),
                         _ => error.clone(),
                     });
                     let error = format!("{}: {error}", why.name());

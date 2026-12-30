@@ -779,6 +779,7 @@ unsafe fn dispatch_key(hwnd: HWND, vk: VIRTUAL_KEY) -> bool {
         }
         Some(Action::ToggleWordWrap) => toggle_text_option(hwnd, Action::ToggleWordWrap),
         Some(Action::ToggleLineNumbers) => toggle_text_option(hwnd, Action::ToggleLineNumbers),
+        Some(Action::ToggleOutline) => toggle_outline(hwnd),
         Some(Action::Reload) => reload(hwnd),
         Some(Action::Play(key)) => {
             media_key(hwnd, key);
@@ -868,6 +869,21 @@ fn toggle_text_option(hwnd: HWND, which: quickloop::hotkey::Action) {
     super::settings_save::save(change);
     unsafe {
         let _ = InvalidateRect(hwnd, None, false);
+    }
+}
+
+/// Ctrl+Shift+L: shows or hides a document's outline (a Markdown document's headings).
+fn toggle_outline(hwnd: HWND) {
+    let changed = STATE.with(|s| {
+        let mut s = s.borrow_mut();
+        let Some(v) = s.as_mut().filter(|v| !v.bench) else { return false };
+        let vp = v.shown.preview().viewport();
+        v.shown.preview_mut().document_mut().toggle_outline(&vp, &v.gdi)
+    });
+    if changed {
+        unsafe {
+            let _ = InvalidateRect(hwnd, None, false);
+        }
     }
 }
 

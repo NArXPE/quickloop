@@ -220,6 +220,15 @@ fn a_refused_key_says_what_it_does() {
 }
 
 #[test]
+fn ctrl_shift_l_toggles_the_outline() {
+    let plain = Hotkey::default();
+    let ctrl_shift = Modifiers { ctrl: true, shift: true, ..NONE };
+    assert_eq!(plain.action(vk::L, ctrl_shift), Some(Action::ToggleOutline));
+    assert_eq!(plain.action(vk::L, Modifiers { alt: true, ..NONE }), Some(Action::ToggleLineNumbers));
+    assert!(Hotkey::parse("ctrl+shift+l").is_err(), "the outline key is not a preview key");
+}
+
+#[test]
 fn f11_ctrl_0_alt_z_and_alt_l_have_their_actions() {
     use quickloop::hotkey::Action;
     let alt = Modifiers { alt: true, ..NONE };

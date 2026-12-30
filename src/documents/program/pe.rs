@@ -3,6 +3,7 @@
 //! file: it is never handed to the Windows loader.
 
 use crate::documents::cert::{der, x509};
+use crate::i18n;
 
 fn u16_at(b: &[u8], i: usize) -> Option<u16> {
     Some(u16::from_le_bytes(b.get(i..i.checked_add(2)?)?.try_into().ok()?))
@@ -97,13 +98,13 @@ pub fn parse(b: &[u8]) -> Option<Pe> {
 
     let mut out = Pe {
         machine: match machine {
-            0x8664 => "64-bit (x64)",
-            0x14C => "32-bit (x86)",
-            0xAA64 => "64-bit (ARM64)",
-            0x1C4 => "32-bit (ARM)",
-            0x200 => "64-bit (Itanium)",
-            0xA641 => "64-bit (ARM64EC)",
-            _ => "Unknown processor",
+            0x8664 => i18n::t("program.x64"),
+            0x14C => i18n::t("program.x86"),
+            0xAA64 => i18n::t("program.arm64"),
+            0x1C4 => i18n::t("pe.arm32"),
+            0x200 => i18n::t("program.itanium"),
+            0xA641 => i18n::t("pe.arm64ec"),
+            _ => i18n::t("pe.unknown_cpu"),
         }
         .to_string(),
         dll: chars & 0x2000 != 0,
@@ -111,13 +112,13 @@ pub fn parse(b: &[u8]) -> Option<Pe> {
         ..Pe::default()
     };
     out.kind = match (subsystem, out.dll) {
-        (1, _) => "Driver or native system file",
-        (10..=13, _) => "UEFI program",
-        (_, true) => "Library (DLL)",
-        (2, _) => "Windows app",
-        (3, _) => "Console app",
-        (9, _) => "Windows CE app",
-        _ => "Program",
+        (1, _) => i18n::t("pe.driver"),
+        (10..=13, _) => i18n::t("pe.uefi"),
+        (_, true) => i18n::t("pe.dll"),
+        (2, _) => i18n::t("pe.windows_app"),
+        (3, _) => i18n::t("pe.console_app"),
+        (9, _) => i18n::t("pe.ce_app"),
+        _ => i18n::t("pe.program"),
     }
     .to_string();
     // A real build date: after 1995 and not in the future (reproducible builds store a hash).

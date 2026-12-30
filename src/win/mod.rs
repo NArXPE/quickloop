@@ -69,7 +69,8 @@ pub fn run(role: Role) {
         let _ = SetDefaultDllDirectories(LOAD_LIBRARY_SEARCH_SYSTEM32);
     }
     // An administrator's update has no window, settings or log of its own: it talks to the
-    // console it was started from.
+    // console it was started from. It runs before settings are read, so its output stays in
+    // English on purpose (the administrator window translates the same lines).
     if let Role::AdminUpdate(args) = &role {
         std::process::exit(admin_update::run(args));
     }
@@ -223,13 +224,23 @@ pub fn trace(msg: &str) {
 /// Every process reads both itself, a Viewer before it sandboxes, so the administrator's
 /// values reach Previews with nothing passed to them. Without %APPDATA% (very unusual) the
 /// defaults apply and nothing is written.
-pub fn load_settings() -> quickloop::settings::Loaded {
+fn read_settings() -> quickloop::settings::Loaded {
     let given = quickloop::launch::given();
-    let loaded = match given.settings_text.as_deref().filter(|_| container::active()) {
+    match given.settings_text.as_deref().filter(|_| container::active()) {
         // A Viewer in an AppContainer can open neither file: the Helper passed their text.
         Some(text) => quickloop::settings::load_text(text, given.admin_text.as_deref()),
         None => quickloop::settings::load(quickloop::settings::default_path().as_deref(), trust::admin_file().text()),
-    };
+    }
+}
+
+pub fn load_settings() -> quickloop::settings::Loaded {
+    let mut loaded = read_settings();
+    // Problems are formatted while parsing: re-read them once the language they ask for is active.
+    let before = quickloop::i18n::language();
+    quickloop::i18n::set_language(loaded.settings.language);
+    if quickloop::i18n::language() != before && !loaded.problems.is_empty() {
+        loaded = read_settings();
+    }
     if let Ok(mut locked) = LOCKED.lock() {
         *locked = loaded.locked.clone();
     }

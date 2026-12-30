@@ -941,7 +941,7 @@ impl<'a> Builder<'a> {
             match (w, h) {
                 (Some(w), Some(h)) if w > 2 && h > 2 => {
                     self.ensure_para();
-                    self.para.inlines.push(Inline::Placeholder { label: "Picture not downloaded", w, h });
+                    self.para.inlines.push(Inline::Placeholder { label: crate::i18n::t("mail.picture_not_downloaded"), w, h });
                 }
                 _ => {
                     if let Some(alt) = attr(attrs, "alt").filter(|a| !a.trim().is_empty()) {

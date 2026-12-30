@@ -10,6 +10,8 @@
 
 use std::{collections::HashMap, path::Path, rc::Rc};
 
+use crate::i18n;
+
 use super::{
     drawing, family_for, Align, Anchor, Background, Color, Dash, Document, Emu, Format, Geom, Line, OpenContext, PageStack, PagedDocument, Paint, Para,
     PptxSlides, Run, RunStyle, Shape, SlideModel, SlideSlot, Template, TextBody, DEFAULT_INSETS, DEFAULT_PT, SLIDE_SIDE,
@@ -37,11 +39,11 @@ const MAX_SLIDES: usize = 2000;
 const MAX_SHAPES: usize = 100_000;
 
 fn open(path: &Path, ctx: &OpenContext) -> Result<Box<dyn Document>, String> {
-    let mut pkg = Package::open(path).map_err(|_| "This isn't an OpenDocument file, or it is damaged".to_string())?;
+    let mut pkg = Package::open(path).map_err(|_| i18n::t("odp.damaged").to_string())?;
     let content = pkg.xml_part("content.xml").map_err(PartError::reason)?;
     let styles_xml = pkg.xml("styles.xml").unwrap_or_default();
     let deck = Deck::new(&content, &styles_xml);
-    let pres = content.path(&["body", "presentation"]).ok_or("This presentation has no slides")?;
+    let pres = content.path(&["body", "presentation"]).ok_or_else(|| i18n::t("odp.no_slides"))?;
     let mut slides = Vec::new();
     let mut masters = HashMap::new();
     let mut shapes_left = MAX_SHAPES;
@@ -49,7 +51,7 @@ fn open(path: &Path, ctx: &OpenContext) -> Result<Box<dyn Document>, String> {
         slides.push(SlideSlot { part: String::new(), parsed: Some(deck.slide(page, &mut masters, &mut shapes_left)) });
     }
     if slides.is_empty() {
-        return Err("This presentation has no slides".to_string());
+        return Err(i18n::t("odp.no_slides").to_string());
     }
     let size = deck.size;
     let stack = PageStack::new(slides.iter().map(|_| (size.0 as f32, size.1 as f32)));
@@ -277,12 +279,12 @@ impl Reader<'_> {
                     if let Some(img) = n.child("image") {
                         out.push(Shape::Picture { at, part: img.attr("href").map(|h| h.trim_start_matches("./").to_string()) });
                     } else {
-                        out.push(Shape::Placeholder { at, label: "Embedded object" });
+                        out.push(Shape::Placeholder { at, label: i18n::t("odp.embedded_object") });
                     }
                     return;
                 }
                 "table" => {
-                    out.push(Shape::Placeholder { at, label: "Table" });
+                    out.push(Shape::Placeholder { at, label: i18n::t("odp.table") });
                     return;
                 }
                 "plugin" => {

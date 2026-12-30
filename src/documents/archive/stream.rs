@@ -14,9 +14,10 @@ use std::{
 
 use super::{
     listing::{self, Cost, SizeJob},
-    tar, Document, Entry, FileBytes, Kind, OpenContext, EMPTY,
+    tar, Document, Entry, FileBytes, Kind, OpenContext,
 };
 use crate::documents::{show_all, text};
+use crate::i18n;
 
 /// Most memory an xz decoder may take for its dictionary (xz -9 needs 64 MB). A file that
 /// needs more is refused rather than read.
@@ -113,7 +114,7 @@ pub fn open(map: FileBytes, kind: Kind, path: &Path, ctx: &OpenContext) -> Resul
     // few KB say.
     let mut head = vec![0u8; SNIFF];
     let mut first = packed.decoder();
-    let got = read_up_to(&mut first, &mut head).map_err(|e| format!("This archive can't be read: {e}"))?;
+    let got = read_up_to(&mut first, &mut head).map_err(|e| i18n::tf("archive.cant_read", &[&e.to_string()]))?;
     head.truncate(got);
     drop(first);
     if head.len() >= 512 && tar::is_header(&head[..512]) {
@@ -122,7 +123,7 @@ pub fn open(map: FileBytes, kind: Kind, path: &Path, ctx: &OpenContext) -> Resul
         let extract: listing::Extract = Arc::new(move |wanted, limit, sink| tar::extract(from.decoder(), wanted, limit, sink));
         let from = packed.clone();
         let again: listing::Again = Arc::new(move || Ok(Box::new(tar::Entries::new(from.decoder()))));
-        return Ok(listing::new_with(entries, Cost::Slow, "tar", EMPTY, ctx, Some(extract), Some(again)));
+        return Ok(listing::new_with(entries, Cost::Slow, "tar", i18n::t("archive.empty"), ctx, Some(extract), Some(again)));
     }
     let entry = single(&map, kind, path);
     if ctx.types.is_on("text") && crate::documents::looks_like_text(&head) {
@@ -181,9 +182,9 @@ fn text_of(packed: &Packed, cap: usize, size: Option<u64>) -> (FileBytes, bool) 
             out.truncate(nl + 1);
         }
         let note = if cut {
-            format!("\n[Only the first {} of this compressed file is shown]\n", show_all::size_text(cap as u64))
+            format!("\n{}\n", i18n::tf("archive.first_part_only", &[&show_all::size_text(cap as u64)]))
         } else {
-            "\n[The rest of this compressed file is damaged]\n".to_string()
+            format!("\n{}\n", i18n::t("archive.rest_damaged"))
         };
         out.extend_from_slice(note.as_bytes());
     }

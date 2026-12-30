@@ -440,7 +440,7 @@ fn an_unpinned_window_that_becomes_the_preview_is_watched_again() {
 fn a_refused_pin_says_so_on_the_tray_every_time() {
     let s = vec![Step::Wake(Wake::Event(Event::PinRefused)), Step::Wake(Wake::Event(Event::PinRefused))];
     let f = run(Viewer::Open, s);
-    let notice = Call::Notice(quickloop::helper::PIN_LIMIT_NOTICE.to_string());
+    let notice = Call::Notice(quickloop::i18n::t("helper.pin_limit").to_string());
     assert_eq!(f.calls, vec![notice.clone(), notice]);
 }
 

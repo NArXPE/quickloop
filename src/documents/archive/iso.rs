@@ -16,6 +16,7 @@ use std::{collections::HashSet, io};
 
 use super::{listing, u16_at, u32_at, End, Entry, FileBytes};
 use crate::documents::locale::CivilTime;
+use crate::i18n;
 
 const SECTOR: usize = 2048;
 /// Directories deeper than this are not entered.
@@ -38,7 +39,7 @@ pub fn entries(map: FileBytes) -> Result<Entries, String> {
     let fs = match udf_root(&map) {
         Some((part, block, root)) => Fs::Udf { part, block, root },
         None => {
-            let (root, joliet) = iso_root(&map).ok_or("This disc image has no file system Quickloop can read")?;
+            let (root, joliet) = iso_root(&map).ok_or_else(|| i18n::t("archive.iso_no_fs"))?;
             Fs::Iso { root, joliet }
         }
     };
@@ -413,8 +414,9 @@ fn udf_pieces<'a>(b: &'a [u8], part: u64, block: usize, f: &'a UdfFile, max: usi
 /// Copies the files `wanted` (as [`Entries`] names them) off the disc image at `path`: one
 /// walk of the directories to find them, then each read from the map.
 pub fn extract(path: &std::path::Path, wanted: &[String], limit: u64, sink: listing::Sink<'_>) -> Result<(), String> {
-    let file = crate::documents::file_access::open(path).map_err(|e| format!("This disc image can't be read: {e}"))?;
-    let map = crate::documents::map_file(file.file(), &crate::documents::OpenContext::default()).map_err(|e| format!("This disc image can't be read: {e}"))?;
+    let unreadable = |e: &dyn std::fmt::Display| i18n::tf("archive.iso_cant_read", &[&e.to_string()]);
+    let file = crate::documents::file_access::open(path).map_err(|e| unreadable(&e))?;
+    let map = crate::documents::map_file(file.file(), &crate::documents::OpenContext::default()).map_err(|e| unreadable(&e))?;
     let mut entries = entries(map)?;
     let mut found: Vec<(String, Loc)> = Vec::new();
     while found.len() < wanted.len() {
@@ -436,13 +438,13 @@ pub fn extract(path: &std::path::Path, wanted: &[String], limit: u64, sink: list
                 let at = usize::try_from(extent).ok().and_then(|e| e.checked_mul(SECTOR));
                 match at.and_then(|at| b.get(at..at.checked_add(size as usize)?)) {
                     Some(mut data) => sink(&name, Ok(&mut data))?,
-                    None => sink(&name, Err("The disc image ends partway through this file".to_string()))?,
+                    None => sink(&name, Err(i18n::t("archive.iso_ends").to_string()))?,
                 }
             }
             Loc::Udf(icb) => {
                 let Fs::Udf { part, block, .. } = entries.fs else { continue };
                 let Some(f) = udf_file(b, part, block, icb) else {
-                    sink(&name, Err("This disc image is damaged".to_string()))?;
+                    sink(&name, Err(i18n::t("archive.iso_damaged").to_string()))?;
                     continue;
                 };
                 if f.size > limit {

@@ -14,6 +14,7 @@ use super::flow::{budget, family_for, hex_color, labels, Budget, FlowDocument, R
 use super::flow::{Block, Cell, Inline, Para, Table};
 use super::ooxml::{Child, Node, Package};
 use super::{Align, Color, Document, Format, OpenContext};
+use crate::i18n;
 
 pub const EXTENSIONS: &[&str] = &["odt", "ott"];
 
@@ -28,7 +29,7 @@ const MAX_REPEAT: usize = 64;
 const LINK: Color = Color::hex(0x0563C1);
 
 fn open(path: &Path, ctx: &OpenContext) -> Result<Box<dyn Document>, String> {
-    let mut pkg = Package::open(path).map_err(|_| "This isn't an OpenDocument file, or it is damaged".to_string())?;
+    let mut pkg = Package::open(path).map_err(|_| i18n::t("odt.damaged").to_string())?;
     let content = match pkg.main_xml(path, "content.xml", ctx.show_all) {
         Ok(content) => content,
         Err(card) => return card,
@@ -38,7 +39,7 @@ fn open(path: &Path, ctx: &OpenContext) -> Result<Box<dyn Document>, String> {
         styles.add(&s);
     }
     styles.add(&content);
-    let body = content.path(&["body", "text"]).ok_or("The document has no text")?;
+    let body = content.path(&["body", "text"]).ok_or_else(|| i18n::t("odt.no_text"))?;
     let mut parser = Parser { styles: &styles, counters: HashMap::new(), budget: Budget::for_all(ctx.show_all) };
     let blocks = parser.blocks(body);
     let used = parser.budget.used();
@@ -490,7 +491,7 @@ impl Parser<'_> {
                 }
                 "frame" => self.frame(n, style, out, space),
                 "custom-shape" | "rect" | "ellipse" | "line" | "g" | "polygon" | "path" | "connector" => {
-                    out.push(Inline::Placeholder { label: "Shape", w: size_of(n).0, h: size_of(n).1 });
+                    out.push(Inline::Placeholder { label: i18n::t("odt.shape"), w: size_of(n).0, h: size_of(n).1 });
                 }
                 "ruby" => {
                     if let Some(b) = n.child("ruby-base") {
@@ -546,7 +547,7 @@ impl Parser<'_> {
                 self.inlines(p, style, out, space);
             }
         } else {
-            out.push(Inline::Placeholder { label: "Embedded object", w, h });
+            out.push(Inline::Placeholder { label: i18n::t("odt.embedded_object"), w, h });
         }
     }
 

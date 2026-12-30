@@ -310,7 +310,7 @@ fn zip_based_packages_are_listed_and_a_crx_header_is_skipped() {
     let z = dir.join("plain.zip");
     support::write_zip(&z, &[("META-INF/MANIFEST.MF", b"Manifest-Version: 1.0\n"), ("com/x/App.class", b"\xca\xfe\xba\xbe")]);
     let zip = std::fs::read(&z).unwrap();
-    for name in ["app.jar", "lib.nupkg", "ext.vsix", "pkg.whl", "comic.cbz", "app.apk", "App.msix"] {
+    for name in ["app.jar", "lib.nupkg", "ext.vsix", "pkg.whl", "comic.cbz", "app.aab", "App.msix"] {
         let p = dir.join(name);
         std::fs::write(&p, &zip).unwrap();
         let mut doc = open(&p);

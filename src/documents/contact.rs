@@ -7,6 +7,8 @@
 
 use std::path::Path;
 
+use crate::i18n;
+
 use super::{
     cards::{decode_base64, Cards, Parse, Source},
     codec::picture,
@@ -27,7 +29,7 @@ pub const ALL_CAP: usize = 100_000;
 const PHOTO_PX: i32 = 96;
 
 fn open(path: &Path, ctx: &OpenContext) -> Result<Box<dyn Document>, String> {
-    let src = Source::open(path, "contact file", ctx)?;
+    let src = Source::open(path, "cards.what_contact", ctx)?;
     let cards = parse_with(src.bytes(), &theme::palette(), ctx.show_all)?;
     let reparse: Parse = if ctx.show_all { |s, pal, _| parse_with(s, pal, true) } else { |s, pal, _| parse(s, pal) };
     Ok(cards.plain_document("vcf", src, reparse, ctx.host))
@@ -94,10 +96,10 @@ pub fn parse_with(src: &[u8], pal: &Palette, show_all: bool) -> Result<Cards, St
         }
     }
     if !seen {
-        return Err("This isn't a contact file, or it is damaged".to_string());
+        return Err(i18n::t("contact.damaged").to_string());
     }
     if more {
-        cards.footer(&format!("Only the first {} contacts are shown", super::locale::thousands(cap as u64)));
+        cards.footer(&i18n::tf("contact.only_first", &[&super::locale::thousands(cap as u64)]));
     }
     if let Some(at) = stopped.filter(|_| !show_all) {
         cards.stopped_at(at, src.len());
@@ -107,9 +109,16 @@ pub fn parse_with(src: &[u8], pal: &Palette, show_all: bool) -> Result<Cards, St
 
 /// The kind of a phone, email or address from its TYPE parameters: "Mobile", "Work"...
 fn kind(p: &Prop) -> &'static str {
-    const KINDS: [(&str, &str); 7] =
-        [("CELL", "Mobile"), ("FAX", "Fax"), ("PAGER", "Pager"), ("WORK", "Work"), ("HOME", "Home"), ("MAIN", "Main"), ("OTHER", "Other")];
-    KINDS.iter().find(|(t, _)| p.has_type(t)).map_or("", |(_, label)| label)
+    const KINDS: [(&str, &str); 7] = [
+        ("CELL", "contact.mobile"),
+        ("FAX", "contact.fax"),
+        ("PAGER", "contact.pager"),
+        ("WORK", "contact.work"),
+        ("HOME", "contact.home"),
+        ("MAIN", "contact.main"),
+        ("OTHER", "contact.other"),
+    ];
+    KINDS.iter().find(|(t, _)| p.has_type(t)).map_or("", |(_, key)| i18n::t(key))
 }
 
 fn labelled(p: &Prop, value: &str) -> String {
@@ -181,7 +190,6 @@ fn field(c: &mut Contact, p: &Prop, src: &[u8]) {
 
 /// "1985-04-12" or "19850412" as "12 Apr 1985"; "--0412" (no year) as "12 Apr".
 fn birthday(v: &str) -> String {
-    const MONTHS: [&str; 12] = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
     let digits: String = v.split('T').next().unwrap_or("").chars().filter(|c| c.is_ascii_digit()).collect();
     let (year, rest) = match (v.starts_with("--"), digits.len()) {
         (true, 4) => (None, &digits[..]),
@@ -192,9 +200,11 @@ fn birthday(v: &str) -> String {
     if !(1..=12).contains(&m) || d == 0 {
         return v.to_string();
     }
+    let months: Vec<&str> = i18n::t("calendar.months").split(',').collect();
+    let month = months.get(m - 1).copied().unwrap_or("");
     match year {
-        Some(y) => format!("{d} {} {y}", MONTHS[m - 1]),
-        None => format!("{d} {}", MONTHS[m - 1]),
+        Some(y) => format!("{d} {month} {y}"),
+        None => format!("{d} {month}"),
     }
 }
 
@@ -207,7 +217,7 @@ fn card(cards: &mut Cards, c: &Contact, src: &[u8]) {
     let org = c.org.iter().map(|s| s.trim()).filter(|s| !s.is_empty()).collect::<Vec<_>>().join(", ");
     let name = if !c.fn_.is_empty() { c.fn_.clone() } else { from_n() };
     let name = if name.is_empty() { org.clone() } else { name };
-    cards.start(None, if name.is_empty() { "(No name)" } else { &name });
+    cards.start(None, if name.is_empty() { i18n::t("contact.no_name") } else { &name });
     let sub = [c.title.as_str(), org.as_str()].iter().filter(|s| !s.is_empty()).copied().collect::<Vec<_>>();
     if name != org || !c.title.is_empty() {
         cards.subtitle(&sub.join(", "));
@@ -223,13 +233,13 @@ fn card(cards: &mut Cards, c: &Contact, src: &[u8]) {
         cards.photo(range.clone(), px(w), px(h));
     }
     let plural = |n: usize, one: &'static str, many: &'static str| if n == 1 { one } else { many };
-    cards.row(plural(c.phones.len(), "Phone", "Phones"), &c.phones.join("\n"));
-    cards.row(plural(c.emails.len(), "Email", "Emails"), &c.emails.join("\n"));
+    cards.row(plural(c.phones.len(), i18n::t("contact.phone"), i18n::t("contact.phones")), &c.phones.join("\n"));
+    cards.row(plural(c.emails.len(), i18n::t("contact.email"), i18n::t("contact.emails")), &c.emails.join("\n"));
     for a in &c.addresses {
-        cards.row("Address", a);
+        cards.row(i18n::t("contact.address"), a);
     }
-    cards.row(plural(c.urls.len(), "Website", "Websites"), &c.urls.join("\n"));
-    cards.row("Birthday", &c.bday);
+    cards.row(plural(c.urls.len(), i18n::t("contact.website"), i18n::t("contact.websites")), &c.urls.join("\n"));
+    cards.row(i18n::t("contact.birthday"), &c.bday);
     cards.note(&c.note);
 }
 

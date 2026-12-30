@@ -44,12 +44,16 @@ const EPSI_SCAN: u64 = 4 * 1024 * 1024;
 /// Largest EPSI preview read, in pixels: real ones are a few hundred pixels a side.
 const EPSI_PIXELS: usize = 4096 * 4096;
 
-pub const NO_PREVIEW: &str = "This file has no preview picture saved in it, and drawing PostScript needs a program Quickloop doesn't include";
+/// What a File card says for an EPS without a saved preview picture.
+pub fn no_preview() -> &'static str {
+    crate::i18n::t("eps.no_preview")
+}
 
 fn open(path: &Path, ctx: &OpenContext) -> Result<Box<dyn Document>, String> {
-    let mut f = crate::documents::file_access::open(path).map_err(|e| format!("This file can't be read: {e}"))?;
+    let cant_read = |e: &dyn std::fmt::Display| crate::i18n::tf("eps.cant_read", &[&e.to_string()]);
+    let mut f = crate::documents::file_access::open(path).map_err(|e| cant_read(&e))?;
     let mut head = Vec::with_capacity(1024);
-    (&mut f).take(1024).read_to_end(&mut head).map_err(|e| format!("This file can't be read: {e}"))?;
+    (&mut f).take(1024).read_to_end(&mut head).map_err(|e| cant_read(&e))?;
     if is_pdf(&head) {
         return pdf(path, ctx);
     }
@@ -66,7 +70,7 @@ fn open(path: &Path, ctx: &OpenContext) -> Result<Box<dyn Document>, String> {
     f.take(ps.1.min(EPSI_SCAN)).read_to_end(&mut text).map_err(|e| e.to_string())?;
     match Epsi::find(&text) {
         Some(epsi) => super::image::open_picture(path, enlarged(Box::new(epsi))),
-        None => Ok(file_card::open(path, Some(NO_PREVIEW))),
+        None => Ok(file_card::open(path, Some(no_preview()))),
     }
 }
 
@@ -82,7 +86,7 @@ fn pdf(path: &Path, ctx: &OpenContext) -> Result<Box<dyn Document>, String> {
 
 #[cfg(not(windows))]
 fn pdf(path: &Path, _ctx: &OpenContext) -> Result<Box<dyn Document>, String> {
-    Ok(file_card::open(path, Some("PDFs are drawn by pdfium, which needs Windows")))
+    Ok(file_card::open(path, Some(crate::i18n::t("eps.pdf_windows"))))
 }
 
 /// A preview offered at a drawing's size, so it fills the window instead of sitting small in

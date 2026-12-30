@@ -15,6 +15,8 @@ use std::ffi::{OsStr, OsString};
 use std::path::PathBuf;
 use std::sync::{Mutex, OnceLock};
 
+use crate::i18n;
+
 // ---------------------------------------------------------------------------------------------
 // The plan.
 
@@ -146,12 +148,12 @@ pub fn fits(running: Kind, wanted: Kind) -> bool {
 /// hint; `why_not` is why the container isn't used when it was given up on. None for a
 /// Viewer in the container.
 pub fn outside_text(plan: Plan, why_not: Option<String>) -> Option<String> {
-    let gave_up = || why_not.clone().unwrap_or_else(|| "the AppContainer couldn't start".to_string());
+    let gave_up = || why_not.clone().unwrap_or_else(|| i18n::t("launch.container_couldnt_start").to_string());
     Some(match plan.reason {
         Reason::Wanted | Reason::ContainerOnly if plan.kind == Kind::Contained => return None,
-        Reason::SandboxOff => "the safety lock (Settings, Advanced) is turned off".to_string(),
-        Reason::ContainerOff => "the AppContainer is turned off in the settings file ([security] container = false)".to_string(),
-        Reason::LowStartFailed => "a locked-down preview couldn't be started".to_string(),
+        Reason::SandboxOff => i18n::t("launch.sandbox_off").to_string(),
+        Reason::ContainerOff => i18n::t("launch.container_off").to_string(),
+        Reason::LowStartFailed => i18n::t("launch.low_start_failed").to_string(),
         _ => gave_up(),
     })
 }
@@ -172,9 +174,9 @@ pub fn load_failure(code: u32, ran: bool) -> Option<&'static str> {
 /// (see `win::container::note_exit`), in words for the user. None for any other code.
 pub fn load_failure_text(code: u32) -> Option<&'static str> {
     match code {
-        0xC000_0022 => Some("the Viewer stopped while loading: a file it needs can't be read from the AppContainer (access denied, 0xC0000022)"),
-        0xC000_0135 => Some("the Viewer stopped while loading: a DLL it needs wasn't found (0xC0000135)"),
-        0xC000_0142 => Some("the Viewer stopped while loading: a DLL failed to start, often a remote-desktop or security add-in (0xC0000142)"),
+        0xC000_0022 => Some(i18n::t("launch.load_access_denied")),
+        0xC000_0135 => Some(i18n::t("launch.load_dll_missing")),
+        0xC000_0142 => Some(i18n::t("launch.load_dll_failed")),
         _ => None,
     }
 }

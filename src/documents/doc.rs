@@ -31,8 +31,8 @@ pub const FORMAT: Format = Format { name: "doc", extensions: EXTENSIONS, folders
 const MAX_STREAM: u64 = 64 * 1024 * 1024;
 
 fn open(path: &Path, ctx: &OpenContext) -> Result<Box<dyn Document>, String> {
-    let file = crate::documents::file_access::open(path).map_err(|e| format!("This file can't be read: {e}"))?;
-    let mut cf = CompoundFile::open(file).map_err(|_| "This isn't a Word 97-2003 document, or it is damaged".to_string())?;
+    let file = crate::documents::file_access::open(path).map_err(|e| crate::i18n::tf("doc.cant_read", &[&e.to_string()]))?;
+    let mut cf = CompoundFile::open(file).map_err(|_| crate::i18n::t("doc.damaged").to_string())?;
     let mut parsed = parse_compound(&mut cf, ctx.show_all)?;
     if parsed.flowed.capped && !ctx.show_all {
         let more = parsed.total_chars.saturating_sub(budget::MAX_CHARS as u32);
@@ -166,9 +166,9 @@ fn stream<F: Read + Seek>(cf: &mut CompoundFile<F>, name: &str) -> Option<Vec<u8
 /// Parses a .doc up to [`budget::MAX_CHARS`] characters, or with `show_all` up to
 /// [`budget::ALL_CHARS`].
 pub fn parse_compound<F: Read + Seek>(cf: &mut CompoundFile<F>, show_all: bool) -> Result<Parsed, String> {
-    let word = stream(cf, "/WordDocument").ok_or("This isn't a Word 97-2003 document, or it is damaged")?;
+    let word = stream(cf, "/WordDocument").ok_or_else(|| crate::i18n::t("doc.damaged"))?;
     let fib = Fib::read(&word)?;
-    let table = stream(cf, if fib.table1 { "/1Table" } else { "/0Table" }).ok_or("The document's table stream is missing")?;
+    let table = stream(cf, if fib.table1 { "/1Table" } else { "/0Table" }).ok_or_else(|| crate::i18n::t("doc.table_missing"))?;
     let mut data = cf.open_stream("/Data").ok();
     let mut find_picture = |offset: u32| -> Option<(PictureRef, i32, i32)> {
         let s = data.as_mut()?;
@@ -199,17 +199,17 @@ pub struct Fib {
 
 impl Fib {
     pub fn read(w: &[u8]) -> Result<Fib, String> {
-        let bad = || "This isn't a Word 97-2003 document, or it is damaged".to_string();
+        let bad = || crate::i18n::t("doc.damaged").to_string();
         if u16_at(w, 0) != Some(0xA5EC) {
             return Err(bad());
         }
         let nfib = u16_at(w, 2).ok_or_else(bad)?;
         if nfib < 101 {
-            return Err("Word 6 and Word 95 documents can't be previewed".to_string());
+            return Err(crate::i18n::t("doc.old_word").to_string());
         }
         let flags = u16_at(w, 0x0A).ok_or_else(bad)?;
         if flags & 0x0100 != 0 {
-            return Err("This document is password protected".to_string());
+            return Err(crate::i18n::t("doc.password").to_string());
         }
         let csw = u16_at(w, 32).ok_or_else(bad)? as usize;
         let lw = 34 + csw * 2;
@@ -246,7 +246,7 @@ struct Piece {
 }
 
 fn pieces(table: &[u8], fib: &Fib) -> Result<Vec<Piece>, String> {
-    let bad = || "The document's text can't be found".to_string();
+    let bad = || crate::i18n::t("doc.no_text").to_string();
     let (fc, lcb) = fib.pair(CLX).ok_or_else(bad)?;
     let clx = table.get(fc..fc + lcb).ok_or_else(bad)?;
     let mut i = 0;
@@ -893,7 +893,9 @@ pub fn parse(word: &[u8], table: &[u8], fib: &Fib, picture: &mut dyn FnMut(u32) 
                         pictures.push(r);
                         b.inline(Inline::Picture { key: Some(key), w: w.clamp(1, 4000), h: h.clamp(1, 4000) });
                     }
-                    Some((_, w, h)) if w > 0 && h > 0 => b.inline(Inline::Placeholder { label: "Picture", w: w.min(4000), h: h.min(4000) }),
+                    Some((_, w, h)) if w > 0 && h > 0 => {
+                        b.inline(Inline::Placeholder { label: crate::i18n::t("flow.picture"), w: w.min(4000), h: h.min(4000) })
+                    }
                     _ => {}
                 },
                 0x1E => b.text('\u{2011}', style),

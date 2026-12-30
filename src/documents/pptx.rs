@@ -18,6 +18,8 @@
 
 use std::{collections::HashMap, path::Path, rc::Rc, sync::Arc};
 
+use crate::i18n;
+
 use super::{
     drawing::{self, FillMode, Outline, Step},
     flow::{self, family_for, RunStyle},
@@ -61,8 +63,8 @@ const MAX_DEPTH: usize = 16;
 
 fn open(path: &Path, ctx: &OpenContext) -> Result<Box<dyn Document>, String> {
     let mut pkg = Package::open(path)?;
-    let main = pkg.main_part().ok_or("No presentation in this package")?;
-    let pres = pkg.xml_part(&main).map_err(|e| if e == PartError::TooLarge { e.reason() } else { "Unreadable presentation" })?;
+    let main = pkg.main_part().ok_or_else(|| i18n::t("pptx.no_presentation"))?;
+    let pres = pkg.xml_part(&main).map_err(|e| if e == PartError::TooLarge { e.reason() } else { i18n::t("pptx.unreadable") })?;
     let rels = pkg.rels(&main);
     let size = pres
         .child("sldSz")
@@ -563,13 +565,13 @@ fn picture_part(blip: &Node, rels: &HashMap<String, Rel>) -> Option<String> {
 /// What a graphic frame holds, by its `graphicData` uri.
 fn frame_label(uri: &str) -> &'static str {
     if uri.ends_with("/chart") || uri.contains("chartex") {
-        "Chart"
+        i18n::t("pptx.chart")
     } else if uri.ends_with("/diagram") {
-        "SmartArt"
+        i18n::t("pptx.smartart")
     } else if uri.ends_with("/table") {
-        "Table"
+        i18n::t("pptx.table")
     } else {
-        "Embedded object"
+        i18n::t("pptx.embedded_object")
     }
 }
 
@@ -661,9 +663,9 @@ impl Reader<'_> {
                 let nv = n.path(&["nvPicPr", "nvPr"]);
                 let media = |k: &str| nv.and_then(|p| p.child(k)).is_some();
                 if media("videoFile") || media("quickTimeFile") {
-                    out.push(Shape::Placeholder { at, label: "Video" });
+                    out.push(Shape::Placeholder { at, label: i18n::t("pptx.video") });
                 } else if media("audioFile") || media("wavAudioFile") || media("audioCd") {
-                    out.push(Shape::Placeholder { at, label: "Audio" });
+                    out.push(Shape::Placeholder { at, label: i18n::t("pptx.audio") });
                 } else {
                     let part = n.path(&["blipFill", "blip"]).and_then(|b| picture_part(b, self.rels));
                     out.push(Shape::Picture { at, part });
@@ -969,7 +971,7 @@ impl PageSource for PptxSlides {
                         Picture::Ready(bitmap) => f.items.push(Item::Bitmap { rect: r, bitmap }),
                         // Its box is the slide's background until the picture is ready.
                         Picture::Loading => {}
-                        Picture::Failed => flow::placeholder(f, r, "Picture", label, &Palette::LIGHT),
+                        Picture::Failed => flow::placeholder(f, r, i18n::t("flow.picture"), label, &Palette::LIGHT),
                     }
                 }
                 Shape::Placeholder { at, label: text } => flow::placeholder(f, to_px(*at), text, label, &Palette::LIGHT),

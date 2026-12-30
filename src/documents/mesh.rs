@@ -1,7 +1,8 @@
 //! 3D models: OBJ, STL (binary and ASCII), PLY (ASCII and little-endian binary) and glTF/GLB
 //! (embedded buffers or data: URIs). Rendered in software on the CPU into a bitmap with flat
 //! Lambert shading and a z-buffer: no GPU, no extra process, works inside the AppContainer.
-//! Clicking the drawing rotates the model a step; the Preview's zoom and pan work as on a picture.
+//! Dragging the drawing orbits the model; a click rotates it a step. The Preview's zoom and pan
+//! work as on a picture.
 //!
 //! The F6 spike did not put wgpu in the Viewer: its D3D12 device inside the zero-capability
 //! AppContainer is unproven, and the runtime shader compiler adds tens of MB to the binary and
@@ -12,6 +13,7 @@ use std::sync::Arc;
 
 use super::cards::decode_base64;
 use super::{theme, Align, Bitmap, Document, Family, Format, Frame, Item, Measure, OpenContext, Rect, Size, Steps, TextStyle, Viewport};
+use crate::i18n;
 use std::path::Path;
 
 pub const EXTENSIONS: &[&str] = &["obj", "stl", "ply", "gltf", "glb"];
@@ -33,9 +35,9 @@ struct Mesh {
 fn open(path: &Path, _ctx: &OpenContext) -> Result<Box<dyn Document>, String> {
     let len = crate::documents::file_access::metadata(path).map_err(|e| e.to_string())?.len();
     if len > MAX_FILE {
-        return Err("This 3D model is too large to open (over 256 MB)".to_string());
+        return Err(i18n::t("mesh.too_large").to_string());
     }
-    let bytes = crate::documents::file_access::read(path).map_err(|e| format!("This model can't be read: {e}"))?;
+    let bytes = crate::documents::file_access::read(path).map_err(|e| i18n::tf("mesh.cant_read", &[&e.to_string()]))?;
     let ext = super::extension(path);
     let mut mesh = match ext.as_str() {
         "obj" => parse_obj(&String::from_utf8_lossy(&bytes)),
@@ -43,16 +45,16 @@ fn open(path: &Path, _ctx: &OpenContext) -> Result<Box<dyn Document>, String> {
         "ply" => parse_ply(&bytes),
         "gltf" => parse_gltf(&bytes, None),
         "glb" => parse_glb(&bytes),
-        _ => Err("Unknown 3D format".to_string()),
+        _ => Err(i18n::t("mesh.unknown_format").to_string()),
     }?;
     if mesh.vertices.len() > MAX_VERTICES || mesh.triangles.len() > MAX_TRIANGLES {
-        mesh.note = Some("Model truncated: too many vertices or triangles");
+        mesh.note = Some(i18n::t("mesh.truncated"));
         mesh.triangles.truncate(MAX_TRIANGLES);
         mesh.vertices.truncate(MAX_VERTICES);
         mesh.triangles.retain(|t| t.iter().all(|&i| (i as usize) < mesh.vertices.len()));
     }
     let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-    Ok(Box::new(MeshDocument { mesh, name, yaw: 0.65f32, pitch: -0.45f32, bitmap: None, cached: None }))
+    Ok(Box::new(MeshDocument { mesh, name, yaw: 0.65f32, pitch: -0.45f32, bitmap: None, cached: None, drag_from: None, undo_click: None }))
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -124,13 +126,13 @@ fn parse_stl(b: &[u8]) -> Result<Mesh, String> {
         }
     }
     if vertices.is_empty() {
-        return Err("This STL model has no triangles".to_string());
+        return Err(i18n::t("mesh.stl_no_triangles").to_string());
     }
     build_mesh(vertices, triangles, None)
 }
 
 fn parse_ply(b: &[u8]) -> Result<Mesh, String> {
-    let head_end = memchr::memmem::find(b, b"end_header").ok_or("This PLY file has no header end")?;
+    let head_end = memchr::memmem::find(b, b"end_header").ok_or_else(|| i18n::t("mesh.ply_no_header_end"))?;
     let header = String::from_utf8_lossy(&b[..head_end]);
     let mut pos = head_end + b"end_header".len();
     while pos < b.len() && !b[pos].is_ascii_whitespace() {
@@ -248,7 +250,7 @@ fn parse_ply(b: &[u8]) -> Result<Mesh, String> {
 
 fn parse_glb(b: &[u8]) -> Result<Mesh, String> {
     if b.len() < 20 || &b[..4] != b"glTF" {
-        return Err("Not a GLB file".to_string());
+        return Err(i18n::t("mesh.not_glb").to_string());
     }
     let mut off = 12usize;
     let mut json = None;
@@ -264,12 +266,12 @@ fn parse_glb(b: &[u8]) -> Result<Mesh, String> {
         }
         off += 8 + len + ((4 - len % 4) % 4);
     }
-    let json = json.ok_or("GLB has no JSON chunk")?;
+    let json = json.ok_or_else(|| i18n::t("mesh.glb_no_json"))?;
     parse_gltf(json.as_bytes(), bin)
 }
 
 fn parse_gltf(b: &[u8], glb_bin: Option<&[u8]>) -> Result<Mesh, String> {
-    let doc: serde_json::Value = serde_json::from_slice(b).map_err(|e| format!("This glTF file's JSON can't be read: {e}"))?;
+    let doc: serde_json::Value = serde_json::from_slice(b).map_err(|e| i18n::tf("mesh.gltf_bad_json", &[&e.to_string()]))?;
     let buffers: Vec<Vec<u8>> = doc["buffers"]
         .as_array()
         .map(|a| {
@@ -334,18 +336,18 @@ fn parse_gltf(b: &[u8], glb_bin: Option<&[u8]>) -> Result<Mesh, String> {
             }
         }
     }
-    let note = if buffers.iter().any(|b| b.is_empty()) { Some("External .bin buffers are not loaded; only embedded buffers are shown") } else { None };
+    let note = if buffers.iter().any(|b| b.is_empty()) { Some(i18n::t("mesh.external_buffers")) } else { None };
     build_mesh(vertices, triangles, note)
 }
 
 fn build_mesh(vertices: Vec<[f32; 3]>, triangles: Vec<[u32; 3]>, note: Option<&'static str>) -> Result<Mesh, String> {
     if vertices.is_empty() || triangles.is_empty() {
-        return Err("This 3D model has no triangles to draw".to_string());
+        return Err(i18n::t("mesh.no_triangles").to_string());
     }
     let n = vertices.len() as u32;
     let triangles: Vec<[u32; 3]> = triangles.into_iter().filter(|t| t.iter().all(|&i| i < n)).collect();
     if triangles.is_empty() {
-        return Err("This 3D model's faces point at no vertices".to_string());
+        return Err(i18n::t("mesh.faces_no_vertices").to_string());
     }
     Ok(Mesh { vertices, triangles, note })
 }
@@ -360,6 +362,9 @@ struct MeshDocument {
     pitch: f32,
     bitmap: Option<(i32, i32, Arc<Bitmap>)>,
     cached: Option<(i32, i32, u32, u32, u64)>,
+    drag_from: Option<(i32, i32)>,
+    /// Rotation before the last click's step, undone by the first real drag.
+    undo_click: Option<(f32, f32)>,
 }
 
 impl MeshDocument {
@@ -401,6 +406,44 @@ impl MeshDocument {
         }
         let scale = (bw.min(bh) as f32) * 0.42;
         let (cx, cyy) = (bw as f32 / 2.0, bh as f32 / 2.0);
+        let sx = |v: [f32; 3]| cx + v[0] * scale;
+        let sy = |v: [f32; 3]| cyy - v[1] * scale;
+        {
+            // A faint ground grid under the model, depth-tested so the model hides it.
+            let grid = (pal.grid.r, pal.grid.g, pal.grid.b);
+            // Just below the lowest vertex, so faces lying on the ground don't z-fight it.
+            let ground = min[1] - extent * 0.01;
+            let (gx, gz, half, step) = (center[0], center[2], extent * 0.75, extent * 0.25);
+            let mut draw = |a: [f32; 3], b: [f32; 3]| {
+                let (x0, y0, z0) = (sx(a), sy(a), a[2]);
+                let (x1, y1, z1) = (sx(b), sy(b), b[2]);
+                let steps = (x1 - x0).abs().max((y1 - y0).abs()).ceil() as i32;
+                if steps == 0 {
+                    return;
+                }
+                for i in 0..=steps {
+                    let t = i as f32 / steps as f32;
+                    let px = (x0 + (x1 - x0) * t).round() as i32;
+                    let py = (y0 + (y1 - y0) * t).round() as i32;
+                    if px < 0 || py < 0 || px >= bw || py >= bh {
+                        continue;
+                    }
+                    let z = z0 + (z1 - z0) * t;
+                    let idx = (py * bw + px) as usize;
+                    if z < depth[idx] {
+                        depth[idx] = z;
+                        pixels[idx * 4] = grid.2;
+                        pixels[idx * 4 + 1] = grid.1;
+                        pixels[idx * 4 + 2] = grid.0;
+                    }
+                }
+            };
+            for k in -3..=3 {
+                let o = k as f32 * step;
+                draw(project([gx - half, ground, gz + o]), project([gx + half, ground, gz + o]));
+                draw(project([gx + o, ground, gz - half]), project([gx + o, ground, gz + half]));
+            }
+        }
         let light = [0.4f32, 0.7, 0.58];
         let base = if pal.dark { (0.35, 0.55, 0.85) } else { (0.20, 0.42, 0.78) };
         for t in &self.mesh.triangles {
@@ -414,8 +457,6 @@ impl MeshDocument {
             let nl2 = (light[0] * light[0] + light[1] * light[1] + light[2] * light[2]).sqrt();
             let lambert = ((n[0] * light[0] + n[1] * light[1] + n[2] * light[2]) / (nl * nl2)).abs().max(0.18);
             let (r, g, bl) = ((base.0 * lambert * 255.0) as u8, (base.1 * lambert * 255.0) as u8, (base.2 * lambert * 255.0) as u8);
-            let sx = |v: [f32; 3]| cx + v[0] * scale;
-            let sy = |v: [f32; 3]| cyy - v[1] * scale;
             let (x0, y0, z0) = (sx(a), sy(a), a[2]);
             let (x1, y1, z1) = (sx(b), sy(b), b[2]);
             let (x2, y2, z2) = (sx(c), sy(c), c[2]);
@@ -467,7 +508,7 @@ impl Document for MeshDocument {
         let mut f = Frame::new(pal.paper, Size { width: vp.width, height: vp.height }, steps);
         f.text(
             Rect::new(vp.px(8), vp.px(4), vp.width - vp.px(16), lh),
-            format!("{}  {} vertices, {} triangles  ·  click to rotate", self.name, self.mesh.vertices.len(), self.mesh.triangles.len()),
+            i18n::tf("mesh.header", &[&self.name, &self.mesh.vertices.len().to_string(), &self.mesh.triangles.len().to_string()]),
             style,
         );
         f.items.push(Item::Bitmap { rect: Rect::new(vp.px(8), header, bw, bh), bitmap });
@@ -477,9 +518,30 @@ impl Document for MeshDocument {
         f
     }
 
-    fn click(&mut self, vp: &Viewport, _measure: &dyn Measure, _x: i32, _y: i32) -> Option<Viewport> {
+    fn click(&mut self, vp: &Viewport, _measure: &dyn Measure, x: i32, y: i32) -> Option<Viewport> {
+        self.drag_from = Some((x, y));
+        self.undo_click = Some((self.yaw, self.pitch));
         self.yaw += 0.35;
         self.pitch = (self.pitch + 0.08).clamp(-1.4, 1.4);
         Some(*vp)
+    }
+
+    fn drag(&mut self, _vp: &Viewport, x: i32, y: i32) -> bool {
+        let Some((px, py)) = self.drag_from.replace((x, y)) else { return false };
+        let (dx, dy) = (x - px, y - py);
+        if dx == 0 && dy == 0 {
+            return false;
+        }
+        let (old_yaw, old_pitch) = (self.yaw, self.pitch);
+        if let Some((yaw, pitch)) = self.undo_click.take() {
+            self.yaw = yaw;
+            self.pitch = pitch;
+        }
+        self.yaw += dx as f32 * 0.01;
+        self.pitch = (self.pitch + dy as f32 * 0.01).clamp(-1.4, 1.4);
+        if self.yaw != old_yaw || self.pitch != old_pitch {
+            self.cached = None;
+        }
+        true
     }
 }

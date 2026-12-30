@@ -267,18 +267,18 @@ unsafe fn draw_line(a: &Api, g: G, path: G, p: &Pen) {
 /// fully see-through, so a drawing shows what is under it (a slide's background picture)
 /// where it draws nothing.
 pub fn draw_metafile(bytes: &[u8], full: Size, src: Rect) -> Result<Bitmap, String> {
-    let a = api().ok_or("GDI+ is not available")?;
+    let a = api().ok_or_else(|| quickloop::i18n::t("gdiplus.unavailable"))?;
     let (w, h) = (src.w.max(1), src.h.max(1));
-    let len = quickloop::documents::image::drawing_bytes(w, h).ok_or("This WMF or EMF picture is too large to draw")?;
+    let len = quickloop::documents::image::drawing_bytes(w, h).ok_or_else(|| quickloop::i18n::t("gdiplus.too_large"))?;
     unsafe {
-        let emf = enhanced(bytes).ok_or("This picture is a damaged WMF or EMF")?;
+        let emf = enhanced(bytes).ok_or_else(|| quickloop::i18n::t("image.damaged_metafile"))?;
         let mut px = vec![0u8; len];
         let mut target: G = std::ptr::null_mut();
         let mut image: G = std::ptr::null_mut();
         // GDI+ takes the handle and deletes it with the image.
         if (a.CreateMetafileFromEmf)(emf, 1, &mut image) != OK {
             let _ = DeleteEnhMetaFile(emf);
-            return Err("This WMF or EMF picture could not be read".into());
+            return Err(quickloop::i18n::t("gdiplus.cant_read").into());
         }
         let mut ok = (a.CreateBitmapFromScan0)(w, h, w * 4, PIXEL_FORMAT_32BPP_PARGB, px.as_mut_ptr(), &mut target) == OK;
         if ok {
@@ -293,7 +293,7 @@ pub fn draw_metafile(bytes: &[u8], full: Size, src: Rect) -> Result<Bitmap, Stri
         }
         (a.DisposeImage)(image);
         if !ok {
-            return Err("This WMF or EMF picture could not be drawn".into());
+            return Err(quickloop::i18n::t("gdiplus.cant_draw").into());
         }
         Ok(Bitmap { alpha: true, width: w, height: h, bgrx: px })
     }

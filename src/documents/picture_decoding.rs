@@ -229,7 +229,7 @@ pub fn decode_bytes(bytes: &[u8], name: Option<&str>, max: Size, bg: Color, plat
 
 fn decode_with(reader: Reader, bytes: &[u8], max: Size, bg: Color, platform: &Platform) -> Result<Bitmap, String> {
     if whole_cap(reader).is_some_and(|cap| bytes.len() as u64 > cap) {
-        return Err("This picture is too large to preview".to_string());
+        return Err(crate::i18n::t("picture.too_large").to_string());
     }
     match reader {
         Reader::Photo => ChildPhoto::from_bytes(Decoder::of(platform), bytes)?.decode(max, bg),

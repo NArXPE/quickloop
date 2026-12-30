@@ -10,6 +10,7 @@
 use std::{ops::Range, path::Path};
 
 use crate::documents::FileBytes;
+use crate::i18n;
 
 use super::{
     codec::charset,
@@ -22,11 +23,12 @@ pub const EXTENSIONS: &[&str] = &["rtf"];
 pub const FORMAT: Format = Format { name: "rtf", extensions: EXTENSIONS, folders: false, open };
 
 fn open(path: &Path, ctx: &OpenContext) -> Result<Box<dyn Document>, String> {
-    let file = crate::documents::file_access::open(path).map_err(|e| format!("This file can't be read: {e}"))?;
+    let cant_read = |e: &dyn std::fmt::Display| i18n::tf("rtf.cant_read", &[&e.to_string()]);
+    let file = crate::documents::file_access::open(path).map_err(|e| cant_read(&e))?;
     // SAFETY: read-only map, only read through slices.
-    let map = crate::documents::map_file(file.file(), ctx).map_err(|e| format!("This file can't be read: {e}"))?;
+    let map = crate::documents::map_file(file.file(), ctx).map_err(|e| cant_read(&e))?;
     if !map.starts_with(b"{\\rtf") {
-        return Err("This isn't an RTF file, or it is damaged".to_string());
+        return Err(i18n::t("rtf.damaged").to_string());
     }
     let mut parsed = parse_with(&map, ctx.show_all);
     if parsed.flowed.capped && !ctx.show_all {
@@ -566,7 +568,7 @@ pub fn parse_with(src: &[u8], show_all: bool) -> Parsed {
                                 b.pictures.push(range);
                                 b.push_inline(Inline::Picture { key: Some(key), w, h });
                             }
-                            None => b.push_inline(Inline::Placeholder { label: "Picture", w, h }),
+                            None => b.push_inline(Inline::Placeholder { label: i18n::t("flow.picture"), w, h }),
                         }
                     }
                 }

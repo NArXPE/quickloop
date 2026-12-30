@@ -30,6 +30,7 @@ pub use view::{Nav, Size, Steps, ViewMode, Viewport, MAX_ZOOM, MIN_ZOOM, ZOOM_ST
 use std::cell::Cell;
 use std::path::{Path, PathBuf};
 
+use crate::i18n;
 use crate::settings::Shown;
 
 pub mod archive;
@@ -224,6 +225,12 @@ pub trait Document {
 
     /// Shows or hides line numbers (Alt+L). False for documents without line numbers.
     fn set_line_numbers(&mut self, _on: bool) -> bool {
+        false
+    }
+
+    /// Shows or hides the document's outline of headings (Ctrl+Shift+L). False for documents
+    /// without one.
+    fn toggle_outline(&mut self, _vp: &Viewport, _m: &dyn Measure) -> bool {
         false
     }
 
@@ -586,8 +593,8 @@ pub fn embeddable(name: &Path) -> Result<&'static Format, String> {
     // Audio and video are not played inside another document: they get a card there.
     let media = |f: &Format| f.name == media::AUDIO.name || f.name == media::VIDEO.name;
     FORMATS.iter().find(|f| !f.folders && !media(f) && !ext.is_empty() && f.extensions.contains(&ext.as_str())).ok_or_else(|| match name.extension() {
-        Some(e) => format!("No preview for .{} files", e.to_string_lossy()),
-        None => "No preview for this file type".to_string(),
+        Some(e) => i18n::tf("file_card.no_preview_ext", &[&e.to_string_lossy()]),
+        None => i18n::t("file_card.no_preview_type").to_string(),
     })
 }
 
@@ -600,7 +607,7 @@ pub fn embeddable(name: &Path) -> Result<&'static Format, String> {
 /// Helper asks, go by the name alone.
 pub fn open(path: &Path, ctx: &OpenContext) -> Box<dyn Document> {
     if REFUSE_FILES.load(std::sync::atomic::Ordering::Relaxed) {
-        return file_card::not_on_disk(path, SANDBOX_FAILED);
+        return file_card::not_on_disk(path, sandbox_failed());
     }
     match format_for(path) {
         Some(f) => hand_off(f, path, ctx).unwrap_or_else(|reason| file_card::open(path, Some(&reason))),
@@ -613,8 +620,9 @@ pub fn open(path: &Path, ctx: &OpenContext) -> Box<dyn Document> {
 static REFUSE_FILES: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 /// What the card says when [`refuse_files`] is on.
-pub const SANDBOX_FAILED: &str =
-    "Not previewed: Quickloop's sandbox couldn't start. To preview without it, untick \"Lock each Preview down\" in Settings, Advanced";
+pub fn sandbox_failed() -> &'static str {
+    i18n::t("file_card.sandbox_failed")
+}
 
 /// From now on, [`open`] shows a card instead of opening any file: the sandbox the settings
 /// ask for couldn't be put in place, and a file is never read without it.
@@ -645,8 +653,8 @@ pub fn switched(name: &str, path: &Path, ctx: &OpenContext) -> Option<Result<Box
 /// What a File card says about a file whose type `name` is switched off.
 pub fn switched_off(name: &str) -> String {
     match crate::settings::switch(name) {
-        Some(t) => format!("{} previews are off in Settings", t.label),
-        None => "Previews of this type are off in Settings".to_string(),
+        Some(t) => i18n::tf("file_card.switched_off", &[t.label.text()]),
+        None => i18n::t("file_card.switched_off_type").to_string(),
     }
 }
 

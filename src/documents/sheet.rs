@@ -297,7 +297,7 @@ fn check_unpacked(path: &Path) -> Result<(), String> {
         // The reader stops with an error at the size the directory gives, so a part can't
         // unpack to more than it says here.
         if zip.by_index_raw(i).is_ok_and(|part| part.size() > MAX_UNPACKED) {
-            return Err("This workbook is too large to preview".to_string());
+            return Err(crate::i18n::t("sheet.too_large").to_string());
         }
     }
     Ok(())
@@ -366,7 +366,7 @@ fn kind(path: &Path) -> Kind {
 /// Cell reading gives up (an error) once `stop` is set.
 fn load(path: &Path, name: Option<&str>, max_rows: usize, max_cols: usize, merge_budget: u64, stop: &AtomicBool) -> Result<(Vec<String>, Cells), String> {
     fn pick(sheets: &[String], name: Option<&str>) -> Result<String, String> {
-        name.or(sheets.first().map(String::as_str)).map(str::to_string).ok_or_else(|| "Workbook has no sheets".to_string())
+        name.or(sheets.first().map(String::as_str)).map(str::to_string).ok_or_else(|| crate::i18n::t("sheet.no_sheets").to_string())
     }
     /// The sheets Excel shows as tabs: all but the hidden ones (all, if every one is hidden).
     fn visible(meta: &[calamine::Sheet]) -> Vec<String> {
@@ -437,7 +437,7 @@ fn load(path: &Path, name: Option<&str>, max_rows: usize, max_cols: usize, merge
         Kind::Whole => {
             let size = crate::documents::file_access::metadata(path).map_err(|e| e.to_string())?.len();
             if size > MAX_WHOLE_READ {
-                return Err("This workbook is too large to preview".to_string());
+                return Err(crate::i18n::t("sheet.too_large").to_string());
             }
             let mut wb = whole_workbook(path)?;
             let sheets = visible(wb.sheets_metadata());
@@ -473,7 +473,7 @@ fn whole_cells(range: &calamine::Range<Data>, max_rows: usize, max_cols: usize) 
 fn load_whole_all(path: &Path, max_rows: usize, max_cols: usize) -> Result<Vec<(String, Cells)>, String> {
     let size = crate::documents::file_access::metadata(path).map_err(|e| e.to_string())?.len();
     if size > MAX_WHOLE_READ {
-        return Err("This workbook is too large to preview".to_string());
+        return Err(crate::i18n::t("sheet.too_large").to_string());
     }
     check_unpacked(path)?;
     let mut wb = whole_workbook(path)?;
@@ -481,7 +481,7 @@ fn load_whole_all(path: &Path, max_rows: usize, max_cols: usize) -> Result<Vec<(
     let shown: Vec<String> = meta.iter().filter(|s| s.visible == calamine::SheetVisible::Visible).map(|s| s.name.clone()).collect();
     let names = if shown.is_empty() { meta.iter().map(|s| s.name.clone()).collect() } else { shown };
     if names.is_empty() {
-        return Err("Workbook has no sheets".to_string());
+        return Err(crate::i18n::t("sheet.no_sheets").to_string());
     }
     let mut out = Vec::with_capacity(names.len());
     for name in names {
@@ -536,7 +536,7 @@ impl Book {
 
     /// Sheet `index`'s document (once each: a second ask for the same sheet reads it again).
     pub fn sheet(&mut self, index: usize) -> Result<Box<dyn Document>, String> {
-        let name = self.sheets.get(index).ok_or("This sheet couldn't be read")?.clone();
+        let name = self.sheets.get(index).ok_or_else(|| crate::i18n::t("sheet.sheet_read"))?.clone();
         let cells = match self.read.get_mut(index).and_then(Option::take) {
             Some(cells) => cells,
             None => load_first(&self.path, Some(&name), self.max_rows, self.max_cols, self.bg)?.1,

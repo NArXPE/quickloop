@@ -21,6 +21,7 @@ use crate::documents::{
     codec::charset,
     locale::{self, CivilTime},
 };
+use crate::i18n;
 
 // Property ids.
 const MESSAGE_CLASS: u16 = 0x001A;
@@ -92,7 +93,7 @@ type Shared<F> = Rc<RefCell<CompoundFile<F>>>;
 
 pub fn read(path: &Path, depth: usize) -> Result<Message, String> {
     let file = crate::documents::file_access::open(path).map_err(|e| e.to_string())?;
-    let cf = CompoundFile::open(file).map_err(|_| "This isn't an Outlook item (not a compound file)".to_string())?;
+    let cf = CompoundFile::open(file).map_err(|_| i18n::t("mail.damaged").to_string())?;
     Reader::new(cf).message("/", true, depth)
 }
 
@@ -197,7 +198,7 @@ impl<F: Read + Seek + 'static> Reader<F> {
     fn message(&self, base: &str, top: bool, depth: usize) -> Result<Message, String> {
         let fixed = self.fixed(base, if top { 32 } else { 24 });
         if !self.exists(&join(base, "__properties_version1.0")) {
-            return Err("This compound file isn't an Outlook item".to_string());
+            return Err(i18n::t("mail.not_item").to_string());
         }
         let cp = long(&fixed, MESSAGE_CODEPAGE).or_else(|| long(&fixed, INTERNET_CPID)).unwrap_or(0) as u32;
         let s = |id| self.string(base, id, cp).filter(|v| !v.trim().is_empty());
@@ -225,18 +226,22 @@ impl<F: Read + Seek + 'static> Reader<F> {
             let start = named(PSETID_APPOINTMENT, LID_APPT_START).and_then(|id| time(&fixed, id)).or_else(|| time(&fixed, START_DATE));
             let end = named(PSETID_APPOINTMENT, LID_APPT_END).and_then(|id| time(&fixed, id)).or_else(|| time(&fixed, END_DATE));
             if let Some(start) = start {
-                m.extra.push(("When".to_string(), when(start, end)));
+                m.extra.push((i18n::t("mail.when").to_string(), when(start, end)));
             }
             if let Some(loc) = named(PSETID_APPOINTMENT, LID_LOCATION).and_then(&s) {
-                m.extra.push(("Where".to_string(), loc));
+                m.extra.push((i18n::t("mail.where").to_string(), loc));
             }
         } else if class_l.starts_with("ipm.contact") {
             if m.subject.is_empty() {
                 m.subject = s(DISPLAY_NAME).unwrap_or_default();
             }
             let email = named(PSETID_ADDRESS, LID_EMAIL1).and_then(&s);
-            let fields = [("Email", email), ("Company", s(COMPANY)), ("Job title", s(JOB_TITLE))];
-            let phones = [("Business", s(BUSINESS_PHONE)), ("Mobile", s(MOBILE_PHONE)), ("Home", s(HOME_PHONE))];
+            let fields = [(i18n::t("mail.contact_email"), email), (i18n::t("mail.contact_company"), s(COMPANY)), (i18n::t("mail.contact_job"), s(JOB_TITLE))];
+            let phones = [
+                (i18n::t("mail.contact_business"), s(BUSINESS_PHONE)),
+                (i18n::t("mail.contact_mobile"), s(MOBILE_PHONE)),
+                (i18n::t("mail.contact_home"), s(HOME_PHONE)),
+            ];
             for (k, v) in fields.into_iter().chain(phones) {
                 if let Some(v) = v {
                     m.extra.push((k.to_string(), v));
@@ -244,15 +249,22 @@ impl<F: Read + Seek + 'static> Reader<F> {
             }
         } else if class_l.starts_with("ipm.task") {
             if let Some(t) = named(PSETID_TASK, LID_TASK_START).and_then(|id| time(&fixed, id)) {
-                m.extra.push(("Start".to_string(), date_only(t)));
+                m.extra.push((i18n::t("mail.start").to_string(), date_only(t)));
             }
             if let Some(t) = named(PSETID_TASK, LID_TASK_DUE).and_then(|id| time(&fixed, id)) {
-                m.extra.push(("Due".to_string(), date_only(t)));
+                m.extra.push((i18n::t("mail.due").to_string(), date_only(t)));
             }
             if let Some(st) = named(PSETID_TASK, LID_TASK_STATUS).and_then(|id| long(&fixed, id)) {
-                let st = ["Not started", "In progress", "Completed", "Waiting on someone else", "Deferred"].get(st as usize);
+                let states = [
+                    i18n::t("mail.task_not_started"),
+                    i18n::t("mail.task_in_progress"),
+                    i18n::t("mail.task_completed"),
+                    i18n::t("mail.task_waiting"),
+                    i18n::t("mail.task_deferred"),
+                ];
+                let st = states.get(st as usize);
                 if let Some(st) = st {
-                    m.extra.push(("Status".to_string(), st.to_string()));
+                    m.extra.push((i18n::t("mail.status").to_string(), st.to_string()));
                 }
             }
         }
@@ -325,8 +337,10 @@ impl<F: Read + Seek + 'static> Reader<F> {
                 out.push(Attachment { name, content_id, hidden, size: 0, content: Content::Message(Box::new(nested)) });
                 continue;
             }
-            let name =
-                s(ATTACH_LONG_FILENAME).or_else(|| s(ATTACH_FILENAME)).or_else(|| s(DISPLAY_NAME)).unwrap_or_else(|| format!("attachment {}", out.len() + 1));
+            let name = s(ATTACH_LONG_FILENAME)
+                .or_else(|| s(ATTACH_FILENAME))
+                .or_else(|| s(DISPLAY_NAME))
+                .unwrap_or_else(|| i18n::tf("mail.attachment", &[&(out.len() + 1).to_string()]));
             let data = prop_path(&a, ATTACH_DATA, PT_BINARY);
             let size = self.stream_len(&data).unwrap_or(0);
             let copier: Copier = {
@@ -334,7 +348,7 @@ impl<F: Read + Seek + 'static> Reader<F> {
                 let data = data.clone();
                 Rc::new(move |w: &mut dyn io::Write| {
                     let mut cf = cf.borrow_mut();
-                    let mut s = cf.open_stream(&data).map_err(|_| io::Error::other("This attachment has no data"))?;
+                    let mut s = cf.open_stream(&data).map_err(|_| io::Error::other(i18n::t("mail.attachment_no_data")))?;
                     io::copy(&mut s, w).map(|_| ())
                 })
             };

@@ -23,6 +23,7 @@ use std::{
 };
 
 use quickloop::cli::AdminUpdate;
+use quickloop::i18n;
 use quickloop::settings::AdminFileState;
 use quickloop::update;
 use windows::{
@@ -47,7 +48,6 @@ use windows::{
 use super::admin_update::{self, Say};
 
 const CLASS: PCWSTR = w!("quickloop_admin_update");
-const TITLE: &str = "Quickloop administrator";
 
 /// The client size, in 96-DPI pixels.
 const CLIENT_W: i32 = 560;
@@ -67,8 +67,8 @@ const ID_TESTROLLBACK: i32 = 113;
 const ID_TESTUSERS: i32 = 114;
 const ID_TESTSAVE: i32 = 115;
 const ID_ADMINSTATUS: i32 = 116;
-/// The test copy's channels, in the list's order.
-const TEST_CHANNELS: [(update::Channel, &str); 2] = [(update::Channel::Beta, "Beta builds"), (update::Channel::Test, "Test builds (newest)")];
+/// The test copy's channels, in the list's order (their translation keys).
+const TEST_CHANNELS: [(update::Channel, &str); 2] = [(update::Channel::Beta, "admin.channel_beta"), (update::Channel::Test, "admin.channel_test")];
 const ID_EVERYONE: i32 = 107;
 /// The timer that looks again at who runs quickloop.
 const USERS_TIMER: usize = 1;
@@ -120,10 +120,6 @@ fn test_folder() -> Option<PathBuf> {
     folder().map(|d| quickloop::test_copy::test_of(&d, quickloop::test_copy::has_exe))
 }
 
-/// Said when this copy's folder is one users can change themselves.
-const NOT_LOCKED: &str =
-    "Install Quickloop in a folder only administrators can change, such as Program Files, to turn on Start for every user and the test copy.";
-
 /// Whether this copy's folder is one only administrators can change (see
 /// `trust::admin_only_folder`): the startup entry for every user points into it.
 fn locked() -> bool {
@@ -168,7 +164,7 @@ pub fn run() {
         };
         RegisterClassExW(&wc);
         let style = WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX | WS_CLIPCHILDREN;
-        let title = wide(TITLE);
+        let title = wide(i18n::t("admin.title"));
         let Ok(main) =
             CreateWindowExW(WS_EX_CONTROLPARENT, CLASS, PCWSTR(title.as_ptr()), style, CW_USEDEFAULT, CW_USEDEFAULT, 100, 100, None, None, hinst, None)
         else {
@@ -187,11 +183,11 @@ pub fn run() {
         let main_dir = folder();
         let version = main_dir.as_ref().and_then(|d| admin_update::file_version(&d.join("quickloop.exe"))).map_or_else(|| "?".to_string(), |v| v.to_string());
         let dir = main_dir.map_or_else(|| "?".to_string(), |d| d.display().to_string());
-        say(main, &format!("Quickloop {version} is installed in {dir}."));
+        say(main, &i18n::tf("admin.installed", &[&version, &dir]));
         if !super::trust::elevated() {
-            say(main, "This window isn't running as administrator, so it can't change that folder. Close it and open quickloop.exe with Run as administrator.");
+            say(main, i18n::t("admin.not_elevated"));
         } else if !locked() {
-            say(main, NOT_LOCKED);
+            say(main, i18n::t("admin.not_locked"));
         }
         say_everyone(main);
         show_users(main);
@@ -240,54 +236,37 @@ unsafe fn build(main: HWND, _hinst: HINSTANCE) {
     let note = |text: &str, rect| add(main, w!("STATIC"), text, 0, WINDOW_EX_STYLE(0), ID_NOTE, rect);
     let push = (BS_PUSHBUTTON as u32) | WS_TABSTOP.0;
 
-    heading("Update Quickloop for everyone", 12);
-    note(
-        "Installs a release for every user of this computer. Each user's Quickloop moves over to it by itself once their previews close; nobody has to sign out. Your own open previews close first.",
-        (14, 34, 532, 52),
-    );
-    add(main, btn, "Update from GitHub", (BS_DEFPUSHBUTTON as u32) | WS_TABSTOP.0, WINDOW_EX_STYLE(0), ID_GITHUB, (14, 90, 170, 30));
-    add(main, btn, "Install from zip...", push, WINDOW_EX_STYLE(0), ID_ZIP, (194, 90, 170, 30));
-    add(main, btn, "Roll back", push, WINDOW_EX_STYLE(0), ID_ROLLBACK, (374, 90, 172, 30));
+    heading(i18n::t("admin.update_heading"), 12);
+    note(i18n::t("admin.update_note"), (14, 34, 532, 52));
+    add(main, btn, i18n::t("admin.update_github"), (BS_DEFPUSHBUTTON as u32) | WS_TABSTOP.0, WINDOW_EX_STYLE(0), ID_GITHUB, (14, 90, 170, 30));
+    add(main, btn, i18n::t("admin.install_zip"), push, WINDOW_EX_STYLE(0), ID_ZIP, (194, 90, 170, 30));
+    add(main, btn, i18n::t("admin.rollback"), push, WINDOW_EX_STYLE(0), ID_ROLLBACK, (374, 90, 172, 30));
     add(main, w!("STATIC"), "", 0, WINDOW_EX_STYLE(0), ID_USERS, (14, 128, 532, 36));
 
-    heading("Every user of this computer", 176);
-    add(
-        main,
-        btn,
-        "Start Quickloop for every user when they sign in",
-        (BS_AUTOCHECKBOX as u32) | WS_TABSTOP.0,
-        WINDOW_EX_STYLE(0),
-        ID_EVERYONE,
-        (14, 198, 532, 22),
-    );
-    add(main, btn, "Settings for everyone...", push, WINDOW_EX_STYLE(0), ID_SETTINGS, (14, 228, 190, 30));
-    note(
-        "File types, file managers, the sandbox, update checks: set them for every user, or lock whole tabs. Signed-in users get the change within seconds.",
-        (214, 224, 332, 52),
-    );
+    heading(i18n::t("admin.everyone_heading"), 176);
+    add(main, btn, i18n::t("admin.start_everyone"), (BS_AUTOCHECKBOX as u32) | WS_TABSTOP.0, WINDOW_EX_STYLE(0), ID_EVERYONE, (14, 198, 532, 22));
+    add(main, btn, i18n::t("admin.settings_everyone"), push, WINDOW_EX_STYLE(0), ID_SETTINGS, (14, 228, 190, 30));
+    note(i18n::t("admin.settings_everyone_note"), (214, 224, 332, 52));
 
     add(main, w!("STATIC"), "", 0, WINDOW_EX_STYLE(0), ID_ADMINSTATUS, (14, 280, 532, 36));
-    heading("Test builds for some users", 320);
+    heading(i18n::t("admin.test_heading"), 320);
     add(main, w!("STATIC"), "", 0, WINDOW_EX_STYLE(0), ID_TESTSTATUS, (14, 342, 532, 36));
-    add(main, w!("STATIC"), "Get:", 0, WINDOW_EX_STYLE(0), -1, (14, 387, 34, 20));
+    add(main, w!("STATIC"), i18n::t("settings.get"), 0, WINDOW_EX_STYLE(0), -1, (14, 387, 34, 20));
     let channel = add(main, w!("COMBOBOX"), "", CBS_DROPDOWNLIST as u32 | WS_TABSTOP.0 | WS_VSCROLL.0, WINDOW_EX_STYLE(0), ID_TESTCHANNEL, (50, 382, 172, 200));
-    for (_, name) in TEST_CHANNELS {
-        let t = wide(name);
+    for (_, key) in TEST_CHANNELS {
+        let t = wide(i18n::t(key));
         SendMessageW(channel, CB_ADDSTRING, WPARAM(0), LPARAM(t.as_ptr() as isize));
     }
-    add(main, btn, "Install or update test copy", push, WINDOW_EX_STYLE(0), ID_TESTUPDATE, (232, 380, 180, 30));
-    add(main, btn, "Roll back test copy", push, WINDOW_EX_STYLE(0), ID_TESTROLLBACK, (420, 380, 126, 30));
-    add(main, w!("STATIC"), "Test users:", 0, WINDOW_EX_STYLE(0), -1, (14, 425, 80, 20));
-    add(main, w!("EDIT"), "", ES_AUTOHSCROLL as u32 | WS_TABSTOP.0, WS_EX_CLIENTEDGE, ID_TESTUSERS, (96, 421, 352, 24));
-    add(main, btn, "Save", push, WINDOW_EX_STYLE(0), ID_TESTSAVE, (456, 419, 90, 28));
-    note(
-        "Names as Windows shows them (alice, or DOMAIN\\alice), separated by commas. Listed users move to the test copy within seconds once their previews close; take a name off to move them back.",
-        (96, 450, 450, 46),
-    );
+    add(main, btn, i18n::t("admin.test_install"), push, WINDOW_EX_STYLE(0), ID_TESTUPDATE, (14, 416, 260, 30));
+    add(main, btn, i18n::t("admin.test_rollback"), push, WINDOW_EX_STYLE(0), ID_TESTROLLBACK, (282, 416, 264, 30));
+    add(main, w!("STATIC"), i18n::t("admin.test_users"), 0, WINDOW_EX_STYLE(0), -1, (14, 456, 130, 20));
+    add(main, w!("EDIT"), "", ES_AUTOHSCROLL as u32 | WS_TABSTOP.0, WS_EX_CLIENTEDGE, ID_TESTUSERS, (150, 452, 298, 24));
+    add(main, btn, i18n::t("admin.save"), push, WINDOW_EX_STYLE(0), ID_TESTSAVE, (456, 450, 90, 28));
+    note(i18n::t("admin.test_users_note"), (150, 482, 396, 46));
 
     let log = (ES_MULTILINE | ES_READONLY | ES_AUTOVSCROLL) as u32 | WS_VSCROLL.0 | WS_TABSTOP.0;
-    add(main, w!("EDIT"), "", log, WS_EX_CLIENTEDGE, ID_LOG, (14, 502, 532, 124));
-    add(main, btn, "Close", push, WINDOW_EX_STYLE(0), ID_CLOSE, (CLIENT_W - 104, CLIENT_H - 44, 90, 30));
+    add(main, w!("EDIT"), "", log, WS_EX_CLIENTEDGE, ID_LOG, (14, 536, 532, 90));
+    add(main, btn, i18n::t("admin.close"), push, WINDOW_EX_STYLE(0), ID_CLOSE, (CLIENT_W - 104, CLIENT_H - 44, 90, 30));
 }
 
 unsafe fn layout(_main: HWND, dpi: u32) {
@@ -348,9 +327,9 @@ fn say_everyone(main: HWND) {
     let ours = folder().map(|d| d.join("quickloop.exe"));
     match quickloop::helper::startup_program(&command) {
         Some(p) if ours.is_some_and(|o| same_exe(&p, &o)) => {
-            say(main, "Quickloop starts for every user when they sign in.");
+            say(main, i18n::t("admin.starts_everyone"));
         }
-        _ => say(main, &format!("The machine's startup entry runs {command}, not this copy. Untick and tick the box to point it here.")),
+        _ => say(main, &i18n::tf("admin.startup_other", &[&command])),
     }
 }
 
@@ -364,15 +343,15 @@ fn same_exe(a: &std::path::Path, b: &std::path::Path) -> bool {
 fn toggle_everyone(main: HWND) {
     let on = super::tray::machine_startup().is_none();
     if on && !locked() {
-        say(main, NOT_LOCKED);
+        say(main, i18n::t("admin.not_locked"));
         refresh(main);
         return;
     }
     let result = if on { everyone_command().map_or(Ok(()), |c| super::tray::set_machine_startup(Some(&c))) } else { super::tray::set_machine_startup(None) };
     match result {
-        Ok(()) if on => say(main, "Quickloop now starts for every user at their next sign-in. Users already signed in keep the Quickloop they have."),
-        Ok(()) => say(main, "Quickloop no longer starts for everyone. Users who ticked Start with Windows in their own tray menu still get it."),
-        Err(e) => say(main, &format!("Couldn't change the startup entry: {}", e.message())),
+        Ok(()) if on => say(main, i18n::t("admin.everyone_on")),
+        Ok(()) => say(main, i18n::t("admin.everyone_off")),
+        Err(e) => say(main, &i18n::tf("admin.startup_failed", &[&e.message()])),
     }
     refresh(main);
 }
@@ -391,7 +370,7 @@ fn open_settings(main: HWND) {
         cmd.spawn()
     };
     if let Err(e) = spawned {
-        say(main, &format!("Couldn't open the settings window: {e}"));
+        say(main, &i18n::tf("admin.open_settings_failed", &[&e.to_string()]));
     }
 }
 
@@ -407,7 +386,7 @@ fn show_admin_status(main: HWND, file: &AdminFileState) {
         let _ = SetWindowTextW(item(main, ID_ADMINSTATUS), PCWSTR(text.as_ptr()));
     }
     if let AdminFileState::Ignored(why) = file {
-        say(main, &format!("Every user's Quickloop ignores the settings for everyone because {}. {}", why.reason(), why.fix()));
+        say(main, &i18n::tf("admin.settings_ignored", &[why.reason(), why.fix()]));
     }
 }
 
@@ -433,10 +412,11 @@ fn show_test(main: HWND) {
     let text = if exe.is_file() {
         let version = admin_update::file_version(&exe).map_or_else(|| "?".to_string(), |v| v.to_string());
         let users: Vec<String> = running_users(&dir).into_iter().map(|u| u.user).collect();
-        let running = if users.is_empty() { "Nobody is running it right now.".to_string() } else { format!("Running for: {}.", users.join(", ")) };
-        format!("Test copy: Quickloop {version} in {}. {running}", dir.display())
+        let running =
+            if users.is_empty() { i18n::t("admin.test_nobody_running").to_string() } else { i18n::tf("admin.test_running_for", &[&users.join(", ")]) };
+        i18n::tf("admin.test_copy", &[&version, &dir.display().to_string(), &running])
     } else {
-        format!("No test copy yet. Install makes one in {} from this copy, then updates it.", dir.display())
+        i18n::tf("admin.test_missing", &[&dir.display().to_string()])
     };
     let text = wide(&text);
     unsafe {
@@ -455,8 +435,8 @@ fn save_test_users(main: HWND) {
         quickloop::settings::Edit::Set { section: "admin", key: "test_users", value: quickloop::test_copy::users_value(&names) }
     };
     match save_admin_file(&[change]) {
-        Ok(()) if names.is_empty() => say(main, "No test users now: anyone on the test copy moves back once their previews close."),
-        Ok(()) => say(main, &format!("Test users: {}. They move to the test copy once their previews close.", names.join(", "))),
+        Ok(()) if names.is_empty() => say(main, i18n::t("admin.test_users_cleared")),
+        Ok(()) => say(main, &i18n::tf("admin.test_users_saved", &[&names.join(", ")])),
         Err(why) => say(main, &why),
     }
     fill_test(main);
@@ -474,7 +454,7 @@ fn nudge_test_users(main: HWND) {
     }
     let change = quickloop::settings::Edit::Set { section: "admin", key: "test_users", value: quickloop::test_copy::users_value(&names) };
     match save_admin_file(&[change]) {
-        Ok(()) => say(main, &format!("Test users ({}) move to the test copy once their previews close.", names.join(", "))),
+        Ok(()) => say(main, &i18n::tf("admin.test_users_nudged", &[&names.join(", ")])),
         Err(why) => say(main, &why),
     }
 }
@@ -484,7 +464,7 @@ fn save_test_channel(main: HWND) {
     let Some((channel, name)) = usize::try_from(sel).ok().and_then(|i| TEST_CHANNELS.get(i)) else { return };
     let change = quickloop::settings::Edit::Set { section: "admin", key: "test_channel", value: format!("\"{}\"", channel.name()) };
     match save_admin_file(&[change]) {
-        Ok(()) => say(main, &format!("Install or update test copy now takes {}.", name.to_lowercase())),
+        Ok(()) => say(main, &i18n::tf("admin.test_channel_saved", &[&i18n::t(name).to_lowercase()])),
         Err(why) => say(main, &why),
     }
 }
@@ -492,21 +472,18 @@ fn save_test_channel(main: HWND) {
 /// Makes `edits` in the administrator's file (`%ProgramData%\quickloop\settings.toml`), first
 /// making its folder, owned by the Administrators group, if it isn't there. Err says why not.
 pub fn save_admin_file(edits: &[quickloop::settings::Edit]) -> Result<(), String> {
-    let path = quickloop::settings::admin_path().ok_or("There is no ProgramData folder.")?;
+    let path = quickloop::settings::admin_path().ok_or(i18n::t("admin.no_programdata"))?;
     let (dir, state) = super::trust::admin_folder();
     match (dir, state) {
-        (Some(dir), update::FolderState::Missing) => super::trust::make_admin_folder(&dir).map_err(|e| format!("Couldn't make {}: {e}", dir.display()))?,
-        (_, update::FolderState::Trusted) => {}
-        _ => {
-            return Err(format!(
-                "{} isn't owned by this computer's Administrators group, so Quickloop ignores it. In Explorer: Properties > Security > Advanced on that folder, change the owner to Administrators and tick \"Replace owner on subcontainers and objects\".",
-                path.parent().map_or_else(String::new, |p| p.display().to_string())
-            ))
+        (Some(dir), update::FolderState::Missing) => {
+            super::trust::make_admin_folder(&dir).map_err(|e| i18n::tf("admin.make_folder_failed", &[&dir.display().to_string(), &e.to_string()]))?
         }
+        (_, update::FolderState::Trusted) => {}
+        _ => return Err(i18n::tf("admin.folder_not_owned", &[&path.parent().map_or_else(String::new, |p| p.display().to_string())])),
     }
-    write_admin_file(&path, edits).map_err(|e| format!("Couldn't save {}: {e}", path.display()))?;
+    write_admin_file(&path, edits).map_err(|e| i18n::tf("admin.save_failed", &[&path.display().to_string(), &e]))?;
     if let AdminFileState::Ignored(why) = super::trust::read_admin_file() {
-        return Err(format!("Saved {}, but every user's Quickloop ignores it because {}. {}", path.display(), why.reason(), why.fix()));
+        return Err(i18n::tf("admin.saved_ignored", &[&path.display().to_string(), why.reason(), why.fix()]));
     }
     Ok(())
 }
@@ -525,7 +502,7 @@ fn write_admin_file(path: &std::path::Path, edits: &[quickloop::settings::Edit])
     let current = match super::trust::read_admin_file() {
         AdminFileState::Missing => None,
         AdminFileState::Honoured(text) => Some(text),
-        AdminFileState::Ignored(why) => return Err(format!("not writing it: {}", why.reason())),
+        AdminFileState::Ignored(why) => return Err(i18n::tf("admin.not_writing", &[why.reason()])),
     };
     let text = quickloop::settings::admin_text(current.as_deref(), edits);
     let mut temp = path.as_os_str().to_owned();
@@ -535,7 +512,7 @@ fn write_admin_file(path: &std::path::Path, edits: &[quickloop::settings::Edit])
         let mut file = match open_checked(&temp, How::Replace, Whose::Admin) {
             Ok(f) => f,
             Err(Refused::Io(e)) => return Err(e.to_string()),
-            Err(refused) => return Err(format!("not writing {}: {}", temp.display(), refused.reason())),
+            Err(refused) => return Err(i18n::tf("admin.not_writing_path", &[&temp.display().to_string(), refused.reason()])),
         };
         file.write_all(text.as_bytes()).map_err(|e| e.to_string())?;
     }
@@ -592,9 +569,11 @@ fn start(main: HWND, args: AdminUpdate) {
 fn pick_zip(main: HWND) -> Option<PathBuf> {
     unsafe {
         let dialog: IFileOpenDialog = CoCreateInstance(&FileOpenDialog, None, CLSCTX_INPROC_SERVER).ok()?;
-        let types = [COMDLG_FILTERSPEC { pszName: w!("Quickloop release (*.zip)"), pszSpec: w!("*.zip") }];
+        let filter_name = wide(i18n::t("admin.zip_filter"));
+        let types = [COMDLG_FILTERSPEC { pszName: PCWSTR(filter_name.as_ptr()), pszSpec: w!("*.zip") }];
         let _ = dialog.SetFileTypes(&types);
-        let _ = dialog.SetTitle(w!("Pick the Quickloop release zip (with its SHA256SUMS.txt beside it)"));
+        let title = wide(i18n::t("admin.zip_dialog_title"));
+        let _ = dialog.SetTitle(PCWSTR(title.as_ptr()));
         if let Ok(options) = dialog.GetOptions() {
             let _ = dialog.SetOptions(options | FOS_FILEMUSTEXIST | FOS_FORCEFILESYSTEM);
         }
@@ -658,7 +637,7 @@ extern "system" fn proc_(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -
                 show_test(hwnd);
                 let code = wparam.0 as i32;
                 if code != update::exit::OK {
-                    say(hwnd, &format!("Stopped with code {code} (the same codes as --admin-update)."));
+                    say(hwnd, &i18n::tf("admin.stopped_code", &[&code.to_string()]));
                 }
                 refresh(hwnd);
                 LRESULT(0)
@@ -843,5 +822,5 @@ fn session_user(session: u32) -> String {
             }
         }
     }
-    format!("session {session}")
+    i18n::tf("admin.session_fallback", &[&session.to_string()])
 }

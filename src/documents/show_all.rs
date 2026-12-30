@@ -11,6 +11,7 @@
 //! The button is drawn into the frame like the Pin button: no child window, nothing to load.
 
 use super::{Align, Color, Document, Frame, Measure, Rect, Selectable, TextStyle, Viewport};
+use crate::i18n;
 
 /// "Show all" asks first when it may use more than this.
 pub const ASK_OVER: u64 = 200 << 20;
@@ -39,21 +40,21 @@ impl AllCost {
 
     /// "about 300 MB" or "up to 1.5 GB".
     pub fn amount(self) -> String {
-        let how = match self {
-            AllCost::About(_) => "about",
-            AllCost::UpTo(_) => "up to",
+        let key = match self {
+            AllCost::About(_) => "show_all.about",
+            AllCost::UpTo(_) => "show_all.up_to",
         };
-        format!("{how} {}", size_text(self.bytes()))
+        i18n::tf(key, &[&size_text(self.bytes())])
     }
 
     /// The button's label: "Show all, may use about 300 MB".
     pub fn label(self) -> String {
-        format!("Show all, may use {}", self.amount())
+        i18n::tf("show_all.label", &[&self.amount()])
     }
 
     /// The question asked before reading the rest.
     pub fn question(self) -> String {
-        format!("Showing all of it may use {} of memory.", self.amount())
+        i18n::tf("show_all.question", &[&self.amount()])
     }
 }
 
@@ -173,7 +174,8 @@ impl ShowAllBar {
         let (h, inset, pad, gap, b) = (ui.px(H), ui.px(INSET), ui.px(PAD), ui.px(GAP), ui.px(1));
         let style = TextStyle::sized(ui.px(FONT)).colored(Color::WHITE);
         let width = |s: &str| m.text_width(s, &style) + 2 * pad;
-        let (question, yes_label, no_label) = if asking { (Some(cost.question()), "Show all".to_string(), Some("Cancel")) } else { (None, cost.label(), None) };
+        let (question, yes_label, no_label) =
+            if asking { (Some(cost.question()), i18n::t("show_all.show_all").to_string(), Some(i18n::t("common.cancel"))) } else { (None, cost.label(), None) };
         let q_w = question.as_deref().map_or(0, |q| m.text_width(q, &style) + gap);
         let yes_w = width(&yes_label);
         let no_w = no_label.map_or(0, |n| width(n) + gap);

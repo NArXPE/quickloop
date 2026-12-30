@@ -13,6 +13,8 @@ pub mod x509;
 
 use std::path::Path;
 
+use crate::i18n;
+
 use self::{
     der::{children, read, Tlv},
     x509::{short_name, Cert},
@@ -31,12 +33,14 @@ pub const EXTENSIONS: &[&str] = &["cer", "crt", "der", "pem", "p7b", "p7c", "p7s
 pub const FORMAT: Format = Format { name: "certificate", extensions: EXTENSIONS, folders: false, open };
 
 fn open(path: &Path, ctx: &OpenContext) -> Result<Box<dyn Document>, String> {
-    let src = Source::open(path, "certificate file", ctx)?;
+    let src = Source::open(path, "cards.what_certificate", ctx)?;
     let cards = parse(src.bytes(), &theme::palette(), ctx.host.platform)?;
     Ok(cards.plain_document("certificate", src, parse, ctx.host))
 }
 
-const DAMAGED: &str = "This isn't a certificate file, or it is damaged";
+fn damaged() -> &'static str {
+    i18n::t("cert.damaged")
+}
 
 const DATA: &str = "1.2.840.113549.1.7.1";
 const ENCRYPTED_DATA: &str = "1.2.840.113549.1.7.6";
@@ -61,7 +65,7 @@ pub fn parse_at(src: &[u8], pal: &Palette, now: &CivilTime, platform: &Platform)
     if memchr::memmem::find(&src[..src.len().min(64 * 1024)], b"-----BEGIN ").is_some() {
         for (label, der_bytes) in der::pem_blocks(src) {
             if shown >= x509::MAX_CERTS {
-                c.footer(&format!("Only the first {} certificates are shown", x509::MAX_CERTS));
+                c.footer(&i18n::tf("cert.only_first", &[&x509::MAX_CERTS.to_string()]));
                 break;
             }
             match label.as_str() {
@@ -69,18 +73,18 @@ pub fn parse_at(src: &[u8], pal: &Palette, now: &CivilTime, platform: &Platform)
                 "PKCS7" | "CMS" => shown += der_item(&mut c, &der_bytes, now, platform),
                 "CERTIFICATE REQUEST" | "NEW CERTIFICATE REQUEST" => shown += der_item(&mut c, &der_bytes, now, platform),
                 l if l.ends_with("PRIVATE KEY") => {
-                    c.start(Some("Private key"), "A private key (not shown)");
-                    c.row("Kind", l);
+                    c.start(Some(i18n::t("cert.private_key")), i18n::t("cert.private_key_hidden"));
+                    c.row(i18n::t("cert.kind"), l);
                     shown += 1;
                 }
                 "PUBLIC KEY" => {
                     if let Some((t, _)) = read(&der_bytes) {
-                        c.start(Some("Public key"), &x509::key_text(&t));
+                        c.start(Some(i18n::t("cert.public_key")), &x509::key_text(&t));
                         shown += 1;
                     }
                 }
                 other => {
-                    c.start(Some("Other PEM block"), other);
+                    c.start(Some(i18n::t("cert.other_pem")), other);
                     shown += 1;
                 }
             }
@@ -89,7 +93,7 @@ pub fn parse_at(src: &[u8], pal: &Palette, now: &CivilTime, platform: &Platform)
         shown += der_item(&mut c, src, now, platform);
     }
     if shown == 0 {
-        return Err(DAMAGED.to_string());
+        return Err(damaged().to_string());
     }
     Ok(c)
 }
@@ -119,7 +123,7 @@ fn der_item(c: &mut Cards, b: &[u8], now: &CivilTime, platform: &Platform) -> us
 
 fn cert_card(c: &mut Cards, cert: &Cert, position: Option<(usize, usize)>, now: &CivilTime) {
     let kicker = match position {
-        Some((i, n)) if n > 1 => format!("{} \u{2022} {} of {n}", cert.kind(), i + 1),
+        Some((i, n)) if n > 1 => i18n::tf("cert.kind_position", &[cert.kind(), &(i + 1).to_string(), &n.to_string()]),
         _ => cert.kind().to_string(),
     };
     c.start(Some(&kicker), &short_name(&cert.subject));
@@ -132,9 +136,9 @@ fn signed(c: &mut Cards, t: &Tlv, now: &CivilTime) -> usize {
     let certs: Vec<Cert> = sd.certs.iter().filter_map(x509::parse).collect();
     let mut n = 0;
     if sd.signer.is_some() {
-        let who = sd.signer_cert().map(|s| short_name(&s.subject)).unwrap_or_else(|| "an unknown signer".to_string());
-        c.start(Some("Signature"), &format!("Signed by {who}"));
-        c.row("Certificates", &certs.len().to_string());
+        let who = sd.signer_cert().map(|s| short_name(&s.subject)).unwrap_or_else(|| i18n::t("cert.unknown_signer").to_string());
+        c.start(Some(i18n::t("cert.signature")), &i18n::tf("cert.signed_by", &[&who]));
+        c.row(i18n::t("cert.certificates"), &certs.len().to_string());
         n += 1;
     }
     for (i, cert) in certs.iter().enumerate() {
@@ -142,7 +146,7 @@ fn signed(c: &mut Cards, t: &Tlv, now: &CivilTime) -> usize {
         n += 1;
     }
     if n == 0 {
-        c.start(Some("Certificate bundle"), "No certificates inside");
+        c.start(Some(i18n::t("cert.bundle")), i18n::t("cert.no_certs_inside"));
         n = 1;
     }
     n
@@ -152,7 +156,7 @@ fn signed(c: &mut Cards, t: &Tlv, now: &CivilTime) -> usize {
 fn pfx(c: &mut Cards, t: &Tlv, now: &CivilTime, platform: &Platform) -> usize {
     let auth = t.at(1).and_then(|ci| ci.tagged(0)).and_then(|w| w.inner()).filter(|o| o.tag == der::OCTET_STRING).and_then(|o| read(o.body)).map(|x| x.0);
     let Some(auth) = auth else {
-        c.start(Some("Key store (PFX)"), "Its contents can't be read");
+        c.start(Some(i18n::t("cert.pfx")), i18n::t("cert.pfx_unreadable"));
         return 1;
     };
     let (mut locked, mut keys, mut names) = (0usize, 0usize, Vec::new());
@@ -191,29 +195,29 @@ fn pfx(c: &mut Cards, t: &Tlv, now: &CivilTime, platform: &Platform) -> usize {
         }
     }
     let title = match (locked > 0, open_blank) {
-        (true, _) => "Password-protected key store",
-        (false, true) => "Key store with an empty password",
-        _ => "Key store",
+        (true, _) => i18n::t("cert.password_protected"),
+        (false, true) => i18n::t("cert.empty_password"),
+        _ => i18n::t("cert.key_store"),
     };
-    c.start(Some("Personal information exchange (PFX)"), title);
+    c.start(Some(i18n::t("cert.personal_exchange")), title);
     c.row(
-        "Certificates",
+        i18n::t("cert.certificates"),
         &match (certs.len(), locked) {
-            (0, 0) => "None".to_string(),
+            (0, 0) => i18n::t("cert.none").to_string(),
             (n, 0) => n.to_string(),
-            (0, _) => "Locked: they need the password, which Quickloop never asks for".to_string(),
-            (n, _) => format!("{n} readable, more locked behind the password"),
+            (0, _) => i18n::t("cert.locked_pw").to_string(),
+            (n, _) => i18n::tf("cert.readable_more", &[&n.to_string()]),
         },
     );
     c.row(
-        "Private keys",
+        i18n::t("cert.private_keys"),
         &match keys {
-            0 if locked > 0 => "Locked with the password (never shown)".to_string(),
-            0 => "None".to_string(),
-            n => format!("{n} (never shown)"),
+            0 if locked > 0 => i18n::t("cert.locked_private").to_string(),
+            0 => i18n::t("cert.none").to_string(),
+            n => i18n::tf("cert.never_shown", &[&n.to_string()]),
         },
     );
-    c.row("Names", &names.join("\n"));
+    c.row(i18n::t("cert.names"), &names.join("\n"));
     if let Some(mac) = t.at(2) {
         let alg = mac.at(0).and_then(|d| d.at(0)).and_then(|a| a.at(0)).and_then(|o| o.oid()).unwrap_or_default();
         let alg = match alg.as_str() {
@@ -224,7 +228,7 @@ fn pfx(c: &mut Cards, t: &Tlv, now: &CivilTime, platform: &Platform) -> usize {
             o => o,
         };
         let rounds = mac.at(2).and_then(|i| i.uint()).unwrap_or(1);
-        c.row("Integrity check", &format!("{alg}, {rounds} rounds"));
+        c.row(i18n::t("cert.integrity_check"), &i18n::tf("cert.rounds", &[alg, &rounds.to_string()]));
     }
     let n = certs.len();
     for (i, cert) in certs.iter().enumerate() {
@@ -271,8 +275,8 @@ fn request(c: &mut Cards, t: &Tlv) -> Option<usize> {
     }
     let subject = x509::name(&info.at(1).filter(|x| x.tag == der::SEQUENCE)?);
     let spki = info.at(2).filter(|x| x.tag == der::SEQUENCE)?;
-    c.start(Some("Certificate request"), &short_name(&subject));
-    c.row("For", &x509::name_text(&subject).replace(", ", "\n"));
-    c.row("Key", &x509::key_text(&spki));
+    c.start(Some(i18n::t("cert.request")), &short_name(&subject));
+    c.row(i18n::t("cert.for"), &x509::name_text(&subject).replace(", ", "\n"));
+    c.row(i18n::t("cert.key"), &x509::key_text(&spki));
     Some(1)
 }

@@ -19,6 +19,7 @@ use std::{
     time::{Duration, Instant},
 };
 
+use quickloop::i18n;
 use quickloop::update::run::{self, FrontEnd, Progress, ReleaseSource};
 use quickloop::update::{self, Channel, Files, Version};
 use windows::{
@@ -100,7 +101,7 @@ fn post<T>(hwnd: isize, msg: u32, value: T) {
 }
 
 /// Asks GitHub for the newest version on a thread of its own; `msg` arrives at `hwnd` carrying
-/// a `Box<Result<Version, String>>`.
+/// a `Box<Result<Version, i18n::Message>>`.
 pub fn spawn_check(hwnd: HWND, msg: u32, channel: Channel) {
     let hwnd = hwnd.0 as isize;
     std::thread::spawn(move || post(hwnd, msg, latest_version(channel)));
@@ -136,14 +137,14 @@ struct Api {
 /// The function `name` (ending in a NUL) from `lib`, as the plain function pointer Windows
 /// gives; the caller transmutes it to the type of the field it fills, which the compiler
 /// checks is the same size.
-unsafe fn symbol(lib: HMODULE, name: &'static str) -> Result<unsafe extern "system" fn() -> isize, String> {
-    GetProcAddress(lib, PCSTR(name.as_ptr())).ok_or_else(|| format!("winhttp.dll has no {}", name.trim_end_matches('\0')))
+unsafe fn symbol(lib: HMODULE, name: &'static str) -> Result<unsafe extern "system" fn() -> isize, i18n::Message> {
+    GetProcAddress(lib, PCSTR(name.as_ptr())).ok_or_else(|| i18n::Message::new("update.http_no_symbol", &[name.trim_end_matches('\0')]))
 }
 
-fn api() -> Result<&'static Api, String> {
-    static API: OnceLock<Result<Api, String>> = OnceLock::new();
+fn api() -> Result<&'static Api, i18n::Message> {
+    static API: OnceLock<Result<Api, i18n::Message>> = OnceLock::new();
     API.get_or_init(|| unsafe {
-        let lib = LoadLibraryW(w!("winhttp.dll")).map_err(|e| format!("can't load winhttp.dll ({e})"))?;
+        let lib = LoadLibraryW(w!("winhttp.dll")).map_err(|e| i18n::Message::new("update.http_no_load", &[&e.to_string()]))?;
         Ok(Api {
             open: std::mem::transmute(symbol(lib, "WinHttpOpen\0")?),
             connect: std::mem::transmute(symbol(lib, "WinHttpConnect\0")?),
@@ -174,28 +175,28 @@ fn wide(s: &str) -> Vec<u16> {
     s.encode_utf16().chain(Some(0)).collect()
 }
 
-fn last_error(what: &str) -> String {
+fn last_error(what: i18n::Message) -> i18n::Message {
     let code = unsafe { GetLastError().0 };
     let why = match code {
-        12002 => "timed out".to_string(),
-        12007 | 12163 => "can't find github.com: no network, or a proxy is in the way".to_string(),
-        12029 | 12030 => "can't connect to github.com".to_string(),
-        12038 | 12175 | 12157 => "the secure connection to github.com failed".to_string(),
-        c => format!("Windows error {c}"),
+        12002 => i18n::Message::new("update.net_timeout", &[]),
+        12007 | 12163 => i18n::Message::new("update.net_not_found", &[]),
+        12029 | 12030 => i18n::Message::new("update.net_cant_connect", &[]),
+        12038 | 12175 | 12157 => i18n::Message::new("update.net_tls", &[]),
+        c => i18n::Message::new("update.net_windows_error", &[&c.to_string()]),
     };
-    format!("{what}: {why}")
+    i18n::Message::from_parts(format!("{what}: {why}"), format!("{}: {}", what.canonical(), why.canonical()))
 }
 
 /// A session that finds the proxy by itself (Windows' settings, WPAD), or with the system's
 /// default proxy where that isn't supported.
-unsafe fn session(api: &Api) -> Result<Handle<'_>, String> {
+unsafe fn session(api: &Api) -> Result<Handle<'_>, i18n::Message> {
     let agent = wide(&format!("quickloop/{}", update::CURRENT));
     let mut raw = (api.open)(PCWSTR(agent.as_ptr()), WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY.0, PCWSTR::null(), PCWSTR::null(), 0);
     if raw.is_null() {
         raw = (api.open)(PCWSTR(agent.as_ptr()), WINHTTP_ACCESS_TYPE_DEFAULT_PROXY.0, PCWSTR::null(), PCWSTR::null(), 0);
     }
     if raw.is_null() {
-        return Err(last_error("can't start a network session"));
+        return Err(last_error(i18n::Message::new("update.net_session", &[])));
     }
     let session = Handle(api, raw);
     (api.set_timeouts)(raw, TIMEOUT_MS, TIMEOUT_MS, TIMEOUT_MS, TIMEOUT_MS);
@@ -218,30 +219,30 @@ struct Reply {
 
 /// One GET over https, redirects off: the answer's status, its `Location`, and for a 200 the
 /// body, up to `cap` bytes.
-unsafe fn get(api: &Api, session: &Handle, url: &str, cap: usize, deadline: Instant) -> Result<Reply, String> {
-    let (host, path) = update::split_https(url).ok_or_else(|| "the address isn't a plain https one".to_string())?;
+unsafe fn get(api: &Api, session: &Handle, url: &str, cap: usize, deadline: Instant) -> Result<Reply, i18n::Message> {
+    let (host, path) = update::split_https(url).ok_or_else(|| i18n::Message::new("update.net_not_https", &[]))?;
     let (host, path) = (wide(host), wide(path));
     let connection = (api.connect)(session.1, PCWSTR(host.as_ptr()), INTERNET_DEFAULT_HTTPS_PORT, 0);
     if connection.is_null() {
-        return Err(last_error("can't connect"));
+        return Err(last_error(i18n::Message::new("update.net_connect", &[])));
     }
     let connection = Handle(api, connection);
     let request = (api.open_request)(connection.1, w!("GET"), PCWSTR(path.as_ptr()), PCWSTR::null(), PCWSTR::null(), null(), WINHTTP_FLAG_SECURE.0);
     if request.is_null() {
-        return Err(last_error("can't make the request"));
+        return Err(last_error(i18n::Message::new("update.net_request", &[])));
     }
     let request = Handle(api, request);
     // Redirects are followed by hand (see `download`), so none leaves https unseen.
     let disable = WINHTTP_DISABLE_REDIRECTS;
     (api.set_option)(request.1, WINHTTP_OPTION_DISABLE_FEATURE, std::ptr::from_ref(&disable).cast(), 4);
     if (api.send)(request.1, PCWSTR::null(), 0, null(), 0, 0, 0) == 0 || (api.receive)(request.1, null_mut()) == 0 {
-        return Err(last_error("the request failed"));
+        return Err(last_error(i18n::Message::new("update.net_request_failed", &[])));
     }
     let mut status = 0u32;
     let mut len = 4u32;
     let flags = WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER;
     if (api.query_headers)(request.1, flags, PCWSTR::null(), std::ptr::from_mut(&mut status).cast(), &mut len, null_mut()) == 0 {
-        return Err(last_error("no answer"));
+        return Err(last_error(i18n::Message::new("update.net_no_answer", &[])));
     }
     let mut location = vec![0u16; 4096];
     let mut len = (location.len() * 2) as u32;
@@ -252,17 +253,17 @@ unsafe fn get(api: &Api, session: &Handle, url: &str, cap: usize, deadline: Inst
         let mut chunk = vec![0u8; 64 << 10];
         loop {
             if Instant::now() > deadline {
-                return Err("the download took too long".to_string());
+                return Err(i18n::Message::new("update.net_too_long", &[]));
             }
             let mut got = 0u32;
             if (api.read)(request.1, chunk.as_mut_ptr().cast(), chunk.len() as u32, &mut got) == 0 {
-                return Err(last_error("the download was cut off"));
+                return Err(last_error(i18n::Message::new("update.net_cut_off", &[])));
             }
             if got == 0 {
                 break;
             }
             if body.len() + got as usize > cap {
-                return Err("the download is larger than expected".to_string());
+                return Err(i18n::Message::new("update.net_too_large", &[]));
             }
             body.extend_from_slice(&chunk[..got as usize]);
         }
@@ -276,7 +277,7 @@ unsafe fn get(api: &Api, session: &Handle, url: &str, cap: usize, deadline: Inst
 /// for a small page (`releases/latest` skips pre-releases). A newer release whose zip or
 /// `SHA256SUMS.txt` isn't attached yet counts as not there: the running version is the latest
 /// until it is (two more requests, again without following the redirects).
-pub fn latest_version(channel: Channel) -> Result<Version, String> {
+pub fn latest_version(channel: Channel) -> Result<Version, i18n::Message> {
     let api = api()?;
     unsafe {
         let session = session(api)?;
@@ -284,15 +285,15 @@ pub fn latest_version(channel: Channel) -> Result<Version, String> {
         let latest = if channel == Channel::Stable {
             let reply = get(api, &session, &update::latest_url(), 0, deadline)?;
             if !(300..400).contains(&reply.status) {
-                return Err(format!("GitHub answered {} where a redirect was expected", reply.status));
+                return Err(i18n::Message::new("update.github_answered_redirect", &[&reply.status.to_string()]));
             }
-            reply.location.as_deref().and_then(update::tag_from_location).ok_or_else(|| "GitHub names no release yet".to_string())?
+            reply.location.as_deref().and_then(update::tag_from_location).ok_or_else(|| i18n::Message::new("update.github_no_release", &[]))?
         } else {
             let reply = get(api, &session, &update::feed_url(), update::MAX_FEED, deadline)?;
             if reply.status != 200 {
-                return Err(format!("GitHub answered {} for the releases feed", reply.status));
+                return Err(i18n::Message::new("update.github_answered_feed", &[&reply.status.to_string()]));
             }
-            update::newest_in_feed(&String::from_utf8_lossy(&reply.body), channel).ok_or_else(|| "GitHub lists no release yet".to_string())?
+            update::newest_in_feed(&String::from_utf8_lossy(&reply.body), channel).ok_or_else(|| i18n::Message::new("update.github_no_feed_release", &[]))?
         };
         if !update::is_newer(latest) {
             return Ok(latest);
@@ -302,8 +303,8 @@ pub fn latest_version(channel: Channel) -> Result<Version, String> {
             let status = get(api, &session, &url, 0, deadline)?.status;
             match update::asset_present(status) {
                 Some(true) => {}
-                Some(false) => return Version::current().ok_or_else(|| "the running version is unreadable".to_string()),
-                None => return Err(format!("GitHub answered {status} for {url}")),
+                Some(false) => return Version::current().ok_or_else(|| i18n::Message::new("update.running_version_unreadable", &[])),
+                None => return Err(i18n::Message::new("update.github_answered_url", &[&status.to_string(), &url])),
             }
         }
         Ok(latest)
@@ -312,7 +313,7 @@ pub fn latest_version(channel: Channel) -> Result<Version, String> {
 
 /// `url`'s body, following redirects (GitHub hands release files to its asset hosts) but
 /// only ever to https addresses.
-fn download(api: &Api, session: &Handle, url: &str, cap: usize) -> Result<Vec<u8>, String> {
+fn download(api: &Api, session: &Handle, url: &str, cap: usize) -> Result<Vec<u8>, i18n::Message> {
     let deadline = Instant::now() + DOWNLOAD_TIME;
     let mut url = url.to_string();
     for _ in 0..=MAX_REDIRECTS {
@@ -321,13 +322,13 @@ fn download(api: &Api, session: &Handle, url: &str, cap: usize) -> Result<Vec<u8
             200 => return Ok(reply.body),
             301 | 302 | 303 | 307 | 308 => {
                 let next = reply.location.as_deref().and_then(|l| update::resolve_location(&url, l));
-                url = next.ok_or_else(|| "a redirect led somewhere other than https".to_string())?;
+                url = next.ok_or_else(|| i18n::Message::new("update.redirect_not_https", &[]))?;
             }
-            404 => return Err(format!("{url} isn't on GitHub (is the release still being published?)")),
-            s => return Err(format!("GitHub answered {s} for {url}")),
+            404 => return Err(i18n::Message::new("update.not_on_github", &[&url])),
+            s => return Err(i18n::Message::new("update.github_answered_url", &[&s.to_string(), &url])),
         }
     }
-    Err("too many redirects".to_string())
+    Err(i18n::Message::new("update.too_many_redirects", &[]))
 }
 
 // Update now.
@@ -348,7 +349,7 @@ impl ReleaseSource for GitHub {
         false
     }
 
-    fn version(&mut self, progress: &mut dyn FnMut(Progress)) -> Result<Version, String> {
+    fn version(&mut self, progress: &mut dyn FnMut(Progress)) -> Result<Version, i18n::Message> {
         if let Some(v) = self.known {
             return Ok(v);
         }
@@ -358,7 +359,7 @@ impl ReleaseSource for GitHub {
         Ok(v)
     }
 
-    fn files(&mut self, version: Version, progress: &mut dyn FnMut(Progress)) -> Result<Files, String> {
+    fn files(&mut self, version: Version, progress: &mut dyn FnMut(Progress)) -> Result<Files, i18n::Message> {
         fetch(version, progress)
     }
 }
@@ -369,12 +370,13 @@ struct Window<'a>(&'a dyn Fn(&str));
 
 impl FrontEnd for Window<'_> {
     fn progress(&mut self, step: Progress) {
-        match step {
-            Progress::Downloading(v) => (self.0)(&format!("Downloading Quickloop {v}...")),
-            Progress::CheckingDownload => (self.0)("Checking the download..."),
-            Progress::Installing(_) => (self.0)("Installing..."),
-            _ => {}
-        }
+        let line = match step {
+            Progress::Downloading(v) => i18n::tf("admin_update.downloading", &[&v.to_string()]),
+            Progress::CheckingDownload => i18n::t("admin_update.checking_download").to_string(),
+            Progress::Installing(_) => i18n::t("update.installing").to_string(),
+            _ => return,
+        };
+        (self.0)(&line);
     }
 
     fn before_swap(&mut self) {
@@ -386,7 +388,7 @@ impl FrontEnd for Window<'_> {
 
 fn install(version: Version, debug: bool, status: &dyn Fn(&str)) -> Outcome {
     // The exe's path now: once quickloop.exe is renamed aside this process's own name moves.
-    let Ok(exe) = std::env::current_exe() else { return Outcome::Failed("can't find quickloop.exe".to_string()) };
+    let Ok(exe) = std::env::current_exe() else { return Outcome::Failed(i18n::t("update.no_exe").to_string()) };
     // This is the user's own update, so the Helper that takes over deletes the `.old` files
     // (`update_cleanup`). It sees this named object, held until we return (that is, until
     // the new Helper has been seen, or the wait below has ended), and no administrator's
@@ -398,9 +400,9 @@ fn install(version: Version, debug: bool, status: &dyn Fn(&str)) -> Outcome {
         // What it left alone (a LICENSE.txt that isn't quickloop's) is no failure.
         run::Outcome::Installed { .. } => {}
         run::Outcome::NotQuickloopCopy | run::Outcome::NotWritable { .. } => return Outcome::CantUpdateHere,
-        run::Outcome::UpToDate(v) => return Outcome::Nothing(format!("Quickloop {v} is already installed.")),
-        run::Outcome::Older(v) => return Outcome::Nothing(format!("Quickloop {v} is older than this copy, so it wasn't installed.")),
-        run::Outcome::NoRelease { why, .. } | run::Outcome::Failed { why, .. } | run::Outcome::NoPrevious(why) => return Outcome::Failed(why),
+        run::Outcome::UpToDate(v) => return Outcome::Nothing(i18n::tf("update.already_installed_ui", &[&v.to_string()])),
+        run::Outcome::Older(v) => return Outcome::Nothing(i18n::tf("update.older_ui", &[&v.to_string()])),
+        run::Outcome::NoRelease { why, .. } | run::Outcome::Failed { why, .. } | run::Outcome::NoPrevious(why) => return Outcome::Failed(why.to_string()),
         run::Outcome::RolledBack => {}
     }
     // The Helper sees quickloop.exe change and starts the new one itself (`self_watch`); all that is
@@ -411,7 +413,7 @@ fn install(version: Version, debug: bool, status: &dyn Fn(&str)) -> Outcome {
     if !helper_folder(old_helper).zip(ours).is_some_and(|(theirs, ours)| run::same_folder(&theirs, ours)) {
         return Outcome::OtherCopy;
     }
-    status("Restarting...");
+    status(i18n::t("update.restarting"));
     if !wait_for_new_helper(old_helper) {
         return Outcome::HelperStuck;
     }
@@ -432,7 +434,7 @@ impl Drop for Hold {
 }
 
 /// The release's four files, downloaded and checked against `SHA256SUMS.txt`.
-pub fn fetch(version: Version, progress: &mut dyn FnMut(Progress)) -> Result<Files, String> {
+pub fn fetch(version: Version, progress: &mut dyn FnMut(Progress)) -> Result<Files, i18n::Message> {
     let api = api()?;
     let session = unsafe { session(api)? };
     progress(Progress::Downloading(version));

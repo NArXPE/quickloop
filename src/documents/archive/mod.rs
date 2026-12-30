@@ -3,8 +3,8 @@
 //! not) or disc image is copied to a temporary file, capped at [`listing::INSIDE_CAP`], and
 //! previewed in the listing's place until Back (see `listing::Extract`). RAR files only list.
 //!
-//! - Zip, and the packages that are zips under another name (jar, apk, nupkg, vsix, whl, cbz,
-//!   appx, msix...): only the central directory at the end of the file is read, straight from
+//! - Zip, and the packages that are zips under another name (jar, aab, xapk, nupkg, vsix, whl,
+//!   cbz, appx, msix...): only the central directory at the end of the file is read, straight from
 //!   a memory map and one entry at a time, so a zip of any size costs the pages of its
 //!   directory that are listed. Nothing is decompressed until a file is opened.
 //! - RAR (4 and 5): the block headers are walked through the map; file data is skipped,
@@ -24,6 +24,7 @@
 use std::{collections::HashMap, path::Path, sync::Arc};
 
 use crate::documents::FileBytes;
+use crate::i18n;
 
 use super::{
     listing::{self, Cost, End, Entry, Whole},
@@ -44,7 +45,6 @@ pub const EXTENSIONS: &[&str] = &[
     "jar",
     "war",
     "ear",
-    "apk",
     "aab",
     "xapk",
     "nupkg",
@@ -118,8 +118,6 @@ fn kind_of(b: &[u8]) -> Option<Kind> {
     }
 }
 
-const EMPTY: &str = "This archive is empty";
-
 const EOCD: u32 = 0x0605_4b50;
 const EOCD64_LOCATOR: u32 = 0x0706_4b50;
 const EOCD64: u32 = 0x0606_4b50;
@@ -131,13 +129,14 @@ fn open(path: &Path, ctx: &OpenContext) -> Result<Box<dyn Document>, String> {
     // Many files that aren't disc images end in .img (disk images, firmware, pictures): those
     // show as if no format claimed them.
     let img = crate::documents::has_extension(path, "img");
-    let file = crate::documents::file_access::open(path).map_err(|e| format!("This archive can't be read: {e}"))?;
-    let len = file.metadata().map_err(|e| format!("This archive can't be read: {e}"))?.len();
+    let unreadable = |e: &dyn std::fmt::Display| i18n::tf("archive.cant_read", &[&e.to_string()]);
+    let file = crate::documents::file_access::open(path).map_err(|e| unreadable(&e))?;
+    let len = file.metadata().map_err(|e| unreadable(&e))?.len();
     if len == 0 {
-        return if img { Ok(crate::documents::unclaimed(path, ctx)) } else { Err("This file is empty".to_string()) };
+        return if img { Ok(crate::documents::unclaimed(path, ctx)) } else { Err(i18n::t("archive.file_empty").to_string()) };
     }
     // SAFETY: read-only map; a file truncated under us faults like any other read error would.
-    let map = crate::documents::map_file(file.file(), ctx).map_err(|e| format!("This archive can't be read: {e}"))?;
+    let map = crate::documents::map_file(file.file(), ctx).map_err(|e| unreadable(&e))?;
     let kind = kind_of(&map);
     if img && kind != Some(Kind::Iso) {
         drop(map);
@@ -149,19 +148,19 @@ fn open(path: &Path, ctx: &OpenContext) -> Result<Box<dyn Document>, String> {
             let extract: listing::Extract = Arc::new(move |wanted, limit, sink| extract_zip(&p, wanted, limit, sink));
             let p = path.to_path_buf();
             let again: listing::Again = Arc::new(move || Ok(Box::new(Entries::new(reopen(&p)?)?)));
-            Ok(listing::new_with(Entries::new(map)?, Cost::Cheap, "zip", "This zip file is empty", ctx, Some(extract), Some(again)))
+            Ok(listing::new_with(Entries::new(map)?, Cost::Cheap, "zip", i18n::t("archive.zip_empty"), ctx, Some(extract), Some(again)))
         }
         Some(Kind::SevenZ) => {
             let p = path.to_path_buf();
             let extract: listing::Extract = Arc::new(move |wanted, limit, sink| sevenz::extract(&p, wanted, limit, sink));
             let p = path.to_path_buf();
             let again: listing::Again = Arc::new(move || Ok(Box::new(Whole(sevenz::entries(&reopen(&p)?)?.into_iter()))));
-            Ok(listing::new_with(Whole(sevenz::entries(&map)?.into_iter()), Cost::Cheap, "7z", EMPTY, ctx, Some(extract), Some(again)))
+            Ok(listing::new_with(Whole(sevenz::entries(&map)?.into_iter()), Cost::Cheap, "7z", i18n::t("archive.empty"), ctx, Some(extract), Some(again)))
         }
         Some(Kind::Rar) => {
             let p = path.to_path_buf();
             let again: listing::Again = Arc::new(move || Ok(Box::new(rar::Entries::new(reopen(&p)?)?)));
-            Ok(listing::new_with(rar::Entries::new(map)?, Cost::Cheap, "rar", EMPTY, ctx, None, Some(again)))
+            Ok(listing::new_with(rar::Entries::new(map)?, Cost::Cheap, "rar", i18n::t("archive.empty"), ctx, None, Some(again)))
         }
         Some(Kind::Tar) => {
             let p = path.to_path_buf();
@@ -169,24 +168,33 @@ fn open(path: &Path, ctx: &OpenContext) -> Result<Box<dyn Document>, String> {
             let p = path.to_path_buf();
             let again: listing::Again = Arc::new(move || Ok(Box::new(tar::Entries::new(stream::MapReader::new(reopen(&p)?.into())))));
             // Its headers are spread through the whole file: past the first ones, only on "Show all".
-            Ok(listing::new_with(tar::Entries::new(stream::MapReader::new(map.into())), Cost::Headers, "tar", EMPTY, ctx, Some(extract), Some(again)))
+            Ok(listing::new_with(
+                tar::Entries::new(stream::MapReader::new(map.into())),
+                Cost::Headers,
+                "tar",
+                i18n::t("archive.empty"),
+                ctx,
+                Some(extract),
+                Some(again),
+            ))
         }
         Some(Kind::Iso) => {
             let p = path.to_path_buf();
             let extract: listing::Extract = Arc::new(move |wanted, limit, sink| iso::extract(&p, wanted, limit, sink));
             let p = path.to_path_buf();
             let again: listing::Again = Arc::new(move || Ok(Box::new(iso::entries(reopen(&p)?)?)));
-            Ok(listing::new_with(iso::entries(map)?, Cost::Cheap, "iso", "This disc image is empty", ctx, Some(extract), Some(again)))
+            Ok(listing::new_with(iso::entries(map)?, Cost::Cheap, "iso", i18n::t("archive.disc_empty"), ctx, Some(extract), Some(again)))
         }
         Some(k @ (Kind::Gzip | Kind::Xz | Kind::Bzip2)) => stream::open(map, k, path, ctx),
-        None => Err("This isn't an archive Quickloop can list, or it is damaged".to_string()),
+        None => Err(i18n::t("archive.unsupported").to_string()),
     }
 }
 
 /// Maps the archive at `p` again (for "Show all", or to copy a file out of a tar).
 fn reopen(p: &Path) -> Result<FileBytes, String> {
-    let file = crate::documents::file_access::open(p).map_err(|e| format!("This archive can't be read: {e}"))?;
-    crate::documents::map_file(file.file(), &OpenContext::default()).map_err(|e| format!("This archive can't be read: {e}"))
+    let unreadable = |e: &dyn std::fmt::Display| i18n::tf("archive.cant_read", &[&e.to_string()]);
+    let file = crate::documents::file_access::open(p).map_err(|e| unreadable(&e))?;
+    crate::documents::map_file(file.file(), &OpenContext::default()).map_err(|e| unreadable(&e))
 }
 
 /// The central directory's entries, read lazily from the map. Folders are skipped: every file
@@ -209,7 +217,7 @@ pub(super) fn u64_at(b: &[u8], i: usize) -> Option<u64> {
 
 impl Entries {
     pub fn new(map: FileBytes) -> Result<Entries, String> {
-        let (pos, end, _) = directory(&map).ok_or("This isn't a zip file, or it is damaged")?;
+        let (pos, end, _) = directory(&map).ok_or_else(|| i18n::t("archive.not_zip"))?;
         Ok(Entries { map, pos, end })
     }
 }
@@ -362,9 +370,10 @@ impl Iterator for Entries {
 /// deflated, as nearly every zip is. The directory is read once, then each file straight from
 /// the map.
 fn extract_zip(path: &Path, wanted: &[String], limit: u64, sink: listing::Sink<'_>) -> Result<(), String> {
-    let file = crate::documents::file_access::open(path).map_err(|e| format!("This archive can't be read: {e}"))?;
-    let map = crate::documents::map_file(file.file(), &OpenContext::default()).map_err(|e| format!("This archive can't be read: {e}"))?;
-    let (mut pos, end, shift) = directory(&map).ok_or("This isn't a zip file, or it is damaged")?;
+    let unreadable = |e: &dyn std::fmt::Display| i18n::tf("archive.cant_read", &[&e.to_string()]);
+    let file = crate::documents::file_access::open(path).map_err(|e| unreadable(&e))?;
+    let map = crate::documents::map_file(file.file(), &OpenContext::default()).map_err(|e| unreadable(&e))?;
+    let (mut pos, end, shift) = directory(&map).ok_or_else(|| i18n::t("archive.not_zip"))?;
     let b = &map[..end];
     let mut found: HashMap<&str, Record> = HashMap::new();
     while found.len() < wanted.len() {
@@ -378,7 +387,7 @@ fn extract_zip(path: &Path, wanted: &[String], limit: u64, sink: listing::Sink<'
     for w in wanted {
         let Some(r) = found.remove(w.as_str()) else { continue };
         if r.encrypted {
-            sink(w, Err("This file is encrypted in the archive".to_string()))?;
+            sink(w, Err(i18n::t("archive.file_encrypted").to_string()))?;
             continue;
         }
         if r.size > limit {
@@ -392,13 +401,13 @@ fn extract_zip(path: &Path, wanted: &[String], limit: u64, sink: listing::Sink<'
             map.get(data_at..data_at.checked_add(usize::try_from(r.packed).ok()?)?)
         });
         let Some(mut data) = data else {
-            sink(w, Err("This archive is damaged".to_string()))?;
+            sink(w, Err(i18n::t("archive.damaged").to_string()))?;
             continue;
         };
         match r.method {
             0 => sink(w, Ok(&mut data))?,
             8 => sink(w, Ok(&mut flate2::read::DeflateDecoder::new(data)))?,
-            m => sink(w, Err(format!("This file is packed in a way Quickloop can't unpack (zip method {m})")))?,
+            m => sink(w, Err(i18n::tf("archive.unsupported_method", &[&m.to_string()])))?,
         }
     }
     Ok(())

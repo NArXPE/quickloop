@@ -73,7 +73,7 @@ impl Source for Webp {
 
     fn render_page(&mut self, index: usize, full: Size, src: Rect, bg: Color) -> Result<Bitmap, String> {
         if index != 0 {
-            return Err("This image has one page".to_string());
+            return Err(crate::i18n::t("webp.one_page").to_string());
         }
         if self.full.is_none() {
             self.full = Some(self.decode_full()?);
@@ -84,7 +84,7 @@ impl Source for Webp {
 }
 
 fn unreadable(e: image_webp::DecodingError) -> String {
-    format!("Cannot read this WebP picture: {e}")
+    crate::i18n::tf("webp.cant_read", &[&e.to_string()])
 }
 
 /// A decoded picture: premultiplied BGRA, top-down rows.
@@ -99,11 +99,11 @@ impl Pixels {
         let mut decoder = WebPDecoder::new(r).map_err(unreadable)?;
         let (w, h) = decoder.dimensions();
         if w as u64 * h as u64 > MAX_PIXELS {
-            return Err(format!("This WebP picture is too large to preview ({w} x {h})"));
+            return Err(crate::i18n::tf("webp.too_large_size", &[&w.to_string(), &h.to_string()]));
         }
         let (width, height) = (w as usize, h as usize);
         let alpha = decoder.has_alpha();
-        let used = decoder.output_buffer_size().ok_or("This WebP picture is too large to preview")?;
+        let used = decoder.output_buffer_size().ok_or_else(|| crate::i18n::t("webp.too_large"))?;
         // One buffer for both steps: RGB(A) decoded into its start, then spread to BGRA.
         let mut pbgra = vec![0u8; width * height * 4];
         decoder.read_image(&mut pbgra[..used]).map_err(unreadable)?;

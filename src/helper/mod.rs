@@ -22,9 +22,6 @@ pub mod grant;
 pub mod intake;
 pub mod runtime;
 
-/// What [`Event::PipeHeldElsewhere`] tells the user.
-pub const PIPE_ELSEWHERE_NOTICE: &str = "Another account holds your QuickLook pipe, so RustyFiles, Arke and other apps that use it won't reach quickloop.";
-
 /// One Helper per user session. Named objects under `Local\` live in the
 /// session's own namespace, so each user on a Shared host gets their own Helper. The
 /// Viewer's names are in [`crate::handover`].
@@ -326,7 +323,7 @@ pub fn issues_url() -> String {
 pub fn experimental_notice(apps: &[&str]) -> String {
     let joined = match apps {
         [one] => one.to_string(),
-        [rest @ .., last] => format!("{} and {last}", rest.join(", ")),
+        [rest @ .., last] => crate::i18n::tf("helper.and", &[&rest.join(", "), last]),
         [] => String::new(),
     };
     crate::i18n::tf("helper.experimental", &[&joined, &issues_url()])
@@ -338,9 +335,6 @@ pub fn elevated_notice(m: FileManager) -> String {
     let how = if m == FileManager::Everything { crate::i18n::t("helper.elevated_how_everything") } else { crate::i18n::t("helper.elevated_how") };
     crate::i18n::tf("helper.elevated", &[name, how])
 }
-
-/// The notice for a refused pin.
-pub const PIN_LIMIT_NOTICE: &str = "3 previews are already pinned. Close or unpin one to pin another.";
 
 /// The tray menu's items.
 #[derive(Clone, Debug, PartialEq, Eq)]

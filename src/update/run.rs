@@ -8,6 +8,7 @@
 use std::path::{Path, PathBuf};
 
 use super::{exit, install_with, latest_step, open_local, rollback as roll_back, Files, InstallError, LatestStep, RollbackError, Version};
+use crate::i18n;
 
 /// Where a release comes from.
 pub trait ReleaseSource {
@@ -18,9 +19,9 @@ pub trait ReleaseSource {
     /// is newer than this copy.
     fn chosen(&self) -> bool;
     /// The version it offers.
-    fn version(&mut self, progress: &mut dyn FnMut(Progress)) -> Result<Version, String>;
+    fn version(&mut self, progress: &mut dyn FnMut(Progress)) -> Result<Version, i18n::Message>;
     /// That version's four files, checked against its `SHA256SUMS.txt`.
-    fn files(&mut self, version: Version, progress: &mut dyn FnMut(Progress)) -> Result<Files, String>;
+    fn files(&mut self, version: Version, progress: &mut dyn FnMut(Progress)) -> Result<Files, i18n::Message>;
 }
 
 /// What a front end is told as the run goes; each says it its own way (or not at all).
@@ -55,7 +56,7 @@ pub enum Outcome {
     /// The source couldn't give a release (`chosen`: it was a zip, else GitHub).
     NoRelease {
         chosen: bool,
-        why: String,
+        why: i18n::Message,
     },
     /// The latest release is the one installed: nothing was done.
     UpToDate(Version),
@@ -68,7 +69,7 @@ pub enum Outcome {
     /// Anything else; whatever moved was put back (or the text says it couldn't be).
     Failed {
         to: Option<Version>,
-        why: String,
+        why: i18n::Message,
     },
     /// Installed; `left_alone` names files that weren't quickloop's to replace.
     Installed {
@@ -76,7 +77,7 @@ pub enum Outcome {
         left_alone: Vec<String>,
     },
     /// Rollback with no previous version beside quickloop.exe.
-    NoPrevious(String),
+    NoPrevious(i18n::Message),
     RolledBack,
 }
 
@@ -99,13 +100,13 @@ impl Outcome {
         let v = |v: &Option<Version>| v.map_or_else(|| "?".to_string(), |v| v.to_string());
         let (to, result) = match self {
             Outcome::NotQuickloopCopy => ("?".to_string(), "failed: not a quickloop.exe copy".to_string()),
-            Outcome::NoRelease { why, .. } => ("?".to_string(), format!("failed: {why}")),
+            Outcome::NoRelease { why, .. } => ("?".to_string(), format!("failed: {}", why.canonical())),
             Outcome::UpToDate(to) => (to.to_string(), "already up to date".to_string()),
             Outcome::Older(to) => (to.to_string(), "failed: latest release is older than the installed one".to_string()),
             Outcome::NotWritable { to } => (v(to), "failed: folder not writable".to_string()),
-            Outcome::Failed { to, why } => (v(to), format!("failed: {why}")),
+            Outcome::Failed { to, why } => (v(to), format!("failed: {}", why.canonical())),
             Outcome::Installed { to, .. } => (to.to_string(), "ok".to_string()),
-            Outcome::NoPrevious(why) => ("previous".to_string(), format!("failed: {why}")),
+            Outcome::NoPrevious(why) => ("previous".to_string(), format!("failed: {}", why.canonical())),
             Outcome::RolledBack => ("previous".to_string(), "ok".to_string()),
         };
         (if rollback { "previous".to_string() } else { to }, result)
@@ -212,14 +213,14 @@ impl ReleaseSource for LocalZip {
     }
 
     /// Checks and unpacks the zip: its version is the one its top folder names.
-    fn version(&mut self, progress: &mut dyn FnMut(Progress)) -> Result<Version, String> {
+    fn version(&mut self, progress: &mut dyn FnMut(Progress)) -> Result<Version, i18n::Message> {
         progress(Progress::CheckingZip(&self.path));
         let (version, files) = open_local(&self.path)?;
         self.files = Some(files);
         Ok(version)
     }
 
-    fn files(&mut self, _: Version, _: &mut dyn FnMut(Progress)) -> Result<Files, String> {
-        self.files.take().ok_or_else(|| "the zip wasn't read".to_string())
+    fn files(&mut self, _: Version, _: &mut dyn FnMut(Progress)) -> Result<Files, i18n::Message> {
+        self.files.take().ok_or_else(|| i18n::Message::new("update.zip_not_read", &[]))
     }
 }

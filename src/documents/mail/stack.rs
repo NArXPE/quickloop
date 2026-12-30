@@ -31,6 +31,7 @@ use crate::documents::{
     theme::Palette,
     Align, Color, Document, Embedded, Frame, Item, Measure, OpenContext, Rect, Size, TextStyle, Viewport,
 };
+use crate::i18n;
 
 const BAR_BG: Color = Color::hex(0x3C3C3C);
 const SUB_BAR_BG: Color = Color::hex(0x5A5A5A);
@@ -268,7 +269,7 @@ impl MailDocument {
             let Attachment { name, size, content, .. } = a;
             match content {
                 Content::Message(nested) => {
-                    self.push(Kind::Bar { title: name, detail: "Attached email".to_string(), sub: false }, lab, Some(id));
+                    self.push(Kind::Bar { title: name, detail: i18n::t("mail.attached_email").to_string(), sub: false }, lab, Some(id));
                     self.add_message(*nested, depth + 1, lab, top_total);
                 }
                 Content::Data(copier) => {
@@ -297,7 +298,7 @@ impl MailDocument {
                 Err(e) => err = Some(e),
             }
         }
-        Err(format!("Couldn't copy the attachment out: {}", err.map(|e| e.to_string()).unwrap_or_default()))
+        Err(i18n::tf("mail.cant_copy_attachment", &[&err.map(|e| e.to_string()).unwrap_or_default()]))
     }
 
     /// Opens pending section `i` in place (a workbook's later sheets become sections of their own).
@@ -308,7 +309,7 @@ impl MailDocument {
             name: p.name.clone(),
             details: {
                 let ext = Path::new(&p.name).extension().map(|e| e.to_string_lossy().to_uppercase());
-                let kind = ext.map_or("File".to_string(), |e| format!("{e} file"));
+                let kind = ext.map_or_else(|| i18n::t("mail.file").to_string(), |e| i18n::tf("mail.file_kind", &[&e]));
                 format!("{kind}  \u{b7}  {}", size_text(p.size))
             },
             reason,
@@ -326,7 +327,7 @@ impl MailDocument {
 
         let path = Path::new(&p.name);
         let kind = if p.size > MAX_ATTACHMENT {
-            card("Too large to preview inside the email (over 50 MB): open the attachment to see it".to_string())
+            card(i18n::t("mail.too_large_inline").to_string())
         } else if let Err(reason) = documents::embeddable(path) {
             // Nothing to write out for a file with no preview.
             card(reason)
@@ -370,12 +371,12 @@ impl MailDocument {
         // reach the file system.
         let ext: String = ext.chars().filter(char::is_ascii_alphanumeric).take(8).collect();
         let file = dir.join(format!("{i}.{ext}"));
-        let copier = p.copier.as_ref().ok_or("This attachment has no data")?;
+        let copier = p.copier.as_ref().ok_or_else(|| i18n::t("mail.attachment_no_data"))?;
         // create_new: never write over (or later delete) a file this preview did not make.
         let f = File::options().write(true).create_new(true).open(&file);
-        let mut w = BufWriter::new(f.map_err(|e| format!("Couldn't copy the attachment out: {e}"))?);
+        let mut w = BufWriter::new(f.map_err(|e| i18n::tf("mail.cant_copy_attachment", &[&e.to_string()]))?);
         self.written.push(file.clone());
-        copier(&mut w).and_then(|_| w.flush()).map_err(|e| format!("Couldn't read the attachment: {e}"))?;
+        copier(&mut w).and_then(|_| w.flush()).map_err(|e| i18n::tf("mail.cant_read_attachment", &[&e.to_string()]))?;
         Ok(file)
     }
 
@@ -468,7 +469,7 @@ fn chip_text(a: &Attachment) -> String {
 fn header_blocks(fields: &Fields, pal: &Palette) -> Vec<Block> {
     let Fields { subject, from, to, cc, date, extra } = fields;
     let mut blocks = Vec::new();
-    let subject = if subject.trim().is_empty() { "(no subject)" } else { subject.trim() };
+    let subject = if subject.trim().is_empty() { i18n::t("mail.no_subject") } else { subject.trim() };
     let title = RunStyle { bold: Some(true), size_pt: Some(14.0), ..RunStyle::default() };
     blocks.push(Block::Para(Para { inlines: vec![Inline::Text(subject.to_string(), title)], after: 100, mark: title, ..Para::default() }));
     let label = RunStyle { size_pt: Some(9.0), color: Some(pal.label), ..RunStyle::default() };
@@ -672,7 +673,7 @@ impl Document for MailDocument {
                     f.fill(clip, pal.paper);
                     let s = TextStyle::sized(vp.px(12)).colored(Color::hex(0x808080));
                     let lh = m.line_height(&s);
-                    f.text(Rect::new(vp.px(MARGIN_X), y - top + vp.px(MARGIN_Y), vp.width, lh), format!("Loading {}\u{2026}", p.name), s);
+                    f.text(Rect::new(vp.px(MARGIN_X), y - top + vp.px(MARGIN_Y), vp.width, lh), i18n::tf("mail.loading", &[&p.name]), s);
                 }
                 Kind::Card { name, details, reason } => {
                     // Like a File card.
@@ -723,10 +724,8 @@ impl Document for MailDocument {
                     if nh > 0 {
                         // Rows for anything whose cells can be selected (a sheet, a CSV).
                         let text = match doc.selectable().kind() {
-                            documents::select::Kind::Cells => {
-                                format!("Only the first {ATTACHMENT_ROWS} rows are shown here: open the attachment to see the rest")
-                            }
-                            _ => "Only the first part is shown here: open the attachment to see the rest".to_string(),
+                            documents::select::Kind::Cells => i18n::tf("mail.only_first_rows", &[&ATTACHMENT_ROWS.to_string()]),
+                            _ => i18n::t("mail.only_first_part").to_string(),
                         };
                         note(&mut f, Rect::new(0, y + doc_h - top, vp.width, nh), &text, vp, m, &pal);
                     }

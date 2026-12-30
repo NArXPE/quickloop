@@ -10,6 +10,8 @@ use std::{collections::HashMap, io::Read, path::Path};
 
 use cfb::CompoundFile;
 
+use crate::i18n;
+
 use super::{
     cards::{Cards, Source},
     Document, Format, OpenContext,
@@ -43,8 +45,8 @@ const USER_EDIT: u16 = 0x0FF5;
 const PERSIST_DIR: u16 = 0x1772;
 
 fn open(path: &Path, ctx: &OpenContext) -> Result<Box<dyn Document>, String> {
-    let bad = || "This isn't a PowerPoint 97-2003 presentation, or it is damaged".to_string();
-    let file = crate::documents::file_access::open(path).map_err(|e| format!("This file can't be read: {e}"))?;
+    let bad = || i18n::t("ppt.damaged").to_string();
+    let file = crate::documents::file_access::open(path).map_err(|e| i18n::tf("ppt.cant_read", &[&e.to_string()]))?;
     let mut cf = CompoundFile::open(file).map_err(|_| bad())?;
     let read = |cf: &mut CompoundFile<crate::documents::file_access::Opened>, name: &str| -> Option<Vec<u8>> {
         let mut s = cf.open_stream(name).ok()?;
@@ -64,12 +66,12 @@ fn open(path: &Path, ctx: &OpenContext) -> Result<Box<dyn Document>, String> {
         card(&mut cards, i + 1, s);
     }
     if slides.is_empty() {
-        cards.start(None, "No slides");
+        cards.start(None, i18n::t("ppt.no_slides"));
     } else if slides.len() > cap {
         if !ctx.show_all {
             cards.stopped_after(cap, slides.len());
         }
-        cards.footer(&format!("Only the first {} slides are shown", super::locale::thousands(cap as u64)));
+        cards.footer(&i18n::tf("ppt.only_first", &[&super::locale::thousands(cap as u64)]));
     }
     Ok(cards.document("ppt", Source::Owned(Vec::new()), ctx.host))
 }
@@ -158,10 +160,10 @@ fn text_of(b: &[u8], kind: u16, body: std::ops::Range<usize>) -> String {
 
 /// The slides of a presentation, from its Current User and PowerPoint Document streams.
 pub fn slides(user: &[u8], doc: &[u8]) -> Result<Vec<Slide>, String> {
-    let bad = || "This isn't a PowerPoint 97-2003 presentation, or it is damaged".to_string();
+    let bad = || i18n::t("ppt.damaged").to_string();
     let token = u32_at(user, 12).ok_or_else(bad)?;
     if token == 0xF3D1_C4DF {
-        return Err("This presentation is password protected".to_string());
+        return Err(i18n::t("ppt.password").to_string());
     }
     let mut edit = u32_at(user, 16).ok_or_else(bad)? as usize;
     // The persist directory: newest edit first, so the first offset seen for an id wins.
@@ -298,8 +300,8 @@ fn collect(b: &[u8], body: std::ops::Range<usize>, listed: &Slide, out: &mut Sli
 
 fn card(cards: &mut Cards, n: usize, slide: &Slide) {
     let title = slide.iter().find(|(k, _)| *k == Kind::Title).map(|(_, t)| clean(t)).unwrap_or_default();
-    let kicker = format!("SLIDE {n}");
-    cards.start(Some(&kicker), if title.is_empty() { "(No title)" } else { &title });
+    let kicker = i18n::tf("ppt.slide", &[&n.to_string()]);
+    cards.start(Some(&kicker), if title.is_empty() { i18n::t("ppt.no_title") } else { &title });
     let mut skipped_title = false;
     for (k, t) in slide {
         if *k == Kind::Title && !skipped_title {

@@ -15,6 +15,7 @@ use super::{
     media::PlayKey,
     theme, Align, Color, Document, Frame, Item, Measure, OpenContext, Rect, Selectable, Size, TextStyle, Viewport,
 };
+use crate::i18n;
 
 /// Opens a file with its links judged by the given [`Check`].
 pub type OpenChecked = fn(&Path, &OpenContext, Arc<Check>) -> Result<Box<dyn Document>, String>;
@@ -146,8 +147,8 @@ impl LinkStrip {
     fn names(&self) -> String {
         match self.servers.as_slice() {
             [one] => short(one),
-            [a, b] => format!("{} and {}", short(a), short(b)),
-            [first, rest @ ..] => format!("{} and {} more", short(first), rest.len()),
+            [a, b] => i18n::tf("link_strip.names_two", &[&short(a), &short(b)]),
+            [first, rest @ ..] => i18n::tf("link_strip.names_more", &[&short(first), &rest.len().to_string()]),
             [] => String::new(),
         }
     }
@@ -155,26 +156,20 @@ impl LinkStrip {
     fn lines(&self) -> (String, String) {
         let names = self.names();
         match self.state {
-            State::Asking => (
-                format!("Load only if you trust {names} and whoever sent you this file."),
-                "Windows will sign in to that computer as you, handing it your Windows sign-in.".to_string(),
-            ),
-            State::Waiting(_) => (format!("Answer Quickloop's question to load the pictures on {names}"), "It asks in a window of its own.".to_string()),
-            _ if self.failed.is_some() => (format!("Pictures on {names} couldn't be loaded"), self.failed.clone().unwrap_or_default()),
-            _ if self.from_internet => (
-                format!("Pictures on {names} weren't loaded"),
-                "This file came from the Internet. Opening them would send your Windows sign-in to that computer.".to_string(),
-            ),
-            _ => (format!("Pictures on {names} weren't loaded"), "Opening them sends your Windows sign-in to that computer.".to_string()),
+            State::Asking => (i18n::tf("link_strip.trust_ask", &[&names]), i18n::t("link_strip.sign_in").to_string()),
+            State::Waiting(_) => (i18n::tf("link_strip.waiting", &[&names]), i18n::t("link_strip.asks_own").to_string()),
+            _ if self.failed.is_some() => (i18n::tf("link_strip.failed", &[&names]), self.failed.clone().unwrap_or_default()),
+            _ if self.from_internet => (i18n::tf("link_strip.not_loaded", &[&names]), i18n::t("link_strip.internet").to_string()),
+            _ => (i18n::tf("link_strip.not_loaded", &[&names]), i18n::t("link_strip.sends_sign_in").to_string()),
         }
     }
 
     fn button_set(&self) -> &'static [(Button, &'static str)] {
         match self.state {
-            State::Asking => &[(Button::LoadAnyway, "Load anyway"), (Button::Cancel, "Cancel")],
-            State::Waiting(_) => &[(Button::Hide, "Hide")],
-            _ if self.from_internet || self.failed.is_some() => &[(Button::Hide, "Hide")],
-            _ => &[(Button::Load, "Load pictures"), (Button::Hide, "Hide")],
+            State::Asking => &[(Button::LoadAnyway, "link_strip.load_anyway"), (Button::Cancel, "link_strip.cancel")],
+            State::Waiting(_) => &[(Button::Hide, "link_strip.hide")],
+            _ if self.from_internet || self.failed.is_some() => &[(Button::Hide, "link_strip.hide")],
+            _ => &[(Button::Load, "link_strip.load_pictures"), (Button::Hide, "link_strip.hide")],
         }
     }
 
@@ -201,7 +196,8 @@ impl LinkStrip {
         let bh = ui.px(BUTTON_H);
         let by = top + (h - bh) / 2;
         let mut right = vp.width - pad;
-        for &(button, label) in self.button_set().iter().rev() {
+        for &(button, key) in self.button_set().iter().rev() {
+            let label = i18n::t(key);
             let bw = m.text_width(label, &style) + 2 * ui.px(BUTTON_PAD);
             let r = Rect::new(right - bw, by, bw, bh);
             let primary = matches!(button, Button::Load | Button::LoadAnyway);
@@ -344,6 +340,10 @@ impl Document for LinkStrip {
 
     fn page_scroll(&self, vp: &Viewport, page: usize) -> Option<i32> {
         self.inner.page_scroll(&self.above(vp), page)
+    }
+
+    fn toggle_outline(&mut self, vp: &Viewport, m: &dyn Measure) -> bool {
+        self.inner.toggle_outline(&self.above(vp), m)
     }
 
     fn media_key(&mut self, key: PlayKey) -> bool {
@@ -525,6 +525,32 @@ mod tests {
         let (mut doc, _, _) = strip(false);
         let vp = Viewport { text_only: true, ..Viewport::new(900, 600) };
         assert_eq!(doc.view(&vp, &FixedMeasure).texts(), vec!["first"]);
+    }
+
+    struct Outline(Rc<RefCell<bool>>);
+    impl Document for Outline {
+        fn kind(&self) -> &'static str {
+            "outline"
+        }
+        fn view(&mut self, vp: &Viewport, _m: &dyn Measure) -> Frame {
+            Frame::new(Color::WHITE, Size { width: vp.width, height: vp.height }, Steps::for_viewport(vp))
+        }
+        fn toggle_outline(&mut self, _vp: &Viewport, _m: &dyn Measure) -> bool {
+            let mut on = self.0.borrow_mut();
+            *on = !*on;
+            true
+        }
+    }
+
+    #[test]
+    fn outline_key_reaches_the_document_under_the_strip() {
+        let on = Rc::new(RefCell::new(false));
+        let mut doc = wrap(Box::new(Outline(on.clone())), vec![r"\\fs09".into()], false, Box::new(|_| Err(String::new())));
+        let vp = Viewport::new(900, 600);
+        assert!(doc.toggle_outline(&vp, &FixedMeasure));
+        assert!(*on.borrow());
+        assert!(doc.toggle_outline(&vp, &FixedMeasure));
+        assert!(!*on.borrow());
     }
 
     /// A strip whose reopen answers as a Viewer in an AppContainer does: the Helper is asking

@@ -50,6 +50,7 @@ use super::{
 };
 use crate::handover::CopyOutcome;
 use crate::host_frame::mix;
+use crate::i18n;
 
 /// Most entries shown; the rest are counted.
 pub const CAP: usize = 500;
@@ -217,7 +218,7 @@ pub fn extract_one(extract: &Extract, name: &str, out: &mut dyn std::io::Write) 
     if found {
         Ok(())
     } else {
-        Err("This file isn't in the archive any more".to_string())
+        Err(i18n::t("listing.file_not_in_archive").to_string())
     }
 }
 
@@ -227,19 +228,30 @@ pub const INSIDE_CAP: u64 = 256 << 20;
 /// Too large to copy out, said the same way by every archive.
 pub fn too_large(limit: u64) -> String {
     if limit >= 1 << 30 {
-        format!("Too large to copy out of the archive (over {} GB)", limit >> 30)
+        i18n::tf("listing.too_large_copy", &[&(limit >> 30).to_string()])
     } else {
-        format!("Too large to preview from inside the archive (over {} MB)", limit >> 20)
+        i18n::tf("listing.too_large_preview", &[&(limit >> 20).to_string()])
     }
 }
 
+/// Marks a [`Capped`] error so [`unpack_error`] passes its message through as it is.
+#[derive(Debug)]
+struct TooLarge(String);
+
+impl std::fmt::Display for TooLarge {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+impl std::error::Error for TooLarge {}
+
 /// The message for a failed unpack: the cap's own message when [`Capped`] stopped it.
 pub fn unpack_error(e: &std::io::Error) -> String {
-    let text = e.to_string();
-    if text.starts_with("Too large") {
-        text
+    if e.get_ref().is_some_and(|r| r.is::<TooLarge>()) {
+        e.to_string()
     } else {
-        format!("This file can't be unpacked: {text}")
+        i18n::tf("listing.unpack_error", &[&e.to_string()])
     }
 }
 
@@ -254,7 +266,7 @@ pub struct Capped<'a> {
 impl std::io::Write for Capped<'_> {
     fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
         if self.written + buf.len() as u64 > self.cap {
-            return Err(std::io::Error::other(too_large(self.cap)));
+            return Err(std::io::Error::other(TooLarge(too_large(self.cap))));
         }
         let n = self.out.write(buf)?;
         self.written += n as u64;
@@ -689,7 +701,7 @@ impl Listing {
                 Err(e) => err = Some(e),
             }
         }
-        Err(format!("Couldn't copy the file out: {}", err.map(|e| e.to_string()).unwrap_or_default()))
+        Err(i18n::tf("listing.copy_failed", &[&err.map(|e| e.to_string()).unwrap_or_default()]))
     }
 
     /// Copies file row `at` out and opens it in the listing's place. A file that can't be
@@ -702,13 +714,14 @@ impl Listing {
             // Each copy in a folder of its own, under (a safe form of) its own name, so a File
             // card or a window title shows the name it has in the archive.
             let folder = dir.join(self.copies.to_string());
-            std::fs::create_dir(&folder).map_err(|e| format!("Couldn't copy the file out: {e}"))?;
+            let copy_failed = |e: &dyn std::fmt::Display| i18n::tf("listing.copy_failed", &[&e.to_string()]);
+            std::fs::create_dir(&folder).map_err(|e| copy_failed(&e))?;
             let file = folder.join(safe_name(&name));
             // create_new: never write over (or later delete) a file this preview did not make.
-            let f = File::options().write(true).create_new(true).open(&file).map_err(|e| format!("Couldn't copy the file out: {e}"))?;
+            let f = File::options().write(true).create_new(true).open(&file).map_err(|e| copy_failed(&e))?;
             let mut w = BufWriter::new(f);
-            let extract = self.extract.as_ref().ok_or("This archive's files can't be opened")?;
-            let copied = extract_one(extract, &path, &mut w).and_then(|()| w.flush().map_err(|e| format!("Couldn't copy the file out: {e}")));
+            let extract = self.extract.as_ref().ok_or_else(|| i18n::t("listing.archive_cant_open"))?;
+            let copied = extract_one(extract, &path, &mut w).and_then(|()| w.flush().map_err(|e| copy_failed(&e)));
             drop(w);
             match copied {
                 Ok(()) => Ok(file),
@@ -790,7 +803,7 @@ impl Listing {
         let staging = self.temp_dir().and_then(|dir| {
             self.copies += 1;
             let staging = dir.join(format!("out-{}", self.copies));
-            std::fs::create_dir(&staging).map(|()| (dir, staging)).map_err(|e| format!("Couldn't unpack the files: {e}"))
+            std::fs::create_dir(&staging).map(|()| (dir, staging)).map_err(|e| i18n::tf("listing.unpack_files_failed", &[&e.to_string()]))
         });
         let (temp, staging) = match staging {
             Ok(s) => s,
@@ -808,15 +821,15 @@ impl Listing {
         start(self.bg, move || {
             let (files, skipped) = match unpack(&extract, &plan, &staging, &job) {
                 Ok(done) => done,
-                Err(e) => return job.finish(CopyState::Finished(format!("Couldn't unpack the files: {e}"))),
+                Err(e) => return job.finish(CopyState::Finished(i18n::tf("listing.unpack_files_failed", &[&e]))),
             };
             let note = match skipped.as_slice() {
                 [] => String::new(),
-                [one] => format!(". Not copied: {one}"),
-                [first, rest @ ..] => format!(". {} not copied, such as {first}", rest.len() + 1),
+                [one] => i18n::tf("listing.not_copied", &[one]),
+                [first, rest @ ..] => i18n::tf("listing.not_copied_many", &[&(rest.len() + 1).to_string(), first]),
             };
             if files == 0 {
-                return job.finish(CopyState::Finished(format!("Nothing was copied{note}")));
+                return job.finish(CopyState::Finished(i18n::tf("listing.nothing_copied", &[&note])));
             }
             // The Preview moved on while unpacking: no folder dialog for a file no longer
             // shown (whose Mark-of-the-Web the Helper may no longer know).
@@ -874,7 +887,7 @@ fn unpack(extract: &Extract, plan: &[(String, Vec<String>)], staging: &Path, job
             let p = dir.join(crate::copy_out::numbered(leaf, n));
             File::options().write(true).create_new(true).open(&p).ok().map(|f| (p, f))
         });
-        let Some((path, f)) = made else { return Err(format!("Couldn't unpack {shown}")) };
+        let Some((path, f)) = made else { return Err(i18n::tf("listing.unpack_named", &[&shown])) };
         job.made.lock().unwrap_or_else(|p| p.into_inner()).files.push(path);
         let mut w = BufWriter::new(f);
         let mut out = Capped { out: &mut w, written: 0, cap: COPY_CAP - total.min(COPY_CAP) };
@@ -1154,9 +1167,10 @@ impl Listing {
         let files = self.tally.files + more - more_dirs;
         let dirs = self.tally.dirs + more_dirs;
         let count = |n: usize, one: &str, many: &str| format!("{n}{plus} {}", if n == 1 { one } else { many });
-        let mut s = count(files, "file", "files");
+        let mut s = count(files, i18n::t("listing.file_one"), i18n::t("listing.file_many"));
         if dirs > 0 {
-            s = format!("{s} in {}", count(dirs, "folder", "folders"));
+            let dirs = count(dirs, i18n::t("listing.folder_one"), i18n::t("listing.folder_many"));
+            s = i18n::tf("listing.in", &[&s, &dirs]);
         }
         let bytes = self.tally.bytes + self.shared.more_bytes.load(Relaxed);
         if bytes > 0 && !self.late_size {
@@ -1170,17 +1184,17 @@ impl Listing {
         let more = self.shared.more.load(Relaxed);
         let some = !self.rows.is_empty();
         match self.shared.phase.load(Relaxed) {
-            READING => Some("Reading\u{2026}".to_string()),
+            READING => Some(i18n::t("listing.reading").to_string()),
             COUNTING if self.late_size => None,
-            COUNTING if more > 0 => Some(format!("and {more}+ more")),
-            COUNTING => Some("Reading\u{2026}".to_string()),
+            COUNTING if more > 0 => Some(i18n::tf("listing.and_more_plus", &[&more.to_string()])),
+            COUNTING => Some(i18n::t("listing.reading").to_string()),
             _ => match self.shared.end() {
-                End::Damaged if some => Some(format!("{}The rest of this archive is damaged", and_more(more))),
-                End::Damaged => Some("This archive is damaged".to_string()),
-                End::Encrypted if some => Some(format!("{}The rest of this archive's file names are encrypted", and_more(more))),
-                End::Encrypted => Some("This archive's file names are encrypted, so they can't be listed".to_string()),
-                End::Complete if self.shared.uncounted.load(Relaxed) => Some("and more".to_string()),
-                End::Complete if more > 0 => Some(format!("and {more} more")),
+                End::Damaged if some => Some(i18n::tf("listing.rest_damaged", &[&and_more(more)])),
+                End::Damaged => Some(i18n::t("listing.damaged").to_string()),
+                End::Encrypted if some => Some(i18n::tf("listing.rest_encrypted", &[&and_more(more)])),
+                End::Encrypted => Some(i18n::t("listing.encrypted").to_string()),
+                End::Complete if self.shared.uncounted.load(Relaxed) => Some(i18n::t("listing.and_more").to_string()),
+                End::Complete if more > 0 => Some(i18n::tf("listing.and_more_count", &[&more.to_string()])),
                 End::Complete if !some => Some(self.empty.to_string()),
                 End::Complete => None,
             },
@@ -1189,12 +1203,14 @@ impl Listing {
 }
 
 /// The link at the end of a listing that stopped at [`CAP`].
-const SHOW_ALL: &str = "Show all";
+fn show_all_label() -> &'static str {
+    i18n::t("show_all.show_all")
+}
 
 /// "and N more. " ahead of a note, when there are more.
 fn and_more(more: usize) -> String {
     if more > 0 {
-        format!("and {more} more. ")
+        format!("{} ", i18n::tf("listing.and_more_dot", &[&more.to_string()]))
     } else {
         String::new()
     }
@@ -1272,10 +1288,13 @@ impl Document for Listing {
         }
         let state = self.copy.as_ref().map(|j| j.state());
         let bar_text = match &state {
-            Some(CopyState::Unpacking(n)) => Some(format!("Unpacking {n} {}\u{2026}", if *n == 1 { "file" } else { "files" })),
-            Some(CopyState::Waiting) => Some("Pick a folder to copy to\u{2026}".to_string()),
+            Some(CopyState::Unpacking(n)) => {
+                let key = if *n == 1 { "listing.unpacking_one" } else { "listing.unpacking_many" };
+                Some(i18n::tf(key, &[&n.to_string()]))
+            }
+            Some(CopyState::Waiting) => Some(i18n::t("listing.pick_folder").to_string()),
             Some(CopyState::Shown(text)) if self.selected.is_empty() => Some(text.clone()),
-            _ if !self.selected.is_empty() => Some(format!("{} selected", self.selected.len())),
+            _ if !self.selected.is_empty() => Some(i18n::tf("listing.selected", &[&self.selected.len().to_string()])),
             _ => None,
         };
         let bar_h = if bar_text.is_some() && !vp.text_only { 2 * row_h } else { 0 };
@@ -1291,9 +1310,9 @@ impl Document for Listing {
             let y = pad - vp.scroll_y;
             f.text(Rect::new(pad, y, (vp.width - 2 * pad).max(0), row_h), self.summary(), style.colored(colors.soft));
             let y = y + row_h;
-            f.text(Rect::new(pad, y, name_w, row_h), "Name", dim);
-            f.text(Rect::new(size_x, y, size_w, row_h), "Size", TextStyle { align: Align::Right, ..dim });
-            f.text(Rect::new(date_x, y, date_w, row_h), "Modified", dim);
+            f.text(Rect::new(pad, y, name_w, row_h), i18n::t("listing.name"), dim);
+            f.text(Rect::new(size_x, y, size_w, row_h), i18n::t("listing.size"), TextStyle { align: Align::Right, ..dim });
+            f.text(Rect::new(date_x, y, date_w, row_h), i18n::t("listing.modified"), dim);
             f.fill(Rect::new(pad, y + row_h + vp.px(2), (vp.width - 2 * pad).max(0), vp.px(1)), rule);
         }
 
@@ -1337,8 +1356,9 @@ impl Document for Listing {
                         if show_all && !vp.text_only {
                             let link = TextStyle { underline: true, ..style.colored(theme::palette().link) };
                             let x = pad + m.text_width(text, &dim) + vp.px(12);
-                            let w = m.text_width(SHOW_ALL, &link);
-                            f.text(Rect::new(x, y + vp.px(3), w, row_h), SHOW_ALL, link);
+                            let show_all = show_all_label();
+                            let w = m.text_width(show_all, &link);
+                            f.text(Rect::new(x, y + vp.px(3), w, row_h), show_all, link);
                             self.show_all = Some(Rect::new(x - vp.px(4), y, w + vp.px(8), row_h));
                         }
                     }
@@ -1364,10 +1384,10 @@ impl Document for Listing {
             let (copy, clear) = if busy {
                 (none, none)
             } else if self.selected.is_empty() {
-                (none, button(&mut f, vp.width - pad, "OK", false))
+                (none, button(&mut f, vp.width - pad, i18n::t("common.ok"), false))
             } else {
-                let clear = button(&mut f, vp.width - pad, "Clear", false);
-                (button(&mut f, clear.x - vp.px(8), "Copy to\u{2026}", true), clear)
+                let clear = button(&mut f, vp.width - pad, i18n::t("listing.clear"), false);
+                (button(&mut f, clear.x - vp.px(8), i18n::t("listing.copy_to"), true), clear)
             };
             let text_right = if copy.w > 0 {
                 copy.x
@@ -1505,6 +1525,14 @@ impl Document for Listing {
         self.inside.as_mut().is_some_and(|i| i.doc.media_key(key))
     }
 
+    fn toggle_outline(&mut self, vp: &Viewport, m: &dyn Measure) -> bool {
+        self.inside.as_mut().is_some_and(|i| i.doc.toggle_outline(vp, m))
+    }
+
+    fn drag(&mut self, vp: &Viewport, x: i32, y: i32) -> bool {
+        self.inside.as_mut().is_some_and(|i| i.doc.drag(vp, x, y))
+    }
+
     fn repaint_after(&self) -> Option<u32> {
         self.inside.as_ref().and_then(|i| i.doc.repaint_after())
     }
@@ -1519,7 +1547,7 @@ impl Document for Listing {
 /// a workbook's sheet tabs (bottom). Returns where it was drawn.
 fn back_button(f: &mut Frame, vp: &Viewport, m: &dyn Measure) -> Rect {
     let style = TextStyle::sized(vp.px(12)).colored(Color::hex(0xFFFFFF));
-    let text = "\u{2039}  Back to the archive";
+    let text = i18n::t("listing.back");
     let w = m.text_width(text, &style) + vp.px(20);
     let h = m.line_height(&style) + vp.px(8);
     let r = Rect::new((vp.width - w) / 2, vp.px(8), w, h);
@@ -1568,6 +1596,36 @@ fn arrow(f: &mut Frame, cx: i32, cy: i32, s: i32, open: bool, color: Color) {
 
 #[cfg(test)]
 mod tests {
+    use super::*;
+    use crate::documents::FixedMeasure;
+
+    struct Inner;
+    impl Document for Inner {
+        fn kind(&self) -> &'static str {
+            "inner"
+        }
+        fn view(&mut self, _vp: &Viewport, _m: &dyn Measure) -> Frame {
+            Frame::new(Color::WHITE, Size::default(), Steps::for_viewport(&Viewport::new(100, 100)))
+        }
+        fn toggle_outline(&mut self, _vp: &Viewport, _m: &dyn Measure) -> bool {
+            true
+        }
+        fn drag(&mut self, _vp: &Viewport, x: i32, y: i32) -> bool {
+            x == 3 && y == 4
+        }
+    }
+
+    #[test]
+    fn previews_inside_an_archive_forward_outline_and_drag() {
+        let ctx = OpenContext::default();
+        let mut listing = Listing::blank("zip", "", ctx.host, &ctx, None);
+        listing.inside = Some(Inside { doc: Box::new(Inner), file: PathBuf::new(), back: Viewport::new(100, 100), button: Rect::default() });
+        let vp = Viewport::new(100, 100);
+        assert!(listing.toggle_outline(&vp, &FixedMeasure));
+        assert!(listing.drag(&vp, 3, 4));
+        assert!(!listing.drag(&vp, 0, 0));
+    }
+
     use super::safe_name;
 
     #[test]

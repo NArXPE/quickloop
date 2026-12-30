@@ -48,12 +48,6 @@ const UNSAFE: Color = Color::hex(0x8A8A8A);
 const CROSS: Color = Color::hex(0xE5484D);
 const HINT: [Color; 3] = [Color::hex(0x6A6A6A), Color::hex(0x202020), Color::hex(0xE8E8E8)];
 
-pub const OPEN_HINT: &str = "Open in its default app";
-pub const PIN_HINT: &str = "Keep this preview open (P)";
-pub const UNPIN_HINT: &str = "Unpin (P)";
-pub const FILL_HINT: &str = "Fill: as wide as the window. Click for Fit (F)";
-pub const FIT_HINT: &str = "Fit: the whole page in view. Click for Fill (F)";
-
 /// The strip's size and the state of minimize, maximize and close, from the window.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Caption {
@@ -413,6 +407,6 @@ mod tests {
         let c = Content { title: "a.txt", page: None, view: None, pinned: Some(true), protection: None, open: false, hover: Some(Button::Pin) };
         let bar = TitleBar::draw(&mut f, &vp, 0, caption(true), &c, &FixedMeasure);
         assert_eq!(bar.hit(800 - 138 - 41, -16), None);
-        assert!(f.texts().contains(&UNPIN_HINT), "the hint shows while hovered");
+        assert!(f.texts().contains(&crate::i18n::t("titlebar.unpin")), "the hint shows while hovered");
     }
 }

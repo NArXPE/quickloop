@@ -69,7 +69,7 @@ pub trait Source {
 
     /// The part `src` of page `index` scaled to `full` pixels, transparency over `bg`.
     fn render_page(&mut self, _index: usize, _full: Size, _src: Rect, _bg: Color) -> Result<Bitmap, String> {
-        Err("This image has one page".to_string())
+        Err(crate::i18n::t("image.one_page").to_string())
     }
 }
 
@@ -393,9 +393,9 @@ pub struct MetafileSource {
 
 impl MetafileSource {
     pub fn open(path: &Path, platform: &'static Platform) -> Result<Self, String> {
-        super::picture_decoding::checked_len(path, super::picture_decoding::METAFILE_BYTES, "This drawing is too large to preview")?;
+        super::picture_decoding::checked_len(path, super::picture_decoding::METAFILE_BYTES, crate::i18n::t("image.drawing_too_large"))?;
         let natural = super::with_file_bytes(path, metafile_size).map_err(|e| e.to_string())?;
-        let natural = natural.ok_or("This is not a WMF or EMF drawing")?;
+        let natural = natural.ok_or_else(|| crate::i18n::t("image.not_metafile"))?;
         Ok(MetafileSource { size: vector_size(natural), path: path.to_path_buf(), platform })
     }
 }
@@ -421,7 +421,7 @@ impl Source for MetafileSource {
 /// sharp at any size, so it is enlarged as well as shrunk. See-through where it draws
 /// nothing, so a slide's background shows under it. Drawn by `platform`.
 pub fn draw_metafile(bytes: &[u8], max: Size, platform: &Platform) -> Result<Bitmap, String> {
-    let natural = metafile_size(bytes).ok_or("This picture is a damaged WMF or EMF")?;
+    let natural = metafile_size(bytes).ok_or_else(|| crate::i18n::t("image.damaged_metafile"))?;
     let big = Size { width: natural.width.max(1) * 64, height: natural.height.max(1) * 64 };
     let full = within_drawing_budget(fit_within(big, max));
     let (w, h) = (full.width.max(1), full.height.max(1));

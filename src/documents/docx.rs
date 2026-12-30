@@ -15,6 +15,7 @@ use super::flow::{budget, family_for, hex_color, labels, Budget, FlowDocument, R
 use super::flow::{Block, Cell, Inline, Para, Table};
 use super::ooxml::{emu_px, on_off, Node, Package, Rel};
 use super::{Align, Color, Document, Format, OpenContext};
+use crate::i18n;
 
 pub const EXTENSIONS: &[&str] = &["docx", "docm", "dotx", "dotm"];
 
@@ -32,7 +33,7 @@ fn open(path: &Path, ctx: &OpenContext) -> Result<Box<dyn Document>, String> {
         Ok(root) => root,
         Err(card) => return card,
     };
-    let body = root.child("body").ok_or("The document has no body")?;
+    let body = root.child("body").ok_or_else(|| i18n::t("docx.no_body"))?;
     let rels = pkg.rels(&main);
     let by_kind = |k: &str| rels.values().find(|r| r.kind == k && !r.external).map(|r| r.target.clone());
     let styles = by_kind("styles").and_then(|p| pkg.xml(&p)).map(|n| Styles::parse(&n)).unwrap_or_default();
@@ -420,8 +421,8 @@ impl Parser<'_> {
                 "br" if n.attr("type") == Some("page") || n.attr("type") == Some("column") => {}
                 "br" | "cr" => out.push(Inline::Break),
                 "drawing" => out.push(self.drawing(n)),
-                "pict" => out.push(self.vml(n, "Shape")),
-                "object" => out.push(self.vml(n, "Embedded object")),
+                "pict" => out.push(self.vml(n, i18n::t("docx.shape"))),
+                "object" => out.push(self.vml(n, i18n::t("docx.embedded_object"))),
                 "AlternateContent" => {
                     if let Some(c) = n.child("Choice") {
                         self.run_content(c, style, out);
@@ -435,7 +436,7 @@ impl Parser<'_> {
     /// A DrawingML object: a picture, or a placeholder naming what it is.
     fn drawing(&self, d: &Node) -> Inline {
         let Some(frame) = d.child("inline").or_else(|| d.child("anchor")) else {
-            return Inline::Placeholder { label: "Drawing", w: DEFAULT_BOX.0, h: DEFAULT_BOX.1 };
+            return Inline::Placeholder { label: i18n::t("docx.drawing"), w: DEFAULT_BOX.0, h: DEFAULT_BOX.1 };
         };
         let (w, h) = frame
             .child("extent")
@@ -454,15 +455,15 @@ impl Parser<'_> {
             return Inline::Picture { key: part, w, h };
         }
         let label = if uri.ends_with("/chart") {
-            "Chart"
+            i18n::t("docx.chart")
         } else if uri.ends_with("/diagram") {
-            "SmartArt"
+            i18n::t("docx.smartart")
         } else if uri.contains("wordprocessingShape") {
-            "Shape"
+            i18n::t("docx.shape")
         } else if uri.contains("wordprocessingGroup") || uri.contains("wordprocessingCanvas") {
-            "Drawing"
+            i18n::t("docx.drawing")
         } else {
-            "Embedded object"
+            i18n::t("docx.embedded_object")
         };
         Inline::Placeholder { label, w, h }
     }
@@ -472,7 +473,7 @@ impl Parser<'_> {
     fn vml(&self, n: &Node, label: &'static str) -> Inline {
         let shape = n.find("shape").or_else(|| n.find("rect"));
         let (w, h) = shape.and_then(|s| s.attr("style")).and_then(vml_size).unwrap_or(DEFAULT_BOX);
-        if label != "Embedded object" {
+        if label != i18n::t("docx.embedded_object") {
             if let Some(id) = n.find("imagedata").and_then(|i| i.attr("id")) {
                 let part = self.rels.get(id).filter(|r| !r.external).map(|r| r.target.clone());
                 return Inline::Picture { key: part, w, h };

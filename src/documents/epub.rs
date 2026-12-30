@@ -9,6 +9,8 @@
 
 use std::{io::Read, path::Path};
 
+use crate::i18n;
+
 use super::codec::picture;
 use super::flow::{budget, Block, Budget, FlowDocument, Flowed, Para};
 use super::mail::html;
@@ -23,7 +25,7 @@ pub const FORMAT: Format = Format { name: "epub", extensions: EXTENSIONS, folder
 const HEAD: u64 = 64 * 1024;
 
 fn open(path: &Path, ctx: &OpenContext) -> Result<Box<dyn Document>, String> {
-    let mut pkg = Package::open(path).map_err(|_| "This isn't an e-book, or it is damaged".to_string())?;
+    let mut pkg = Package::open(path).map_err(|_| i18n::t("epub.damaged").to_string())?;
     let flowed = read_with(&mut pkg, ctx.show_all)?;
     Ok(FlowDocument::boxed("epub", flowed, pkg, ctx.host))
 }
@@ -36,12 +38,12 @@ pub fn read(pkg: &mut Package) -> Result<Flowed, String> {
 /// [`read`], or with `show_all` up to [`budget::ALL_CHARS`] characters. A book cut short
 /// offers "Show all" unless `show_all`.
 pub fn read_with(pkg: &mut Package, show_all: bool) -> Result<Flowed, String> {
-    let container = pkg.xml("META-INF/container.xml").ok_or("This isn't an e-book, or it is damaged")?;
-    let opf_name = container.all("rootfile").into_iter().find_map(|r| r.attr("full-path")).ok_or("This e-book has no contents list")?.to_string();
+    let container = pkg.xml("META-INF/container.xml").ok_or_else(|| i18n::t("epub.damaged"))?;
+    let opf_name = container.all("rootfile").into_iter().find_map(|r| r.attr("full-path")).ok_or_else(|| i18n::t("epub.no_contents"))?.to_string();
     if protected(pkg) {
-        return Err("This e-book is copy-protected (DRM), so it can't be shown".to_string());
+        return Err(i18n::t("epub.drm").to_string());
     }
-    let opf = pkg.xml(&opf_name).ok_or("This e-book's contents list is damaged")?;
+    let opf = pkg.xml(&opf_name).ok_or_else(|| i18n::t("epub.contents_damaged"))?;
     let dir = opf_name.rsplit_once('/').map_or("", |(d, _)| d);
     // By id; the first item with an id wins.
     let mut manifest: std::collections::HashMap<&str, (String, &str)> = std::collections::HashMap::new();
@@ -62,7 +64,7 @@ pub fn read_with(pkg: &mut Package, show_all: bool) -> Result<Flowed, String> {
         .map(|(name, _)| name.clone())
         .collect();
     if chapters.is_empty() {
-        return Err("This e-book has no chapters".to_string());
+        return Err(i18n::t("epub.no_chapters").to_string());
     }
     let mut budget = Budget::for_all(show_all);
     let mut blocks = Vec::new();

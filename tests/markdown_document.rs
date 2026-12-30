@@ -3,7 +3,10 @@
 
 mod support;
 
-use quickloop::documents::{self, markdown, Family, FixedMeasure, Frame, Item, OpenContext, Rect, TextStyle, Viewport};
+use quickloop::{
+    documents::{self, markdown, Family, FixedMeasure, Frame, Item, Measure, OpenContext, Rect, TextStyle, Viewport},
+    preview::Preview,
+};
 use support::TempDir;
 
 fn open_with(dir: &TempDir, text: &str, ctx: &OpenContext) -> Box<dyn documents::Document> {
@@ -186,6 +189,151 @@ fn off_or_too_big_shows_plain_text() {
     drop(doc);
     let big = "word ".repeat(markdown::MAX_BYTES as usize / 5 + 10);
     assert_eq!(open(&dir, &big).kind(), "text");
+}
+
+#[test]
+fn outline_lists_headings_and_click_scrolls_to_them() {
+    let dir = TempDir::new("md-outline");
+    let mut text = String::from("# First Section\n\n");
+    text.push_str(&"alpha ".repeat(300));
+    text.push_str("\n\n## Second Section\n\n");
+    text.push_str(&"beta ".repeat(600));
+    text.push_str("\n\n### Third Section\n\nEnd.\n");
+    let mut doc = open(&dir, &text);
+    let vp = Viewport::new(900, 600);
+    assert_eq!(view(&mut doc).texts().iter().filter(|t| **t == "First Section").count(), 1);
+    assert!(doc.toggle_outline(&vp, &FixedMeasure));
+    let f = doc.view(&vp, &FixedMeasure);
+    for title in ["First Section", "Second Section", "Third Section"] {
+        assert!(texts(&f).iter().any(|(r, t, _)| *t == title && r.x < 220), "{title} in the outline panel: {:?}", f.texts());
+    }
+    let (rect, ..) = texts(&f).into_iter().filter(|(r, t, _)| *t == "Third Section" && r.x < 220).min_by_key(|(r, _, _)| r.x).expect("outline entry");
+    let moved = doc.click(&vp, &FixedMeasure, rect.x + rect.w / 2, rect.y + rect.h / 2).expect("clicking an outline entry scrolls");
+    assert!(moved.scroll_y > 0, "scrolls down to the heading");
+    let f2 = doc.view(&moved, &FixedMeasure);
+    assert!(
+        texts(&f2).iter().any(|(r, t, _)| *t == "Third Section" && r.x > 150 && r.y < 200),
+        "heading near the top: {:?}",
+        texts(&f2).into_iter().filter(|(_, t, _)| *t == "Third Section").collect::<Vec<_>>()
+    );
+    assert!(doc.toggle_outline(&moved, &FixedMeasure), "toggles off");
+    let f3 = doc.view(&moved, &FixedMeasure);
+    assert!(texts(&f3).iter().all(|(r, _, _)| r.x >= 28), "panel hidden: {:?}", f3.texts());
+    // A document without headings has no outline.
+    let mut plain = open(&dir, "Just text\n");
+    assert!(!plain.toggle_outline(&vp, &FixedMeasure));
+}
+
+#[test]
+fn outline_keeps_content_geometry_in_text_only_views_and_hides_the_panel() {
+    let dir = TempDir::new("md-outline-geom");
+    let mut text = String::from("# Outline Heading\n\n");
+    text.push_str(&"alpha bravo charlie ".repeat(40));
+    text.push_str("\n\n## Second Heading\n\nTail text.\n");
+    let mut doc = open(&dir, &text);
+    let vp = Viewport::new(700, 500);
+    assert!(doc.toggle_outline(&vp, &FixedMeasure));
+    let normal = doc.view(&vp, &FixedMeasure);
+    let only_text = doc.view(&vp.text(), &FixedMeasure);
+
+    assert_eq!(find(&normal, "alpha").0, find(&only_text, "alpha").0, "same text rect in both views");
+    assert_eq!(normal.extent.height, only_text.extent.height, "same wrapping in both views");
+
+    let title_rects = |f: &Frame| -> Vec<Rect> { texts(f).into_iter().filter(|(_, t, _)| *t == "Second Heading").map(|(r, _, _)| r).collect() };
+    let normal_rects = title_rects(&normal);
+    let only_rects = title_rects(&only_text);
+    assert_eq!(normal_rects.len(), 2, "panel and content in the normal view: {normal_rects:?}");
+    assert_eq!(only_rects.len(), 1, "no panel heading in the text-only view: {only_rects:?}");
+    let content_x = normal_rects.iter().map(|r| r.x).max().unwrap();
+    assert!(normal_rects.iter().any(|r| r.x < content_x));
+    assert_eq!(only_rects[0].x, content_x);
+}
+
+#[test]
+fn outline_does_not_shift_selection_or_copy() {
+    let dir = TempDir::new("md-outline-select");
+    let p = dir.join("notes.md");
+    let mut text = String::from("# Notes\n\nAlpha bravo charlie delta echo foxtrot golf hotel india.\n\n");
+    text.push_str(&"filler words that wrap around the narrow column ".repeat(30));
+    std::fs::write(&p, text).unwrap();
+    let mut pv = Preview::new(documents::open(&p, &OpenContext::default()));
+    let vp = pv.viewport();
+    assert!(pv.document_mut().toggle_outline(&vp, &FixedMeasure));
+
+    let (f, _) = pv.paint(600, 300, &FixedMeasure);
+    let (rect, line, style) = texts(&f).into_iter().find(|(_, t, _)| t.contains("Alpha")).expect("body line");
+    let start = line.find("bravo").unwrap();
+    let point = |prefix: &str| (rect.x + FixedMeasure.text_width(prefix, &style), rect.y + rect.h / 2);
+    let from = point(&line[..start]);
+    let to = point(&line[..start + "bravo".len()]);
+    pv.press(from.0, from.1, false, &FixedMeasure);
+    pv.drag(to.0, to.1, &FixedMeasure);
+    assert_eq!(pv.copy(&FixedMeasure).as_deref(), Some("bravo"));
+    let (frame, _) = pv.paint(600, 300, &FixedMeasure);
+    let width = FixedMeasure.text_width("bravo", &style);
+    assert!(
+        frame.marks.iter().any(|m| m.x <= from.0 && m.right() >= to.0 && (to.0 - from.0 - width).abs() <= 1),
+        "selection highlight over the word: {:?}",
+        frame.marks
+    );
+}
+
+#[test]
+fn outline_clicks_only_inside_its_headings() {
+    let dir = TempDir::new("md-outline-hit");
+    let mut text = String::new();
+    for i in 1..=3 {
+        text.push_str(&format!("{} Heading {i}\n\n", "#".repeat(i)));
+        text.push_str(&"body words ".repeat(80));
+        text.push('\n');
+    }
+    let mut doc = open(&dir, &text);
+    let vp = Viewport::new(900, 320);
+    assert!(doc.toggle_outline(&vp, &FixedMeasure));
+    let f = doc.view(&vp, &FixedMeasure);
+    let rows: Vec<Rect> = texts(&f).into_iter().filter(|(r, t, _)| r.x < 220 && t.contains("Heading")).map(|(r, _, _)| r).collect();
+    assert_eq!(rows.len(), 3, "three headings in the panel: {rows:?}");
+    let (x, y) = (rows[1].x + rows[1].w / 2, rows[1].y + rows[1].h / 2);
+    assert!(doc.clickable_at(&vp, &FixedMeasure, x, y));
+    assert!(doc.click(&vp, &FixedMeasure, x, y).is_some(), "listed heading navigates");
+    // Outside the panel on the content side never navigates.
+    assert!(!doc.clickable_at(&vp, &FixedMeasure, 300, y));
+    assert!(doc.click(&vp, &FixedMeasure, 300, y).is_none());
+    // Inside the panel but above the rows or below the last row is empty space.
+    assert!(doc.click(&vp, &FixedMeasure, 30, 2).is_none(), "top padding");
+    let below = rows.iter().map(|r| r.bottom()).max().unwrap() + 4;
+    assert!(below < vp.height);
+    assert!(!doc.clickable_at(&vp, &FixedMeasure, 30, below));
+    assert!(doc.click(&vp, &FixedMeasure, 30, below).is_none(), "empty panel area");
+    // A text-only view exposes no panel area at all.
+    assert!(doc.click(&vp.text(), &FixedMeasure, x, y).is_none());
+    assert!(!doc.clickable_at(&vp.text(), &FixedMeasure, x, y));
+}
+
+#[test]
+fn outline_survives_narrow_windows_and_many_headings() {
+    let dir = TempDir::new("md-outline-many");
+    let mut text = String::new();
+    for i in 0..120 {
+        text.push_str(&format!("## Section {i}\n\nSome body text for section {i}.\n\n"));
+    }
+    let mut doc = open(&dir, &text);
+    for width in [200, 80, 20] {
+        let vp = Viewport::new(width, 220);
+        assert!(doc.toggle_outline(&vp, &FixedMeasure), "outline on at {width}");
+        let f = doc.view(&vp, &FixedMeasure);
+        assert!(!f.items.is_empty(), "laid out at {width}");
+        assert!(f.extent.height > 0, "extent at {width}");
+        assert!(doc.toggle_outline(&vp, &FixedMeasure), "outline off at {width}");
+    }
+    let vp = Viewport::new(900, 220);
+    assert!(doc.toggle_outline(&vp, &FixedMeasure));
+    let f = doc.view(&vp, &FixedMeasure);
+    let panel_rows = texts(&f).into_iter().filter(|(r, t, _)| r.x < 220 && t.starts_with("Section ")).count();
+    assert!(panel_rows > 0 && panel_rows < 120, "only the rows that fit are drawn: {panel_rows}");
+    let last_y = texts(&f).into_iter().filter(|(r, t, _)| r.x < 220 && t.starts_with("Section ")).map(|(r, _, _)| r.bottom()).max().unwrap();
+    assert!(last_y <= vp.height);
+    assert!(doc.click(&vp, &FixedMeasure, 30, last_y + 2).is_none(), "empty area below the rows");
 }
 
 #[test]

@@ -29,6 +29,7 @@ use std::{
 use quickloop::{
     copy_out::{self, Opened},
     handover::{self, CopyOutcome, COPY_DONE, COPY_OUT},
+    i18n,
     settings::Seen,
 };
 use windows::{
@@ -174,10 +175,10 @@ pub fn start(staging: &Path, items: usize, done: Done) {
 /// No Helper took it: an unsandboxed Viewer copies by itself, on a thread of its own.
 fn fallback(hwnd: HWND, items: usize, staging: &Path, done: Done) {
     if super::sandbox::active() {
-        return done(CopyOutcome::Failed("Quickloop's background helper isn't running, so the files can't be copied out".to_string()));
+        return done(CopyOutcome::Failed(i18n::t("copy_out.helper_missing").to_string()));
     }
     let Some(held) = hold_staging(staging, std::process::id()) else {
-        return done(CopyOutcome::Failed("Couldn't read the unpacked files".to_string()));
+        return done(CopyOutcome::Failed(i18n::t("copy_out.cant_read_unpacked").to_string()));
     };
     let owner = hwnd.0 as isize;
     let files = shown_by(std::process::id());
@@ -255,22 +256,22 @@ pub fn requested(req: handover::CopyOutRequest) {
 
 fn start_copy(req: handover::CopyOutRequest, pid: u32) -> Result<(), &'static str> {
     // One at a time per Preview, until its process is done.
-    let turn = Turn::take(pid).ok_or("A copy is already running: finish or cancel it first")?;
+    let turn = Turn::take(pid).ok_or_else(|| i18n::t("copy_out.already_running"))?;
     // Opened now and held until the copy is over: what is checked is what is copied.
-    let held = hold_staging(&req.staging, pid).ok_or("Couldn't read the unpacked files")?;
+    let held = hold_staging(&req.staging, pid).ok_or_else(|| i18n::t("copy_out.cant_read_unpacked"))?;
     // The files this Helper handed that process: a Viewer it never handed anything gets
     // copies marked as from the Internet.
     let args = quickloop::cli::CopyOutArgs { window: req.hwnd, items: req.items, staging: held.path.clone(), reply: req.staging, archives: shown_by(pid) };
     // The dialog and the copy run in a short-lived process of their own: a shell folder dialog
     // loads about 10 MB the Helper would otherwise keep until it restarts.
-    let exe = std::env::current_exe().map_err(|_| "Couldn't start the copy")?;
+    let exe = std::env::current_exe().map_err(|_| i18n::t("copy_out.cant_start"))?;
     let mut command = std::process::Command::new(exe);
     command.args(quickloop::cli::copy_out_args(&args));
     let spawned = {
         let _spawning = super::low_spawn::spawn_lock();
         command.spawn()
     };
-    let mut child = spawned.map_err(|_| "Couldn't start the copy")?;
+    let mut child = spawned.map_err(|_| i18n::t("copy_out.cant_start"))?;
     unsafe {
         // The click that asked was the user's: let the dialog come to the front.
         let _ = AllowSetForegroundWindow(child.id());
@@ -282,7 +283,7 @@ fn start_copy(req: handover::CopyOutRequest, pid: u32) -> Result<(), &'static st
         drop(held);
         drop(turn);
         if !answered {
-            let failed = CopyOutcome::Failed("The copy stopped unexpectedly".to_string());
+            let failed = CopyOutcome::Failed(i18n::t("copy_out.stopped").to_string());
             let data = handover::copy_done(&args.reply, &failed);
             super::instance::send(HWND(args.window as *mut _), COPY_DONE, Some(Path::new(&data)));
         }
@@ -299,7 +300,7 @@ pub fn serve(args: &quickloop::cli::CopyOutArgs) -> i32 {
     let hwnd = HWND(args.window as *mut _);
     let outcome = match our_preview(hwnd).and_then(|pid| hold_staging(&args.staging, pid)) {
         Some(held) => run(hwnd, args.items, &held, mark_of(&args.archives).as_deref()),
-        None => CopyOutcome::Failed("Couldn't read the unpacked files".to_string()),
+        None => CopyOutcome::Failed(i18n::t("copy_out.cant_read_unpacked").to_string()),
     };
     let data = handover::copy_done(&args.reply, &outcome);
     if super::instance::send(hwnd, COPY_DONE, Some(Path::new(&data))) {
@@ -403,16 +404,16 @@ fn hold_destination(picked: &Path) -> Result<Held, String> {
         .share_mode(FILE_SHARE_READ.0 | FILE_SHARE_WRITE.0)
         .custom_flags(FILE_FLAG_BACKUP_SEMANTICS.0)
         .open(picked)
-        .map_err(|e| format!("Couldn't open {}: {e}", picked.display()))?;
-    let path = final_path(&dir).ok_or_else(|| format!("Couldn't open {}", picked.display()))?;
+        .map_err(|e| i18n::tf("copy_out.cant_open_err", &[&picked.display().to_string(), &e.to_string()]))?;
+    let path = final_path(&dir).ok_or_else(|| i18n::tf("copy_out.cant_open", &[&picked.display().to_string()]))?;
     let low = super::low_dir().and_then(|d| std::fs::canonicalize(d).ok());
     if low.is_some_and(|low| path.starts_with(low)) {
-        return Err("Quickloop's own temporary folder can't take copies: pick another folder".to_string());
+        return Err(i18n::t("copy_out.own_temp").to_string());
     }
     // Folders made in a Low folder are Low too, so a sandboxed process could swap one for a
     // link while files are copied into it by name.
     if super::sandbox::labelled_low_or_below(HANDLE(dir.as_raw_handle())) {
-        return Err(format!("{} is open to sandboxed programs, so it can't take copies: pick another folder", picked.display()));
+        return Err(i18n::tf("copy_out.open_to_sandbox", &[&picked.display().to_string()]));
     }
     Ok(Held { _dir: dir, path })
 }
@@ -420,7 +421,7 @@ fn hold_destination(picked: &Path) -> Result<Held, String> {
 /// Asks for a folder (over `owner`) and copies the staging folder's contents there, each
 /// file with `mark`.
 fn run(owner: HWND, items: usize, staging: &Held, mark: Option<&str>) -> CopyOutcome {
-    let title = if items == 1 { "Copy the selected item to".to_string() } else { format!("Copy the {items} selected items to") };
+    let title = if items == 1 { i18n::t("copy_out.dialog_title_one").to_string() } else { i18n::tf("copy_out.dialog_title_many", &[&items.to_string()]) };
     let Some(picked) = pick_folder(owner, &title) else { return CopyOutcome::Cancelled };
     let dest = match hold_destination(&picked) {
         Ok(d) => d,
@@ -453,7 +454,8 @@ fn pick_folder(owner: HWND, title: &str) -> Option<PathBuf> {
         let dialog: IFileOpenDialog = CoCreateInstance(&FileOpenDialog, None, CLSCTX_INPROC_SERVER).ok()?;
         let title = HSTRING::from(title);
         let _ = dialog.SetTitle(PCWSTR(title.as_ptr()));
-        let _ = dialog.SetOkButtonLabel(windows::core::w!("Copy here"));
+        let ok = HSTRING::from(i18n::t("copy_out.dialog_ok"));
+        let _ = dialog.SetOkButtonLabel(PCWSTR(ok.as_ptr()));
         if let Ok(options) = dialog.GetOptions() {
             let _ = dialog.SetOptions(options | FOS_PICKFOLDERS | FOS_FORCEFILESYSTEM | FOS_PATHMUSTEXIST);
         }

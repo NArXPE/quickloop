@@ -17,12 +17,13 @@ use std::{
 
 use pulldown_cmark::{Alignment, Event, HeadingLevel, Options, Parser, Tag, TagEnd};
 
-use super::flow::{labels, Block, Budget, Cell, FlowDocument, Flowed, Inline, Para, PictureSource, RunStyle, Table};
+use super::flow::{labels, Block, Budget, Cell, FlowDocument, Flowed, Heading, Inline, Para, PictureSource, RunStyle, Table};
 use super::{
     linked::{Check, Target},
     theme::{self, Palette},
     Align, Color, Document, Family, Format, OpenContext,
 };
+use crate::i18n;
 
 pub const EXTENSIONS: &[&str] = &["md", "markdown", "mdown", "mkd", "mkdn", "mdx", "adoc", "asciidoc", "rst"];
 
@@ -44,7 +45,7 @@ const STEP: i32 = 360;
 const DEFAULT_BOX: (i32, i32) = (240, 140);
 
 fn open(path: &Path, ctx: &OpenContext) -> Result<Box<dyn Document>, String> {
-    let len = crate::documents::file_access::metadata(path).map_err(|e| e.to_string())?.len();
+    let len = crate::documents::file_access::metadata(path).map_err(|e| i18n::tf("file.read_failed", &[&e.to_string()]))?.len();
     if len > MAX_BYTES {
         return super::text::open_text(path, ctx).map(|d| Box::new(d) as Box<dyn Document>);
     }
@@ -53,7 +54,7 @@ fn open(path: &Path, ctx: &OpenContext) -> Result<Box<dyn Document>, String> {
 
 /// The file, its picture links judged by `links`.
 fn open_checked(path: &Path, ctx: &OpenContext, links: Arc<Check>) -> Result<Box<dyn Document>, String> {
-    let bytes = crate::documents::file_access::read(path).map_err(|e| format!("This file can't be read: {e}"))?;
+    let bytes = crate::documents::file_access::read(path).map_err(|e| i18n::tf("file.read_failed", &[&e.to_string()]))?;
     let bytes = bytes.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(&bytes);
     let text = String::from_utf8_lossy(bytes);
     let pal = theme::palette();
@@ -239,8 +240,11 @@ pub fn parse(text: &str, links: &Arc<Check>, pal: &Palette) -> Flowed {
         b.event(ev);
     }
     b.flush();
+    let headings = std::mem::take(&mut b.headings);
     let blocks = b.out.pop().map(|c| c.blocks).unwrap_or_default();
-    b.budget.finish_in(blocks, pal)
+    let mut flowed = b.budget.finish_in(blocks, pal);
+    flowed.headings = headings;
+    flowed
 }
 
 /// A list being built: ordered lists count from their start.
@@ -280,6 +284,9 @@ struct Builder {
     strike: u32,
     links: u32,
     heading: Option<HeadingLevel>,
+    /// Plain text of the heading being parsed, for the outline.
+    heading_title: Option<String>,
+    headings: Vec<Heading>,
     /// Inside a picture: its text is the description, kept here.
     image: Option<(String, String)>,
     code: Option<String>,
@@ -362,6 +369,9 @@ impl Builder {
         if s.is_empty() {
             return;
         }
+        if let Some(title) = self.heading_title.as_mut() {
+            title.push_str(s);
+        }
         let p = self.para();
         match p.inlines.last_mut() {
             Some(Inline::Text(t, st)) if *st == style => t.push_str(s),
@@ -425,6 +435,7 @@ impl Builder {
             Tag::Heading { level, .. } => {
                 self.flush();
                 self.heading = Some(level);
+                self.heading_title = Some(String::new());
             }
             Tag::BlockQuote(_) => {
                 self.flush();
@@ -496,7 +507,22 @@ impl Builder {
                 self.flush();
             }
             TagEnd::Heading(level) => {
+                let title = self.heading_title.take().unwrap_or_default().trim().to_string();
+                let root = self.out.len() <= 1;
+                let before = self.blocks().len();
                 self.flush();
+                if root && !title.is_empty() && self.blocks().len() > before {
+                    let level = match level {
+                        HeadingLevel::H1 => 1,
+                        HeadingLevel::H2 => 2,
+                        HeadingLevel::H3 => 3,
+                        HeadingLevel::H4 => 4,
+                        HeadingLevel::H5 => 5,
+                        HeadingLevel::H6 => 6,
+                    };
+                    let block = self.blocks().len() - 1;
+                    self.headings.push(Heading { level, title, block });
+                }
                 self.heading = None;
                 if matches!(level, HeadingLevel::H1 | HeadingLevel::H2) {
                     self.blocks().push(Block::Rule);
@@ -561,14 +587,14 @@ impl Builder {
     fn end_image(&mut self) {
         let Some((url, alt)) = self.image.take() else { return };
         let target = self.checks.as_ref().map_or(Target::Never, |l| l.resolve(&url));
-        let shown = if alt.is_empty() { "picture".to_string() } else { alt };
+        let shown = if alt.is_empty() { i18n::t("markdown.picture").to_string() } else { alt };
         let note = match target {
             Target::Open(path) => {
                 let (w, h) = self.checks.as_ref().and_then(|l| picture_size(l, &path)).unwrap_or(DEFAULT_BOX);
                 self.para().inlines.push(Inline::Picture { key: Some(path.to_string_lossy().into_owned()), w, h });
                 return;
             }
-            Target::Skipped(server) => format!("[{shown} on {server}, not loaded]"),
+            Target::Skipped(server) => i18n::tf("markdown.not_loaded", &[&shown, &server]),
             Target::Never => format!("[{shown}]"),
         };
         let style = RunStyle { italic: Some(true), color: Some(self.pal.muted), ..self.run() };

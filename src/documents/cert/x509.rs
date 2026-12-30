@@ -8,6 +8,7 @@ use super::{
     hash,
 };
 use crate::documents::{cards::Cards, locale::CivilTime};
+use crate::i18n;
 
 /// Most certificates shown from one file.
 pub const MAX_CERTS: usize = 200;
@@ -33,8 +34,6 @@ pub struct Cert {
     pub sha256: String,
 }
 
-const UNTIL: &str = "Valid until";
-
 /// A name attribute's short label.
 fn attr_label(oid: &str) -> String {
     match oid {
@@ -49,13 +48,13 @@ fn attr_label(oid: &str) -> String {
         "2.5.4.4" => "SN",
         "2.5.4.42" => "G",
         "2.5.4.12" => "T",
-        "2.5.4.17" => "PostalCode",
-        "2.5.4.97" => "OrgID",
+        "2.5.4.17" => return i18n::t("x509.attr_postal").to_string(),
+        "2.5.4.97" => return i18n::t("x509.attr_org_id").to_string(),
         "1.2.840.113549.1.9.1" => "E",
         "0.9.2342.19200300.100.1.25" => "DC",
         "0.9.2342.19200300.100.1.1" => "UID",
-        "1.3.6.1.4.1.311.60.2.1.3" => "JurisdictionC",
-        "2.5.4.15" => "BusinessCategory",
+        "1.3.6.1.4.1.311.60.2.1.3" => return i18n::t("x509.attr_jurisdiction").to_string(),
+        "2.5.4.15" => return i18n::t("x509.attr_business").to_string(),
         o => return format!("OID.{o}"),
     }
     .to_string()
@@ -84,23 +83,23 @@ pub fn short_name(n: &[(String, String)]) -> String {
 }
 
 fn sig_name(oid: &str) -> String {
-    match oid {
-        "1.2.840.113549.1.1.4" => "MD5 with RSA",
-        "1.2.840.113549.1.1.5" => "SHA-1 with RSA",
-        "1.2.840.113549.1.1.11" => "SHA-256 with RSA",
-        "1.2.840.113549.1.1.12" => "SHA-384 with RSA",
-        "1.2.840.113549.1.1.13" => "SHA-512 with RSA",
-        "1.2.840.113549.1.1.10" => "RSA-PSS",
-        "1.2.840.10045.4.1" => "ECDSA with SHA-1",
-        "1.2.840.10045.4.3.2" => "ECDSA with SHA-256",
-        "1.2.840.10045.4.3.3" => "ECDSA with SHA-384",
-        "1.2.840.10045.4.3.4" => "ECDSA with SHA-512",
-        "1.3.101.112" => "Ed25519",
-        "1.3.101.113" => "Ed448",
-        "1.2.840.10040.4.3" => "DSA with SHA-1",
+    let key = match oid {
+        "1.2.840.113549.1.1.4" => "x509.sig_md5_rsa",
+        "1.2.840.113549.1.1.5" => "x509.sig_sha1_rsa",
+        "1.2.840.113549.1.1.11" => "x509.sig_sha256_rsa",
+        "1.2.840.113549.1.1.12" => "x509.sig_sha384_rsa",
+        "1.2.840.113549.1.1.13" => "x509.sig_sha512_rsa",
+        "1.2.840.113549.1.1.10" => return "RSA-PSS".to_string(),
+        "1.2.840.10045.4.1" => "x509.sig_ecdsa_sha1",
+        "1.2.840.10045.4.3.2" => "x509.sig_ecdsa_sha256",
+        "1.2.840.10045.4.3.3" => "x509.sig_ecdsa_sha384",
+        "1.2.840.10045.4.3.4" => "x509.sig_ecdsa_sha512",
+        "1.3.101.112" => return "Ed25519".to_string(),
+        "1.3.101.113" => return "Ed448".to_string(),
+        "1.2.840.10040.4.3" => "x509.sig_dsa_sha1",
         o => return o.to_string(),
-    }
-    .to_string()
+    };
+    i18n::t(key).to_string()
 }
 
 /// A public key's kind and size, from its SubjectPublicKeyInfo.
@@ -143,53 +142,53 @@ pub fn key_text(spki: &Tlv) -> String {
 }
 
 fn eku_name(oid: &str) -> String {
-    match oid {
-        "1.3.6.1.5.5.7.3.1" => "Server authentication",
-        "1.3.6.1.5.5.7.3.2" => "Client authentication",
-        "1.3.6.1.5.5.7.3.3" => "Code signing",
-        "1.3.6.1.5.5.7.3.4" => "Secure email",
-        "1.3.6.1.5.5.7.3.8" => "Time stamping",
-        "1.3.6.1.5.5.7.3.9" => "OCSP signing",
-        "1.3.6.1.4.1.311.10.3.4" => "Encrypting file system",
-        "1.3.6.1.4.1.311.20.2.2" => "Smart card logon",
-        "1.3.6.1.4.1.311.10.3.12" => "Document signing",
-        "1.3.6.1.4.1.311.61.1.1" => "Kernel mode code signing",
-        "2.5.29.37.0" => "Any purpose",
+    let key = match oid {
+        "1.3.6.1.5.5.7.3.1" => "x509.eku_server",
+        "1.3.6.1.5.5.7.3.2" => "x509.eku_client",
+        "1.3.6.1.5.5.7.3.3" => "x509.eku_code",
+        "1.3.6.1.5.5.7.3.4" => "x509.eku_email",
+        "1.3.6.1.5.5.7.3.8" => "x509.eku_timestamp",
+        "1.3.6.1.5.5.7.3.9" => "x509.eku_ocsp",
+        "1.3.6.1.4.1.311.10.3.4" => "x509.eku_efs",
+        "1.3.6.1.4.1.311.20.2.2" => "x509.eku_smartcard",
+        "1.3.6.1.4.1.311.10.3.12" => "x509.eku_document",
+        "1.3.6.1.4.1.311.61.1.1" => "x509.eku_kernel",
+        "2.5.29.37.0" => "x509.eku_any",
         o => return o.to_string(),
-    }
-    .to_string()
+    };
+    i18n::t(key).to_string()
 }
 
 const KEY_USAGE: [&str; 9] = [
-    "Digital signature",
-    "Non-repudiation",
-    "Key encipherment",
-    "Data encipherment",
-    "Key agreement",
-    "Certificate signing",
-    "CRL signing",
-    "Encipher only",
-    "Decipher only",
+    "x509.usage_digital",
+    "x509.usage_non_repudiation",
+    "x509.usage_key_encipherment",
+    "x509.usage_data_encipherment",
+    "x509.usage_key_agreement",
+    "x509.usage_cert_signing",
+    "x509.usage_crl_signing",
+    "x509.usage_encipher_only",
+    "x509.usage_decipher_only",
 ];
 
 fn alt_name(g: &Tlv) -> Option<String> {
     let s = |b: &[u8]| String::from_utf8_lossy(b).into_owned();
     Some(match g.tag {
-        0x82 => format!("DNS: {}", s(g.body)),
-        0x81 => format!("Email: {}", s(g.body)),
-        0x86 => format!("URL: {}", s(g.body)),
-        0x87 if g.body.len() == 4 => format!("IP: {}.{}.{}.{}", g.body[0], g.body[1], g.body[2], g.body[3]),
+        0x82 => i18n::tf("x509.dns", &[&s(g.body)]),
+        0x81 => i18n::tf("x509.email", &[&s(g.body)]),
+        0x86 => i18n::tf("x509.url", &[&s(g.body)]),
+        0x87 if g.body.len() == 4 => i18n::tf("x509.ip", &[&format!("{}.{}.{}.{}", g.body[0], g.body[1], g.body[2], g.body[3])]),
         0x87 if g.body.len() == 16 => {
             let parts: Vec<String> = g.body.chunks(2).map(|c| format!("{:x}", u16::from_be_bytes([c[0], c[1]]))).collect();
-            format!("IP: {}", parts.join(":"))
+            i18n::tf("x509.ip", &[&parts.join(":")])
         }
-        0xA4 => format!("Directory: {}", name_text(&name(&g.inner()?))),
+        0xA4 => i18n::tf("x509.directory", &[&name_text(&name(&g.inner()?))]),
         0xA0 => {
             // otherName: a Microsoft UPN is the one commonly seen.
             let oid = g.at(0)?.oid()?;
             let v = g.at(1)?.inner()?.text()?;
             if oid == "1.3.6.1.4.1.311.20.2.3" {
-                format!("UPN: {v}")
+                i18n::tf("x509.upn", &[&v])
             } else {
                 format!("{oid}: {v}")
             }
@@ -233,8 +232,12 @@ pub fn parse(t: &Tlv) -> Option<Cert> {
             "2.5.29.17" => c.alt_names = children(value.body).take(500).filter_map(|g| alt_name(&g)).collect(),
             "2.5.29.15" if value.tag == der::BIT_STRING => {
                 let bits = value.body.get(1..).unwrap_or_default();
-                c.key_usage =
-                    KEY_USAGE.iter().enumerate().filter(|(i, _)| bits.get(i / 8).is_some_and(|b| b & (0x80 >> (i % 8)) != 0)).map(|(_, n)| *n).collect();
+                c.key_usage = KEY_USAGE
+                    .iter()
+                    .enumerate()
+                    .filter(|(i, _)| bits.get(i / 8).is_some_and(|b| b & (0x80 >> (i % 8)) != 0))
+                    .map(|(_, key)| i18n::t(key))
+                    .collect();
             }
             "2.5.29.37" => c.ext_key_usage = children(value.body).take(32).filter_map(|o| o.oid()).map(|o| eku_name(&o)).collect(),
             "2.5.29.19" => {
@@ -264,43 +267,43 @@ impl Cert {
     /// The certificate's kind, for a card's kicker.
     pub fn kind(&self) -> &'static str {
         match (self.ca, self.self_signed()) {
-            (_, true) if self.ca => "Root certificate",
-            (_, true) => "Self-signed certificate",
-            (true, false) => "Intermediate certificate",
-            _ => "Certificate",
+            (_, true) if self.ca => i18n::t("x509.root"),
+            (_, true) => i18n::t("x509.self_signed"),
+            (true, false) => i18n::t("x509.intermediate"),
+            _ => i18n::t("x509.certificate"),
         }
     }
 
     /// The card's rows, `now` deciding whether it has expired.
     pub fn rows(&self, c: &mut Cards, now: &CivilTime) {
-        c.row("Issued to", &name_text(&self.subject).replace(", ", "\n"));
-        c.row("Issued by", &if self.self_signed() { "Itself (self-signed)".to_string() } else { name_text(&self.issuer).replace(", ", "\n") });
+        c.row(i18n::t("x509.issued_to"), &name_text(&self.subject).replace(", ", "\n"));
+        c.row(i18n::t("x509.issued_by"), &if self.self_signed() { i18n::t("x509.itself").to_string() } else { name_text(&self.issuer).replace(", ", "\n") });
         if let Some(t) = &self.not_before {
-            let note = if key(t) > key(now) { "  (not valid yet)" } else { "" };
-            c.row("Valid from", &format!("{}{note}", date(t)));
+            let note = if key(t) > key(now) { format!("  {}", i18n::t("x509.not_valid_yet")) } else { String::new() };
+            c.row(i18n::t("x509.valid_from"), &format!("{}{note}", date(t)));
         }
         if let Some(t) = &self.not_after {
-            let note = if key(t) < key(now) { "  (expired)" } else { "" };
-            c.row(UNTIL, &format!("{}{note}", date(t)));
+            let note = if key(t) < key(now) { format!("  {}", i18n::t("x509.expired")) } else { String::new() };
+            c.row(i18n::t("x509.valid_until"), &format!("{}{note}", date(t)));
         }
-        c.row("Key", &self.key);
-        c.row("Signed with", &self.signature);
+        c.row(i18n::t("cert.key"), &self.key);
+        c.row(i18n::t("x509.signed_with"), &self.signature);
         if self.ca {
-            let limit = self.path_len.map(|n| format!(", path length {n}")).unwrap_or_default();
-            c.row("Can issue", &format!("Yes (certificate authority{limit})"));
+            let limit = self.path_len.map(|n| i18n::tf("x509.path_length", &[&n.to_string()])).unwrap_or_default();
+            c.row(i18n::t("x509.can_issue"), &i18n::tf("x509.yes_ca", &[&limit]));
         }
-        c.row("Key usage", &self.key_usage.join(", "));
-        c.row("Purposes", &self.ext_key_usage.join(", "));
+        c.row(i18n::t("x509.key_usage"), &self.key_usage.join(", "));
+        c.row(i18n::t("x509.purposes"), &self.ext_key_usage.join(", "));
         let shown: Vec<&str> = self.alt_names.iter().take(100).map(String::as_str).collect();
         let more = self.alt_names.len().saturating_sub(shown.len());
         let mut alt = shown.join("\n");
         if more > 0 {
-            alt.push_str(&format!("\nand {more} more"));
+            alt.push_str(&i18n::tf("x509.and_more", &[&more.to_string()]));
         }
-        c.row("Other names", &alt);
-        c.row("Serial number", &self.serial);
-        c.row("SHA-1 thumbprint", &self.sha1);
-        c.row("SHA-256 thumbprint", &self.sha256);
+        c.row(i18n::t("x509.other_names"), &alt);
+        c.row(i18n::t("x509.serial"), &self.serial);
+        c.row(i18n::t("x509.sha1"), &self.sha1);
+        c.row(i18n::t("x509.sha256"), &self.sha256);
     }
 }
 

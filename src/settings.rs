@@ -16,6 +16,7 @@ use std::{
 use crate::documents::{theme::Choice, OpenContext, ViewMode};
 use crate::file_managers::{self, spec, FileManager, Switches};
 use crate::hotkey::Hotkey;
+use crate::i18n;
 
 /// What Space does on a file whose type is switched off.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -31,52 +32,73 @@ pub enum WhenOff {
 pub struct TypeSwitch {
     /// The key under `[types]`: a format's name (see `documents::formats`), or `other`.
     pub name: &'static str,
-    /// Its checkbox in the settings window.
-    pub label: &'static str,
+    /// Catalogue key for its checkbox in the settings window (not the text itself).
+    pub label: Label,
     /// A word the README's "What it previews" table must contain; empty for none.
     pub readme: &'static str,
     pub off: WhenOff,
 }
 
+/// A catalogue key (not the text itself) for text the user reads, usable where a `&'static str`
+/// was before.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub struct Label(pub &'static str);
+
+impl Label {
+    pub fn text(self) -> &'static str {
+        i18n::t(self.0)
+    }
+
+    pub fn is_empty(self) -> bool {
+        self.0.is_empty()
+    }
+}
+
+impl std::fmt::Display for Label {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(i18n::t(self.0))
+    }
+}
+
 /// Every file type switch, in the order the settings file and window list them. A new switch
 /// is a row here and a commented line in [`DEFAULT_FILE`]'s `[types]` block.
 pub const SWITCHES: &[TypeSwitch] = &[
-    TypeSwitch { name: "pdf", label: "PDF", readme: "PDF", off: WhenOff::Nothing },
-    TypeSwitch { name: "sheet", label: "Spreadsheets (xlsx, xls, ods)", readme: "xlsx", off: WhenOff::Nothing },
-    TypeSwitch { name: "csv", label: "CSV and TSV", readme: "csv", off: WhenOff::Nothing },
-    TypeSwitch { name: "text", label: "Text, logs, code, JSON, XML", readme: "text", off: WhenOff::Nothing },
-    TypeSwitch { name: "markdown", label: "Markdown and friends (AsciiDoc, rST, MDX)", readme: "Markdown", off: WhenOff::AsText },
-    TypeSwitch { name: "web", label: "Web pages and help (HTML, MHTML, CHM, .url)", readme: "HTML", off: WhenOff::AsText },
-    TypeSwitch { name: "forensic", label: "Programs and forensics (ELF, Mach-O, prefetch, dumps, .lnk, hex)", readme: "ELF", off: WhenOff::Nothing },
-    TypeSwitch { name: "package", label: "Packages and containers (asar, cfb, dmg, deb, rpm, ipa, vsd...)", readme: "asar", off: WhenOff::Nothing },
-    TypeSwitch { name: "mesh", label: "3D models (OBJ, STL, PLY, glTF/GLB)", readme: "OBJ", off: WhenOff::Nothing },
-    TypeSwitch { name: "svg", label: "SVG drawings", readme: "SVG", off: WhenOff::AsText },
-    TypeSwitch { name: "eps", label: "Illustrator and EPS (ai, eps)", readme: "EPS", off: WhenOff::Nothing },
-    TypeSwitch { name: "image", label: "Pictures, incl. HEIC, AVIF, icons", readme: "png", off: WhenOff::Nothing },
-    TypeSwitch { name: "raw", label: "Camera RAW (cr2, nef, arw, dng)", readme: "RAW", off: WhenOff::Nothing },
-    TypeSwitch { name: "psd", label: "Photoshop (psd, psb)", readme: "psd", off: WhenOff::Nothing },
-    TypeSwitch { name: "docx", label: "Word (docx)", readme: "docx", off: WhenOff::Nothing },
-    TypeSwitch { name: "doc", label: "Word 97-2003 (doc)", readme: "doc", off: WhenOff::Nothing },
-    TypeSwitch { name: "rtf", label: "Rich text (rtf)", readme: "rtf", off: WhenOff::Nothing },
-    TypeSwitch { name: "odt", label: "OpenDocument text", readme: "odt", off: WhenOff::Nothing },
-    TypeSwitch { name: "epub", label: "E-books (epub)", readme: "epub", off: WhenOff::Nothing },
-    TypeSwitch { name: "ipynb", label: "Jupyter notebooks", readme: "ipynb", off: WhenOff::Nothing },
-    TypeSwitch { name: "pptx", label: "PowerPoint (pptx)", readme: "pptx", off: WhenOff::Nothing },
-    TypeSwitch { name: "odp", label: "OpenDocument slides", readme: "odp", off: WhenOff::Nothing },
-    TypeSwitch { name: "ppt", label: "PowerPoint 97-2003", readme: "ppt", off: WhenOff::Nothing },
-    TypeSwitch { name: "mail", label: "Emails (msg, eml)", readme: "msg", off: WhenOff::Nothing },
-    TypeSwitch { name: "zip", label: "Archives (zip, 7z, rar, tar, iso)", readme: "zip", off: WhenOff::Nothing },
-    TypeSwitch { name: "ics", label: "Calendar invites", readme: "calendar", off: WhenOff::Nothing },
-    TypeSwitch { name: "vcf", label: "Contact cards", readme: "contact", off: WhenOff::Nothing },
-    TypeSwitch { name: "sqlite", label: "SQLite databases", readme: "SQLite", off: WhenOff::Nothing },
-    TypeSwitch { name: "font", label: "Fonts (ttf, otf, woff)", readme: "fonts", off: WhenOff::Nothing },
-    TypeSwitch { name: "program", label: "Programs (exe, dll, msi)", readme: "exe", off: WhenOff::Nothing },
-    TypeSwitch { name: "certificate", label: "Certificates (cer, pem, pfx)", readme: "certificates", off: WhenOff::Nothing },
-    TypeSwitch { name: "torrent", label: "Torrents", readme: "torrents", off: WhenOff::Nothing },
-    TypeSwitch { name: "audio", label: "Audio (mp3, m4a, flac, wav)", readme: "mp3", off: WhenOff::Nothing },
-    TypeSwitch { name: "video", label: "Video (mp4, mov, mkv, wmv)", readme: "mp4", off: WhenOff::Nothing },
-    TypeSwitch { name: "folder", label: "Folders", readme: "folders", off: WhenOff::Nothing },
-    TypeSwitch { name: "other", label: "Anything else (File card)", readme: "", off: WhenOff::Nothing },
+    TypeSwitch { name: "pdf", label: Label("settings.type_pdf"), readme: "PDF", off: WhenOff::Nothing },
+    TypeSwitch { name: "sheet", label: Label("settings.type_sheet"), readme: "xlsx", off: WhenOff::Nothing },
+    TypeSwitch { name: "csv", label: Label("settings.type_csv"), readme: "csv", off: WhenOff::Nothing },
+    TypeSwitch { name: "text", label: Label("settings.type_text"), readme: "text", off: WhenOff::Nothing },
+    TypeSwitch { name: "markdown", label: Label("settings.type_markdown"), readme: "Markdown", off: WhenOff::AsText },
+    TypeSwitch { name: "web", label: Label("settings.type_web"), readme: "HTML", off: WhenOff::AsText },
+    TypeSwitch { name: "forensic", label: Label("settings.type_forensic"), readme: "ELF", off: WhenOff::Nothing },
+    TypeSwitch { name: "package", label: Label("settings.type_package"), readme: "asar", off: WhenOff::Nothing },
+    TypeSwitch { name: "mesh", label: Label("settings.type_mesh"), readme: "OBJ", off: WhenOff::Nothing },
+    TypeSwitch { name: "svg", label: Label("settings.type_svg"), readme: "SVG", off: WhenOff::AsText },
+    TypeSwitch { name: "eps", label: Label("settings.type_eps"), readme: "EPS", off: WhenOff::Nothing },
+    TypeSwitch { name: "image", label: Label("settings.type_image"), readme: "png", off: WhenOff::Nothing },
+    TypeSwitch { name: "raw", label: Label("settings.type_raw"), readme: "RAW", off: WhenOff::Nothing },
+    TypeSwitch { name: "psd", label: Label("settings.type_psd"), readme: "psd", off: WhenOff::Nothing },
+    TypeSwitch { name: "docx", label: Label("settings.type_docx"), readme: "docx", off: WhenOff::Nothing },
+    TypeSwitch { name: "doc", label: Label("settings.type_doc"), readme: "doc", off: WhenOff::Nothing },
+    TypeSwitch { name: "rtf", label: Label("settings.type_rtf"), readme: "rtf", off: WhenOff::Nothing },
+    TypeSwitch { name: "odt", label: Label("settings.type_odt"), readme: "odt", off: WhenOff::Nothing },
+    TypeSwitch { name: "epub", label: Label("settings.type_epub"), readme: "epub", off: WhenOff::Nothing },
+    TypeSwitch { name: "ipynb", label: Label("settings.type_ipynb"), readme: "ipynb", off: WhenOff::Nothing },
+    TypeSwitch { name: "pptx", label: Label("settings.type_pptx"), readme: "pptx", off: WhenOff::Nothing },
+    TypeSwitch { name: "odp", label: Label("settings.type_odp"), readme: "odp", off: WhenOff::Nothing },
+    TypeSwitch { name: "ppt", label: Label("settings.type_ppt"), readme: "ppt", off: WhenOff::Nothing },
+    TypeSwitch { name: "mail", label: Label("settings.type_mail"), readme: "msg", off: WhenOff::Nothing },
+    TypeSwitch { name: "zip", label: Label("settings.type_zip"), readme: "zip", off: WhenOff::Nothing },
+    TypeSwitch { name: "ics", label: Label("settings.type_ics"), readme: "calendar", off: WhenOff::Nothing },
+    TypeSwitch { name: "vcf", label: Label("settings.type_vcf"), readme: "contact", off: WhenOff::Nothing },
+    TypeSwitch { name: "sqlite", label: Label("settings.type_sqlite"), readme: "SQLite", off: WhenOff::Nothing },
+    TypeSwitch { name: "font", label: Label("settings.type_font"), readme: "fonts", off: WhenOff::Nothing },
+    TypeSwitch { name: "program", label: Label("settings.type_program"), readme: "exe", off: WhenOff::Nothing },
+    TypeSwitch { name: "certificate", label: Label("settings.type_certificate"), readme: "certificates", off: WhenOff::Nothing },
+    TypeSwitch { name: "torrent", label: Label("settings.type_torrent"), readme: "torrents", off: WhenOff::Nothing },
+    TypeSwitch { name: "audio", label: Label("settings.type_audio"), readme: "mp3", off: WhenOff::Nothing },
+    TypeSwitch { name: "video", label: Label("settings.type_video"), readme: "mp4", off: WhenOff::Nothing },
+    TypeSwitch { name: "folder", label: Label("settings.type_folder"), readme: "folders", off: WhenOff::Nothing },
+    TypeSwitch { name: "other", label: Label("settings.type_other"), readme: "", off: WhenOff::Nothing },
 ];
 
 /// The names in [`SWITCHES`]: file types that can be switched off, by format name, plus
@@ -181,13 +203,13 @@ pub const DEFAULT_FILE: &str = r#"# Quickloop settings. Settings in the tray men
 pdf = true
 sheet = true    # xlsx, xlsm, xlsb, xls, ods
 csv = true      # csv, tsv
-text = true     # txt, log, code and other plain text; code, JSON and XML are coloured. Also any
-                # type not listed here whose start looks like text (README, .bashrc)
+text = true     # txt, log, code and other plain text; code (incl. roff/man, .http), JSON and XML are
+                # coloured. Also any type not listed here whose start looks like text (README, .bashrc)
 markdown = true # .md formatted (also AsciiDoc, rST, MDX); false shows it as plain text
 web = true      # HTML, MHTML, CHM and .url rendered natively; false shows the source text
 forensic = true # ELF/Mach-O, Prefetch, crash dumps, .lnk, .winmd, .resources and hex view
-package = true  # ASAR, LZ, OLE compound files, AppViewer cards (dmg, deb, rpm, ipa, hap, wgt...), Visio
-mesh = true     # 3D models: OBJ, STL, PLY, glTF/GLB, drawn in software (click to rotate)
+package = true  # ASAR, APK, LZ, OLE compound files, AppViewer cards (dmg, deb, rpm, ipa, hap, wgt...), Visio
+mesh = true     # 3D models: OBJ, STL, PLY, glTF/GLB, drawn in software (drag or click to rotate)
 svg = true      # SVG drawings drawn as pictures; false shows them as XML text
 eps = true      # Illustrator .ai (its PDF copy) and EPS (the preview picture saved in it)
 image = true    # png, jpg, gif, bmp, tiff, webp, heic, avif, ico, cur, emf, wmf, jxr
@@ -669,19 +691,19 @@ impl Settings {
             if line.is_empty() {
                 continue;
             }
-            let mut bad = |what: String| problems.push(format!("line {}: {what}", n + 1));
+            let mut bad = |what: String| problems.push(i18n::tf("settings.problem_line", &[&(n + 1).to_string(), &what]));
             if let Some(name) = line.strip_prefix('[') {
                 match name.strip_suffix(']').map(str::trim) {
                     Some(name) => section = name.to_string(),
                     None => {
-                        bad(format!("can't read section header {line:?}"));
+                        bad(i18n::tf("settings.bad_section", &[&format!("{line:?}")]));
                         section.clear();
                     }
                 }
                 continue;
             }
             let Some((key, value)) = line.split_once('=') else {
-                bad(format!("expected `name = value`, found {line:?}"));
+                bad(i18n::tf("settings.bad_line", &[&format!("{line:?}")]));
                 continue;
             };
             let (key, value) = (key.trim(), value.trim());
@@ -693,7 +715,7 @@ impl Settings {
                         "width" => ww = Some(v),
                         _ => wh = Some(v),
                     },
-                    Err(_) => bad(format!("window.{key} should be a whole number, found {value:?}")),
+                    Err(_) => bad(i18n::tf("settings.bad_window_number", &[key, &format!("{value:?}")])),
                 }
                 continue;
             }
@@ -701,12 +723,12 @@ impl Settings {
                 Some(f) => {
                     if let Err(why) = (f.read)(&mut s, key, value) {
                         let default = (f.write)(&Settings::default(), key);
-                        bad(format!("{section}.{key} {why}, found {value:?}; using {}", default.trim_matches('"')));
+                        bad(i18n::tf("settings.bad_value", &[&section, key, &why, &format!("{value:?}"), default.trim_matches('"')]));
                     }
                 }
                 None => {
                     let full = if section.is_empty() { key.to_string() } else { format!("{section}.{key}") };
-                    bad(format!("unknown setting {full:?}, ignored"));
+                    bad(i18n::tf("settings.unknown_setting", &[&format!("{full:?}")]));
                 }
             }
         }
@@ -771,11 +793,11 @@ impl Keys {
 }
 
 fn want_bool(v: &str) -> Result<bool, String> {
-    parse_bool(v).ok_or_else(|| "should be true or false".to_string())
+    parse_bool(v).ok_or_else(|| i18n::t("settings.should_bool").to_string())
 }
 
 fn want_count(v: &str) -> Result<usize, String> {
-    parse_count(v).ok_or_else(|| "should be a whole number above 0".to_string())
+    parse_count(v).ok_or_else(|| i18n::t("settings.should_count").to_string())
 }
 
 /// The loudest `[media] volume`: as loud as Windows plays the file.
@@ -863,7 +885,7 @@ const FIELDS: &[Field] = &[
         keys: Keys::One("theme"),
         write: |s, _| quoted(s.theme.name()),
         read: |s, _, v| {
-            s.theme = Choice::from_name(v.trim_matches('"')).ok_or_else(|| "should be \"system\", \"light\" or \"dark\"".to_string())?;
+            s.theme = Choice::from_name(v.trim_matches('"')).ok_or_else(|| i18n::t("settings.should_theme").to_string())?;
             Ok(())
         },
     },
@@ -872,7 +894,7 @@ const FIELDS: &[Field] = &[
         keys: Keys::Views,
         write: |s, k| quoted(s.view_mode(k).name()),
         read: |s, k, v| {
-            let mode = ViewMode::from_name(v.trim_matches('"')).ok_or_else(|| "should be \"fill\" or \"fit\"".to_string())?;
+            let mode = ViewMode::from_name(v.trim_matches('"')).ok_or_else(|| i18n::t("settings.should_view").to_string())?;
             s.set_view_mode(k, mode);
             Ok(())
         },
@@ -883,7 +905,7 @@ const FIELDS: &[Field] = &[
         keys: Keys::One("backdrop"),
         write: |s, _| quoted(s.backdrop.name()),
         read: |s, _, v| {
-            s.backdrop = Backdrop::from_name(v.trim_matches('"')).ok_or_else(|| "should be \"opaque\", \"mica\" or \"acrylic\"".to_string())?;
+            s.backdrop = Backdrop::from_name(v.trim_matches('"')).ok_or_else(|| i18n::t("settings.should_backdrop").to_string())?;
             Ok(())
         },
     },
@@ -908,7 +930,7 @@ const FIELDS: &[Field] = &[
         keys: Keys::One("language"),
         write: |s, _| quoted(s.language.name()),
         read: |s, _, v| {
-            s.language = crate::i18n::Language::from_name(v.trim_matches('"')).ok_or_else(|| "should be \"system\", \"en\" or \"es\"".to_string())?;
+            s.language = crate::i18n::Language::from_name(v.trim_matches('"')).ok_or_else(|| i18n::t("settings.should_language").to_string())?;
             Ok(())
         },
     },
@@ -917,7 +939,7 @@ const FIELDS: &[Field] = &[
         keys: Keys::One("mode"),
         write: |s, _| quoted(s.extension_mode.name()),
         read: |s, _, v| {
-            s.extension_mode = ExtensionMode::from_name(v.trim_matches('"')).ok_or_else(|| "should be \"off\", \"allow\" or \"block\"".to_string())?;
+            s.extension_mode = ExtensionMode::from_name(v.trim_matches('"')).ok_or_else(|| i18n::t("settings.should_filter_mode").to_string())?;
             Ok(())
         },
     },
@@ -926,7 +948,7 @@ const FIELDS: &[Field] = &[
         keys: Keys::One("allow"),
         write: |s, _| write_list(&s.extension_allowlist),
         read: |s, _, v| {
-            s.extension_allowlist = parse_list(v).ok_or_else(|| "should be a list of extensions, like [\".txt\", \".md\"]".to_string())?;
+            s.extension_allowlist = parse_list(v).ok_or_else(|| i18n::t("settings.should_allow").to_string())?;
             Ok(())
         },
     },
@@ -935,7 +957,7 @@ const FIELDS: &[Field] = &[
         keys: Keys::One("block"),
         write: |s, _| write_list(&s.extension_blocklist),
         read: |s, _, v| {
-            s.extension_blocklist = parse_list(v).ok_or_else(|| "should be a list of extensions, like [\".exe\", \".iso\"]".to_string())?;
+            s.extension_blocklist = parse_list(v).ok_or_else(|| i18n::t("settings.should_block").to_string())?;
             Ok(())
         },
     },
@@ -945,7 +967,7 @@ const FIELDS: &[Field] = &[
         keys: Keys::One("volume"),
         write: |s, _| s.volume.to_string(),
         read: |s, _, v| {
-            s.volume = parse_volume(v.trim()).ok_or_else(|| format!("should be a whole number from 0 to {MAX_VOLUME}"))?;
+            s.volume = parse_volume(v.trim()).ok_or_else(|| i18n::tf("settings.should_volume", &[&MAX_VOLUME.to_string()]))?;
             Ok(())
         },
     },
@@ -956,7 +978,7 @@ const FIELDS: &[Field] = &[
         keys: Keys::One("preview"),
         write: |s, _| quoted(&s.preview_key.name()),
         read: |s, _, v| {
-            s.preview_key = Hotkey::parse(v.trim_matches('"')).map_err(|why| format!("can't be used: {why}"))?;
+            s.preview_key = Hotkey::parse(v.trim_matches('"')).map_err(|why| i18n::tf("settings.hotkey_unusable", &[&why]))?;
             Ok(())
         },
     },
@@ -979,8 +1001,7 @@ const FIELDS: &[Field] = &[
         keys: Keys::One("trusted_servers"),
         write: |s, _| write_list(&s.trusted_servers),
         read: |s, _, v| {
-            s.trusted_servers =
-                parse_list(v).ok_or_else(|| "should be a list of names, like [\"fs01\", \"files.corp.local\", \"*.corp.local\"]".to_string())?;
+            s.trusted_servers = parse_list(v).ok_or_else(|| i18n::t("settings.should_trusted").to_string())?;
             Ok(())
         },
     },
@@ -993,8 +1014,7 @@ const FIELDS: &[Field] = &[
         keys: Keys::One("channel"),
         write: |s, _| quoted(s.update_channel.name()),
         read: |s, _, v| {
-            s.update_channel =
-                crate::update::Channel::from_name(v.trim_matches('"')).ok_or_else(|| "should be \"stable\", \"beta\" or \"test\"".to_string())?;
+            s.update_channel = crate::update::Channel::from_name(v.trim_matches('"')).ok_or_else(|| i18n::t("settings.should_channel").to_string())?;
             Ok(())
         },
     },
@@ -1085,7 +1105,7 @@ pub fn load_or_create(path: &Path) -> Loaded {
         }
         Err(e) => Loaded {
             settings: Settings::default(),
-            problems: vec![format!("can't read {}: {e}; using the defaults", path.display())],
+            problems: vec![i18n::tf("settings.cant_read", &[&path.display().to_string(), &e.to_string()])],
             locked: Vec::new(),
             unknown_locks: Vec::new(),
         },
@@ -1172,9 +1192,9 @@ pub enum NotUsed {
 impl NotUsed {
     pub fn reason(self) -> &'static str {
         match self {
-            NotUsed::Link => "it is a link or a second name of another file",
-            NotUsed::Others => "it isn't yours or an administrator's, or other users can change it, and they can't change quickloop.exe",
-            NotUsed::Unreadable => "it couldn't be opened to check who owns it",
+            NotUsed::Link => i18n::t("settings.not_used_link"),
+            NotUsed::Others => i18n::t("settings.not_used_others"),
+            NotUsed::Unreadable => i18n::t("settings.not_used_unreadable"),
         }
     }
 }
@@ -1268,25 +1288,19 @@ impl Ignored {
     /// [`reason`](Self::reason) without the error's own words.
     pub fn reason_static(&self) -> &'static str {
         match self {
-            Ignored::Folder => "its folder isn't owned by an administrator or is a link",
-            Ignored::File => "it is a link, or isn't owned by an administrator",
-            Ignored::Writable => "its permissions let other users change it",
-            Ignored::Unreadable(_) => "it couldn't be read",
+            Ignored::Folder => i18n::t("settings.ignored_folder"),
+            Ignored::File => i18n::t("settings.ignored_file"),
+            Ignored::Writable => i18n::t("settings.ignored_writable"),
+            Ignored::Unreadable(_) => i18n::t("settings.ignored_unreadable"),
         }
     }
 
     /// What an administrator does about it, for the administrator's windows.
     pub fn fix(&self) -> &'static str {
         match self {
-            Ignored::Folder | Ignored::File => {
-                "In Explorer: right-click C:\\ProgramData\\quickloop > Properties > Security > Advanced, change the owner to this computer's \
-                 Administrators group and tick \"Replace owner on subcontainers and objects\". Or delete that folder and Quickloop makes a new one."
-            }
-            Ignored::Writable => {
-                "In Explorer: right-click settings.toml in C:\\ProgramData\\quickloop > Properties > Security, and take Modify and Write away from \
-                 Everyone, Users, Authenticated Users and Guests (Read is fine). Or delete the file and save Settings for everyone again."
-            }
-            Ignored::Unreadable(_) => "Check that nothing holds the file open, then save Settings for everyone again.",
+            Ignored::Folder | Ignored::File => i18n::t("settings.fix_folder_file"),
+            Ignored::Writable => i18n::t("settings.fix_writable"),
+            Ignored::Unreadable(_) => i18n::t("settings.fix_unreadable"),
         }
     }
 }
@@ -1313,11 +1327,9 @@ impl AdminFileState {
     /// One line for the administrator's window.
     pub fn status(&self) -> String {
         match self {
-            AdminFileState::Missing => "Settings for everyone: none set yet.".to_string(),
-            AdminFileState::Honoured(_) => "Settings for everyone: in use by every user's quickloop.".to_string(),
-            AdminFileState::Ignored(why) => {
-                format!("Settings for everyone are IGNORED by every user's Quickloop: {}. How to fix it is in the box below.", why.reason())
-            }
+            AdminFileState::Missing => i18n::t("settings.admin_status_missing").to_string(),
+            AdminFileState::Honoured(_) => i18n::t("settings.admin_status_honoured").to_string(),
+            AdminFileState::Ignored(why) => i18n::tf("settings.admin_status_ignored", &[why.reason()]),
         }
     }
 }

@@ -9,6 +9,7 @@
 use crate::documents::media::PlayKey;
 use crate::documents::Nav;
 use crate::helper::Modifiers;
+use crate::i18n;
 
 /// Virtual-key codes (the Win32 `VK_*` values), kept here so this module needs no Windows API.
 pub mod vk {
@@ -57,7 +58,7 @@ impl Hotkey {
     pub fn parse(text: &str) -> Result<Hotkey, String> {
         let text = text.trim();
         if text.is_empty() {
-            return Err("no key given".into());
+            return Err(i18n::t("hotkey.no_key").into());
         }
         let mut mods = Modifiers::default();
         let mut key = None;
@@ -69,18 +70,18 @@ impl Hotkey {
                 "win" | "windows" => &mut mods.win,
                 name => {
                     if key.is_some() {
-                        return Err("more than one key; join modifiers and one key with +".into());
+                        return Err(i18n::t("hotkey.more_than_one").into());
                     }
-                    key = Some(key_code(name).ok_or_else(|| format!("{name:?} is not a key Quickloop knows"))?);
+                    key = Some(key_code(name).ok_or_else(|| i18n::tf("hotkey.unknown", &[&format!("{name:?}")]))?);
                     continue;
                 }
             };
             if *flag {
-                return Err(format!("{part} is named twice"));
+                return Err(i18n::tf("hotkey.named_twice", &[&part]));
             }
             *flag = true;
         }
-        let Some(vk) = key else { return Err("only modifiers; add a key such as space".into()) };
+        let Some(vk) = key else { return Err(i18n::t("hotkey.only_modifiers").into()) };
         Hotkey { vk, mods }.free()
     }
 
@@ -90,7 +91,7 @@ impl Hotkey {
     pub fn from_press(vk: u16, mods: Modifiers) -> Result<Hotkey, String> {
         let known = key_code(&key_name(vk)) == Some(vk);
         if !known {
-            return Err("Quickloop can't use that key; try Space, a letter, a digit or F1 to F24".into());
+            return Err(i18n::t("hotkey.unusable").into());
         }
         Hotkey { vk, mods }.free()
     }
@@ -137,7 +138,7 @@ impl Hotkey {
     /// `Ok(self)` unless the key map already gives this key a job other than the preview key's.
     fn free(self) -> Result<Hotkey, String> {
         match map_entry(self.vk, self.mods) {
-            Some(e) if e.action != Action::PreviewKey => Err(format!("{} already {} in the Preview", self.label(), e.does)),
+            Some(e) if e.action != Action::PreviewKey => Err(i18n::tf("hotkey.already", &[&self.label(), i18n::t(e.does)])),
             _ => Ok(self),
         }
     }
@@ -189,6 +190,8 @@ pub enum Action {
     ToggleWordWrap,
     /// Alt+L: show or hide line numbers in a text preview.
     ToggleLineNumbers,
+    /// Ctrl+Shift+L: show or hide a Markdown document's outline.
+    ToggleOutline,
     Reload,
     /// Audio and video only; other documents ignore it.
     Play(PlayKey),
@@ -206,6 +209,8 @@ enum Held {
     None,
     /// Ctrl and nothing else.
     Ctrl,
+    /// Ctrl and Shift, nothing else.
+    CtrlShift,
     /// Any mix of Ctrl, Shift and Win. Alt turns a press into a system key, which the
     /// Preview leaves to Windows (Alt+Space opens the window menu).
     AnyButAlt,
@@ -217,45 +222,48 @@ struct Entry {
     vk: u16,
     held: Held,
     action: Action,
-    /// For the settings window, after "<key> already".
+    /// For the settings window, after "<key> already": a translation key.
     does: &'static str,
 }
 
 /// The Preview's keys, besides its preview key. The Preview window acts on these and the
 /// preview key may not be any of them, so the two can't disagree.
 const KEYS: &[Entry] = &[
-    Entry { vk: vk::SPACE, held: Held::AnyButAlt, action: Action::PreviewKey, does: "closes it" },
-    Entry { vk: vk::ESCAPE, held: Held::AnyButAlt, action: Action::Close, does: "closes it" },
-    Entry { vk: vk::A, held: Held::Ctrl, action: Action::SelectAll, does: "selects everything" },
-    Entry { vk: vk::C, held: Held::Ctrl, action: Action::Copy, does: "copies" },
-    Entry { vk: vk::INSERT, held: Held::Ctrl, action: Action::Copy, does: "copies" },
-    Entry { vk: vk::P, held: Held::None, action: Action::Pin, does: "pins it" },
-    Entry { vk: vk::F, held: Held::None, action: Action::ToggleView, does: "switches between fill and fit" },
-    Entry { vk: vk::T, held: Held::None, action: Action::ToggleThumbnails, does: "shows or hides page thumbnails" },
-    Entry { vk: vk::F11, held: Held::None, action: Action::Fullscreen, does: "fills the screen" },
-    Entry { vk: vk::ZERO, held: Held::Ctrl, action: Action::ResetZoom, does: "resets the zoom" },
-    Entry { vk: vk::Z, held: Held::Alt, action: Action::ToggleWordWrap, does: "wraps long lines" },
-    Entry { vk: vk::L, held: Held::Alt, action: Action::ToggleLineNumbers, does: "shows line numbers" },
-    Entry { vk: vk::F5, held: Held::None, action: Action::Reload, does: "reloads the file" },
-    Entry { vk: vk::ENTER, held: Held::AnyButAlt, action: Action::Play(PlayKey::Toggle), does: "plays and pauses audio and video" },
-    Entry { vk: vk::LEFT, held: Held::AnyButAlt, action: Action::Move { play: Some(PlayKey::Back), nav: Nav::LineLeft }, does: "moves" },
-    Entry { vk: vk::RIGHT, held: Held::AnyButAlt, action: Action::Move { play: Some(PlayKey::Forward), nav: Nav::LineRight }, does: "moves" },
-    Entry { vk: vk::UP, held: Held::AnyButAlt, action: Action::Move { play: None, nav: Nav::LineUp }, does: "moves" },
-    Entry { vk: vk::DOWN, held: Held::AnyButAlt, action: Action::Move { play: None, nav: Nav::LineDown }, does: "moves" },
-    Entry { vk: vk::PRIOR, held: Held::AnyButAlt, action: Action::Move { play: None, nav: Nav::PageUp }, does: "moves" },
-    Entry { vk: vk::NEXT, held: Held::AnyButAlt, action: Action::Move { play: None, nav: Nav::PageDown }, does: "moves" },
-    Entry { vk: vk::HOME, held: Held::AnyButAlt, action: Action::Move { play: None, nav: Nav::Home }, does: "moves" },
-    Entry { vk: vk::END, held: Held::AnyButAlt, action: Action::Move { play: None, nav: Nav::End }, does: "moves" },
+    Entry { vk: vk::SPACE, held: Held::AnyButAlt, action: Action::PreviewKey, does: "hotkey.does_closes" },
+    Entry { vk: vk::ESCAPE, held: Held::AnyButAlt, action: Action::Close, does: "hotkey.does_closes" },
+    Entry { vk: vk::A, held: Held::Ctrl, action: Action::SelectAll, does: "hotkey.does_selects_all" },
+    Entry { vk: vk::C, held: Held::Ctrl, action: Action::Copy, does: "hotkey.does_copies" },
+    Entry { vk: vk::INSERT, held: Held::Ctrl, action: Action::Copy, does: "hotkey.does_copies" },
+    Entry { vk: vk::P, held: Held::None, action: Action::Pin, does: "hotkey.does_pins" },
+    Entry { vk: vk::F, held: Held::None, action: Action::ToggleView, does: "hotkey.does_toggle_view" },
+    Entry { vk: vk::T, held: Held::None, action: Action::ToggleThumbnails, does: "hotkey.does_toggle_thumbnails" },
+    Entry { vk: vk::F11, held: Held::None, action: Action::Fullscreen, does: "hotkey.does_fullscreen" },
+    Entry { vk: vk::ZERO, held: Held::Ctrl, action: Action::ResetZoom, does: "hotkey.does_reset_zoom" },
+    Entry { vk: vk::Z, held: Held::Alt, action: Action::ToggleWordWrap, does: "hotkey.does_word_wrap" },
+    Entry { vk: vk::L, held: Held::Alt, action: Action::ToggleLineNumbers, does: "hotkey.does_line_numbers" },
+    Entry { vk: vk::L, held: Held::CtrlShift, action: Action::ToggleOutline, does: "hotkey.does_outline" },
+    Entry { vk: vk::F5, held: Held::None, action: Action::Reload, does: "hotkey.does_reload" },
+    Entry { vk: vk::ENTER, held: Held::AnyButAlt, action: Action::Play(PlayKey::Toggle), does: "hotkey.does_play" },
+    Entry { vk: vk::LEFT, held: Held::AnyButAlt, action: Action::Move { play: Some(PlayKey::Back), nav: Nav::LineLeft }, does: "hotkey.does_moves" },
+    Entry { vk: vk::RIGHT, held: Held::AnyButAlt, action: Action::Move { play: Some(PlayKey::Forward), nav: Nav::LineRight }, does: "hotkey.does_moves" },
+    Entry { vk: vk::UP, held: Held::AnyButAlt, action: Action::Move { play: None, nav: Nav::LineUp }, does: "hotkey.does_moves" },
+    Entry { vk: vk::DOWN, held: Held::AnyButAlt, action: Action::Move { play: None, nav: Nav::LineDown }, does: "hotkey.does_moves" },
+    Entry { vk: vk::PRIOR, held: Held::AnyButAlt, action: Action::Move { play: None, nav: Nav::PageUp }, does: "hotkey.does_moves" },
+    Entry { vk: vk::NEXT, held: Held::AnyButAlt, action: Action::Move { play: None, nav: Nav::PageDown }, does: "hotkey.does_moves" },
+    Entry { vk: vk::HOME, held: Held::AnyButAlt, action: Action::Move { play: None, nav: Nav::Home }, does: "hotkey.does_moves" },
+    Entry { vk: vk::END, held: Held::AnyButAlt, action: Action::Move { play: None, nav: Nav::End }, does: "hotkey.does_moves" },
 ];
 
 fn map_entry(vk: u16, held: Modifiers) -> Option<&'static Entry> {
     let ctrl_only = Modifiers { ctrl: true, ..Modifiers::default() };
+    let ctrl_shift = Modifiers { ctrl: true, shift: true, ..Modifiers::default() };
     let alt_only = Modifiers { alt: true, ..Modifiers::default() };
     KEYS.iter().find(|e| {
         e.vk == vk
             && match e.held {
                 Held::None => !held.any(),
                 Held::Ctrl => held == ctrl_only,
+                Held::CtrlShift => held == ctrl_shift,
                 Held::Alt => held == alt_only,
                 Held::AnyButAlt => !held.alt,
             }

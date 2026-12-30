@@ -9,6 +9,7 @@ use std::{
 };
 
 use super::{listing, Entry};
+use crate::i18n;
 
 pub const SIGNATURE: &[u8] = &[b'7', b'z', 0xBC, 0xAF, 0x27, 0x1C];
 
@@ -17,9 +18,9 @@ const MEM_LIMIT_KB: usize = 65 * 1024;
 
 fn read_error(e: sevenz_rust2::Error) -> String {
     match e {
-        sevenz_rust2::Error::PasswordRequired => "This archive's file names are encrypted, so they can't be listed".to_string(),
-        sevenz_rust2::Error::MaxMemLimited { .. } => "This archive's header needs too much memory to read".to_string(),
-        e => format!("This 7z file can't be read: {e}"),
+        sevenz_rust2::Error::PasswordRequired => i18n::t("archive.names_encrypted").to_string(),
+        sevenz_rust2::Error::MaxMemLimited { .. } => i18n::t("archive.header_too_big").to_string(),
+        e => i18n::tf("archive.7z_cant_read", &[&e.to_string()]),
     }
 }
 
@@ -43,7 +44,8 @@ pub fn entries(map: &[u8]) -> Result<Vec<Entry>, String> {
 /// blocks holding them are decoded, each once, from its start up to its last wanted file (a
 /// solid block packs files back to back).
 pub fn extract(path: &Path, wanted: &[String], limit: u64, sink: listing::Sink<'_>) -> Result<(), String> {
-    let mut source = BufReader::with_capacity(64 * 1024, crate::documents::file_access::open(path).map_err(|e| format!("This archive can't be read: {e}"))?);
+    let mut source =
+        BufReader::with_capacity(64 * 1024, crate::documents::file_access::open(path).map_err(|e| i18n::tf("archive.cant_read", &[&e.to_string()]))?);
     let password = sevenz_rust2::Password::empty();
     let archive = sevenz_rust2::Archive::read_with_memory_limit(&mut source, &password, MEM_LIMIT_KB).map_err(read_error)?;
     // Each wanted file's index, grouped by its block.
@@ -78,9 +80,9 @@ pub fn extract(path: &Path, wanted: &[String], limit: u64, sink: listing::Sink<'
         }
         if let Err(e) = decoded {
             let why = match e {
-                sevenz_rust2::Error::PasswordRequired => "This file is encrypted in the archive".to_string(),
-                sevenz_rust2::Error::MaxMemLimited { .. } => "This file needs too much memory to unpack".to_string(),
-                e => format!("This file can't be unpacked: {e}"),
+                sevenz_rust2::Error::PasswordRequired => i18n::t("archive.file_encrypted").to_string(),
+                sevenz_rust2::Error::MaxMemLimited { .. } => i18n::t("archive.file_too_big_memory").to_string(),
+                e => i18n::tf("archive.file_unpack", &[&e.to_string()]),
             };
             for i in indexes {
                 sink(&archive.files[i].name, Err(why.clone()))?;

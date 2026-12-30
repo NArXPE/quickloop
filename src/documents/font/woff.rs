@@ -11,15 +11,15 @@ pub const MAX_SFNT: usize = 64 * 1024 * 1024;
 
 /// The sfnt inside a WOFF file.
 pub fn unpack(b: &[u8]) -> Result<Vec<u8>, String> {
-    const BAD: &str = "This web font is damaged";
+    let bad = || crate::i18n::t("font.woff_damaged");
     if b.get(..4) != Some(b"wOFF") {
-        return Err(BAD.to_string());
+        return Err(bad().to_string());
     }
-    let flavor = u32_at(b, 4).ok_or(BAD)?;
-    let n = u16_at(b, 12).ok_or(BAD)? as usize;
-    let total = u32_at(b, 16).ok_or(BAD)? as usize;
+    let flavor = u32_at(b, 4).ok_or_else(bad)?;
+    let n = u16_at(b, 12).ok_or_else(bad)? as usize;
+    let total = u32_at(b, 16).ok_or_else(bad)? as usize;
     if n == 0 || n > 512 || total > MAX_SFNT {
-        return Err(BAD.to_string());
+        return Err(bad().to_string());
     }
     // The sfnt header's search fields, as the spec computes them.
     let pow = 1usize << (usize::BITS - 1 - n.leading_zeros());
@@ -34,25 +34,25 @@ pub fn unpack(b: &[u8]) -> Result<Vec<u8>, String> {
     out.resize(dir_at + 16 * n, 0);
     for i in 0..n {
         let e = 44 + 20 * i;
-        let tag = b.get(e..e + 4).ok_or(BAD)?;
+        let tag = b.get(e..e + 4).ok_or(bad())?;
         let (off, comp, orig, sum) = (
-            u32_at(b, e + 4).ok_or(BAD)? as usize,
-            u32_at(b, e + 8).ok_or(BAD)? as usize,
-            u32_at(b, e + 12).ok_or(BAD)? as usize,
-            u32_at(b, e + 16).ok_or(BAD)?,
+            u32_at(b, e + 4).ok_or(bad())? as usize,
+            u32_at(b, e + 8).ok_or(bad())? as usize,
+            u32_at(b, e + 12).ok_or(bad())? as usize,
+            u32_at(b, e + 16).ok_or(bad())?,
         );
-        let data = b.get(off..off.checked_add(comp).ok_or(BAD)?).ok_or(BAD)?;
+        let data = b.get(off..off.checked_add(comp).ok_or(bad())?).ok_or(bad())?;
         if comp > orig || out.len() + orig > MAX_SFNT {
-            return Err(BAD.to_string());
+            return Err(bad().to_string());
         }
         let at = out.len();
         if comp == orig {
             out.extend_from_slice(data);
         } else {
             let mut z = flate2::read::ZlibDecoder::new(data).take(orig as u64);
-            z.read_to_end(&mut out).map_err(|_| BAD)?;
+            z.read_to_end(&mut out).map_err(|_| bad())?;
             if out.len() - at != orig {
-                return Err(BAD.to_string());
+                return Err(bad().to_string());
             }
         }
         while out.len() % 4 != 0 {

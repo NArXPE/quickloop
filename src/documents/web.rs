@@ -10,13 +10,17 @@ use std::{io::Read, path::Path};
 
 use super::flow::{FlowDocument, Flowed, PictureSource};
 use super::{Document, Format, OpenContext};
+use crate::i18n;
 
 pub const EXTENSIONS: &[&str] = &["html", "htm", "mhtml", "mht", "chm", "url"];
 
 pub const FORMAT: Format = Format { name: "web", extensions: EXTENSIONS, folders: false, open };
 
-/// Larger files show as a File card (the HTML parser holds the blocks in memory).
+/// Larger files show only their first [`MAX_BYTES`] bytes, with a note.
 pub const MAX_BYTES: u64 = 16 << 20;
+
+/// Translation key shown at the start of a web file cut off at [`MAX_BYTES`].
+const TRUNCATED_NOTE: &str = "web.truncated";
 
 struct DataPictures(Vec<Vec<u8>>);
 
@@ -28,20 +32,23 @@ impl PictureSource for DataPictures {
 }
 
 fn open(path: &Path, ctx: &OpenContext) -> Result<Box<dyn Document>, String> {
-    let meta = crate::documents::file_access::metadata(path).map_err(|e| e.to_string())?;
-    if meta.len() > MAX_BYTES {
-        return Err("This web file is too large to format (over 16 MB)".to_string());
-    }
-    let bytes = crate::documents::file_access::read(path).map_err(|e| format!("This file can't be read: {e}"))?;
+    let meta = crate::documents::file_access::metadata(path).map_err(|e| i18n::tf("file.read_failed", &[&e.to_string()]))?;
+    let truncated = meta.len() > MAX_BYTES;
+    let file = crate::documents::file_access::open(path).map_err(|e| i18n::tf("file.read_failed", &[&e.to_string()]))?;
+    let mut bytes = Vec::with_capacity(meta.len().min(MAX_BYTES) as usize);
+    file.take(MAX_BYTES).read_to_end(&mut bytes).map_err(|e| i18n::tf("file.read_failed", &[&e.to_string()]))?;
     let ext = super::extension(path);
-    let html = match ext.as_str() {
+    let mut html = match ext.as_str() {
         "mhtml" | "mht" => mhtml_html(&bytes).unwrap_or_else(|| format!("<p>{}</p>", escape(&String::from_utf8_lossy(&bytes)))),
-        "chm" => chm_html(&bytes, path),
+        "chm" => chm_html(&bytes, path, meta.len()),
         "url" => url_html(&bytes, path),
         _ => decode_text(&bytes),
     };
+    if truncated {
+        html.insert_str(0, &format!("<p>{}</p>", i18n::t(TRUNCATED_NOTE)));
+    }
     let parsed = super::mail::html::blocks(&html, &mut |_| None);
-    let flowed = Flowed { blocks: parsed.blocks, capped: false, offer: None };
+    let flowed = Flowed { blocks: parsed.blocks, capped: false, offer: None, headings: Vec::new() };
     Ok(FlowDocument::boxed("web", flowed, DataPictures(parsed.data_pictures), ctx.host))
 }
 
@@ -60,7 +67,7 @@ fn url_html(bytes: &[u8], path: &Path) -> String {
     let url = text.lines().find_map(|l| l.trim().strip_prefix("URL=").or_else(|| l.trim().strip_prefix("url="))).unwrap_or("").trim().to_string();
     let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
     if url.is_empty() {
-        format!("<h1>{}</h1><p>This Internet shortcut names no URL.</p>", escape(&name))
+        i18n::tf("web.url_no_url", &[&escape(&name)])
     } else {
         format!("<h1>{}</h1><p><a href=\"{}\">{}</a></p>", escape(&name), escape(&url), escape(&url))
     }
@@ -69,13 +76,9 @@ fn url_html(bytes: &[u8], path: &Path) -> String {
 /// A CHM help file: shows its name and any uncompressed HTML found in it. CHM pages are
 /// usually LZX-compressed; decoding those needs a full ITSF/LZX reader, which this fork does
 /// not ship, so the header card and any readable HTML are shown instead.
-fn chm_html(bytes: &[u8], path: &Path) -> String {
+fn chm_html(bytes: &[u8], path: &Path, size: u64) -> String {
     let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-    let mut out = format!(
-        "<h1>{}</h1><p>CHM help file ({} KB). Its compressed pages can't be unpacked by Quickloop; any uncompressed HTML in it is shown below.</p>",
-        escape(&name),
-        bytes.len() / 1024
-    );
+    let mut out = i18n::tf("web.chm", &[&escape(&name), &(size / 1024).to_string()]);
     if let Some(html) = find_html(bytes) {
         out.push_str(&html);
     }
@@ -198,4 +201,15 @@ pub(crate) fn gunzip(bytes: &[u8], limit: usize) -> Option<Vec<u8>> {
     let mut out = Vec::new();
     flate2::read::GzDecoder::new(bytes).take(limit as u64).read_to_end(&mut out).ok()?;
     Some(out)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn chm_card_reports_the_real_file_size() {
+        let html = chm_html(b"ITSF", Path::new("guide.chm"), 40 << 20);
+        assert!(html.contains("(40960 KB)"), "{html}");
+    }
 }

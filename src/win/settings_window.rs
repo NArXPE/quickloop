@@ -25,6 +25,7 @@ use quickloop::file_managers::{self, spec, FileManager};
 use quickloop::handover::RELOAD_SETTINGS;
 use quickloop::helper::{issues_url, startup_command, Modifiers};
 use quickloop::hotkey::Hotkey;
+use quickloop::i18n;
 use quickloop::settings::{AdminFile, Settings, PAGE_WHEELS, SWITCHES};
 use quickloop::update::{self as upd, Channel, Version};
 use windows::{
@@ -138,39 +139,28 @@ const ID_OK: i32 = 1; // IDOK: Enter
 const ID_CANCEL: i32 = 2; // IDCANCEL: Esc
 const ID_APPLY: i32 = 262;
 
-const TABS: [&str; 5] = ["General", "File types", "File managers", "Advanced", "About"];
-const ADMIN_TABS: [&str; 5] = ["General", "File types", "File managers", "Advanced", "Updates"];
-
 /// A checkbox's third state (`BST_INDETERMINATE`): in the administrator's window, users choose.
 const FREE: usize = 2;
-const USERS_CHOOSE: &str = "Users choose";
 
 // Messages from the update threads (`super::update`), each carrying a boxed value.
-/// A `Result<Version, String>`: the newest published version.
+/// A `Result<Version, i18n::Message>`: the newest published version.
 const WM_CHECKED: u32 = WM_APP + 1;
 /// A `String`: what Update now is doing.
 const WM_UPDATE_STATUS: u32 = WM_APP + 2;
 /// An `update::Outcome`.
 const WM_UPDATED: u32 = WM_APP + 3;
 
-/// What each `[types]` name is called here, in the order shown (two columns, across).
-/// The update channels, in the order the About tab's list shows them.
+/// The update channels, in the order the About tab's list shows them (their translation keys).
 const CHANNEL_LABELS: [(Channel, &str); 3] =
-    [(Channel::Stable, "Stable releases"), (Channel::Beta, "Beta builds too"), (Channel::Test, "Test builds too (newest, least tried)")];
+    [(Channel::Stable, "settings.channel_stable"), (Channel::Beta, "settings.channel_beta"), (Channel::Test, "settings.channel_test")];
 
-const VIEW_LABELS: [(&str, &str); 4] = [("pdf", "PDFs"), ("pptx", "PowerPoint"), ("tiff", "TIFF scans, faxes"), ("image", "Pictures")];
+const VIEW_LABELS: [(&str, &str); 4] =
+    [("pdf", "settings.view_pdf"), ("pptx", "settings.view_pptx"), ("tiff", "settings.view_tiff"), ("image", "settings.view_image")];
 
 /// The opt-in file managers, in the order their checkboxes (from [`ID_APP`]) are listed.
 fn opt_in_apps() -> impl Iterator<Item = FileManager> {
     file_managers::ALL.iter().copied().filter(|m| spec(*m).setting.is_some())
 }
-
-const ADMIN_NOTE: &str = "Some settings are set by your administrator.";
-const ALL_ADMIN_NOTE: &str = "These settings are set by your administrator.";
-const MANAGED: &str = "Updates are managed by your administrator.";
-
-const KEY_HINT: &str = "Click the box, then press a key such as Ctrl+Space or F3.";
-const KEY_LISTENING: &str = "Press the key or combination you want (Tab leaves the box).";
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Ink {
@@ -315,7 +305,8 @@ pub fn run(updated_from: Option<&str>) {
         let check_on_open = saved.update_check;
         let for_everyone = everyone_offer();
 
-        let Some((main, dpi)) = open_main(hinst, CLASS, w!("Quickloop settings"), saved.theme) else { return };
+        let title = wide(i18n::t("settings.title"));
+        let Some((main, dpi)) = open_main(hinst, CLASS, PCWSTR(title.as_ptr()), saved.theme) else { return };
 
         let state = State {
             admin: None,
@@ -504,7 +495,6 @@ unsafe fn build(hinst: HINSTANCE) {
     } else {
         ["settings.tab_general", "settings.tab_types", "settings.tab_apps", "settings.tab_advanced", "settings.tab_about"]
     };
-    let _ = (TABS, ADMIN_TABS);
     for (i, key) in tab_keys.iter().enumerate() {
         let mut text = wide(quickloop::i18n::t(key));
         let item = TCITEMW { mask: TCIF_TEXT, pszText: windows::core::PWSTR(text.as_mut_ptr()), ..Default::default() };
@@ -523,22 +513,25 @@ unsafe fn build(hinst: HINSTANCE) {
     let [general, types, apps, advanced, about] = pages;
 
     // General.
-    group(general, "Preview key", (8, 6, 452, 92));
-    label(general, "Opens and closes:", (22, 34, 110, 20));
+    group(general, i18n::t("settings.preview_key"), (8, 6, 452, 92));
+    label(general, i18n::t("settings.opens_closes"), (22, 34, 110, 20));
     let keybox = add(general, EDIT, "", (ES_CENTER | ES_AUTOHSCROLL) as u32 | WS_TABSTOP.0, WS_EX_CLIENTEDGE, ID_KEYBOX, (136, 30, 180, 24), Ink::Normal);
     let old = SetWindowLongPtrW(keybox, GWLP_WNDPROC, keybox_proc as *const () as isize);
     KEYBOX_PROC.with(|p| *p.borrow_mut() = Some(std::mem::transmute::<isize, WNDPROC>(old)));
-    button(general, ID_KEYRESET, "Use Space", (326, 29, 100, 26));
+    button(general, ID_KEYRESET, i18n::t("settings.use_space"), (326, 29, 100, 26));
     if admin {
-        button(general, ID_KEYFREE, USERS_CHOOSE, (326, 62, 100, 26));
-        note(general, ID_KEYNOTE, KEY_HINT, (136, 62, 182, 30));
+        button(general, ID_KEYFREE, i18n::t("settings.users_choose"), (326, 62, 100, 26));
+        note(general, ID_KEYNOTE, i18n::t("settings.key_hint"), (136, 62, 182, 30));
     } else {
-        note(general, ID_KEYNOTE, KEY_HINT, (136, 62, 316, 30));
+        note(general, ID_KEYNOTE, i18n::t("settings.key_hint"), (136, 62, 316, 30));
     }
-    group(general, "Colours", (8, 106, 452, 56));
-    let themes: &[&str] = if admin { &["Follow Windows", "Light", "Dark", USERS_CHOOSE] } else { &["Follow Windows", "Light", "Dark"] };
+    group(general, i18n::t("settings.colours"), (8, 106, 452, 56));
+    let mut themes = vec![i18n::t("settings.lang_system"), i18n::t("tray.light"), i18n::t("tray.dark")];
+    if admin {
+        themes.push(i18n::t("settings.users_choose"));
+    }
     let step = if admin { 108 } else { 140 };
-    for (i, name) in themes.iter().enumerate() {
+    for (i, name) in themes.iter().copied().enumerate() {
         let first = if i == 0 { WS_GROUP.0 } else { 0 };
         add(
             general,
@@ -551,10 +544,10 @@ unsafe fn build(hinst: HINSTANCE) {
             Ink::Normal,
         );
     }
-    group(general, "How previews open", (8, 170, 452, 200));
+    group(general, i18n::t("settings.how_open"), (8, 170, 452, 200));
     for (i, (key, name)) in VIEW_LABELS.iter().enumerate() {
         let y = 196 + i as i32 * 32;
-        label(general, name, (22, y + 3, 124, 20));
+        label(general, i18n::t(name), (22, y + 3, 124, 20));
         let combo = add(
             general,
             COMBO,
@@ -565,117 +558,115 @@ unsafe fn build(hinst: HINSTANCE) {
             (150, y, 172, 200),
             Ink::Normal,
         );
-        for text in ["Fill (window width)", "Fit (whole page in view)", USERS_CHOOSE].iter().take(if admin { 3 } else { 2 }) {
-            let t = wide(text);
+        for key in ["settings.fill_window", "settings.fit_page", "settings.users_choose"].iter().take(if admin { 3 } else { 2 }) {
+            let t = wide(i18n::t(key));
             SendMessageW(combo, CB_ADDSTRING, WPARAM(0), LPARAM(t.as_ptr() as isize));
         }
         // Documents with pages: a wheel notch can go to the next page instead.
         if let Some(w) = PAGE_WHEELS.iter().position(|k| k == key) {
-            check(general, ID_WHEEL + w as i32, "Wheel turns pages", (332, y + 2, 124, 22));
+            check(general, ID_WHEEL + w as i32, i18n::t("settings.wheel_turns_pages"), (332, y + 2, 124, 22));
         }
     }
-    note(general, -1, "F, or the Fill / Fit button in a Preview, also changes Fill / Fit.", (22, 322, 420, 20));
-    check(general, ID_THUMBS, "Page thumbnails beside PDFs and slides (T hides or shows them)", (22, 342, 430, 22));
-    group(general, "Window and behaviour", (8, 376, 452, 178));
-    check(general, ID_TOPMOST, "Always on top", (22, 398, 210, 22));
-    check(general, ID_AUTOCLOSE, "Close after holding the preview key (750 ms or more)", (236, 398, 216, 22));
-    check(general, ID_CLOSEFOCUS, "Close when it loses focus", (22, 422, 210, 22));
-    check(general, ID_FOCUSOPEN, "Focus the preview when it opens", (236, 422, 216, 22));
-    check(general, ID_AUTORELOAD, "Reload when the file changes on disk", (22, 446, 214, 22));
-    check(general, ID_WORDWRAP, "Wrap long lines in text (Alt+Z)", (236, 446, 216, 22));
-    check(general, ID_LINENUMBERS, "Line numbers in text (Alt+L)", (22, 470, 210, 22));
-    label(general, "Backdrop:", (236, 472, 72, 20));
+    note(general, -1, i18n::t("settings.fit_note"), (22, 322, 420, 20));
+    check(general, ID_THUMBS, i18n::t("settings.thumbnails"), (22, 342, 430, 22));
+    group(general, i18n::t("settings.window_behaviour"), (8, 376, 452, 178));
+    check(general, ID_TOPMOST, i18n::t("settings.topmost"), (22, 398, 210, 22));
+    check(general, ID_AUTOCLOSE, i18n::t("settings.autoclose"), (236, 398, 216, 22));
+    check(general, ID_CLOSEFOCUS, i18n::t("settings.closefocus"), (22, 422, 210, 22));
+    check(general, ID_FOCUSOPEN, i18n::t("settings.focusopen"), (236, 422, 216, 22));
+    check(general, ID_AUTORELOAD, i18n::t("settings.autoreload"), (22, 446, 214, 22));
+    check(general, ID_WORDWRAP, i18n::t("settings.wordwrap"), (236, 446, 216, 22));
+    check(general, ID_LINENUMBERS, i18n::t("settings.linenumbers"), (22, 470, 210, 22));
+    label(general, i18n::t("settings.backdrop"), (236, 472, 72, 20));
     let backdrop =
         add(general, COMBO, "", CBS_DROPDOWNLIST as u32 | WS_TABSTOP.0 | WS_VSCROLL.0, WINDOW_EX_STYLE(0), ID_BACKDROP, (312, 468, 132, 200), Ink::Normal);
-    for text in ["Opaque", "Mica", "Acrylic", USERS_CHOOSE].iter().take(if admin { 4 } else { 3 }) {
-        let t = wide(text);
+    for key in
+        ["settings.backdrop_opaque", "settings.backdrop_mica", "settings.backdrop_acrylic", "settings.users_choose"].iter().take(if admin { 4 } else { 3 })
+    {
+        let t = wide(i18n::t(key));
         SendMessageW(backdrop, CB_ADDSTRING, WPARAM(0), LPARAM(t.as_ptr() as isize));
     }
-    label(general, "Language:", (236, 498, 72, 20));
+    label(general, i18n::t("settings.language"), (236, 498, 72, 20));
     let language =
         add(general, COMBO, "", CBS_DROPDOWNLIST as u32 | WS_TABSTOP.0 | WS_VSCROLL.0, WINDOW_EX_STYLE(0), ID_LANGUAGE, (312, 494, 132, 200), Ink::Normal);
-    for text in ["Follow Windows", "English", "Español", USERS_CHOOSE].iter().take(if admin { 4 } else { 3 }) {
-        let t = wide(text);
+    for key in ["settings.lang_system", "settings.lang_en", "settings.lang_es", "settings.users_choose"].iter().take(if admin { 4 } else { 3 }) {
+        let t = wide(i18n::t(key));
         SendMessageW(language, CB_ADDSTRING, WPARAM(0), LPARAM(t.as_ptr() as isize));
     }
-    note(general, -1, "Mica and Acrylic need Windows 11 22H2 or later; older systems stay opaque.", (22, 524, 430, 20));
+    note(general, -1, i18n::t("settings.backdrop_note"), (22, 524, 430, 20));
     if admin {
         // Starting for everyone is the administrator's window's own box.
     } else if super::package::packaged() {
         // A Store install starts through its startup task, switched in Windows' Settings.
-        button(general, ID_STARTUP, "Start with Windows...", (10, 562, 180, 28));
+        button(general, ID_STARTUP, i18n::t("settings.start_windows_ellipsis"), (10, 562, 180, 28));
     } else {
-        check(general, ID_STARTUP, "Start Quickloop with Windows", (10, 564, 300, 22));
+        check(general, ID_STARTUP, i18n::t("settings.start_windows"), (10, 564, 300, 22));
     }
 
     // File types. Rows of 22 px keep the buttons and the autoplay box on the page with 16 rows.
     const ROW: i32 = 22;
-    label(types, "Untick a type to leave it alone: Space on that kind of file then does nothing.", (10, 8, 450, 20));
+    label(types, i18n::t("settings.types_note"), (10, 8, 450, 20));
     debug_assert!(ID_TYPE + SWITCHES.len() as i32 <= ID_TYPE_END, "room for every type's checkbox id");
     for (i, t) in SWITCHES.iter().enumerate() {
         let (col, row) = (i as i32 % 2, i as i32 / 2);
-        check(types, ID_TYPE + i as i32, t.label, (14 + col * 226, 36 + row * ROW, 220, 20));
+        check(types, ID_TYPE + i as i32, t.label.text(), (14 + col * 226, 36 + row * ROW, 220, 20));
     }
     let below = 36 + (SWITCHES.len() as i32 + 1) / 2 * ROW + 8;
-    button(types, ID_ALL, "Tick all", (14, below, 96, 28));
-    button(types, ID_NONE, "Untick all", (118, below, 96, 28));
+    button(types, ID_ALL, i18n::t("settings.tick_all"), (14, below, 96, 28));
+    button(types, ID_NONE, i18n::t("settings.untick_all"), (118, below, 96, 28));
     if admin {
-        button(types, ID_FREEALL, "Users choose all", (222, below, 130, 28));
+        button(types, ID_FREEALL, i18n::t("settings.users_choose_all"), (222, below, 130, 28));
     }
-    check(types, ID_AUTOPLAY, "Start audio and video playing as soon as they open", (14, below + 38, 440, 22));
+    check(types, ID_AUTOPLAY, i18n::t("settings.autoplay"), (14, below + 38, 440, 22));
 
     // File managers.
-    let warning = format!(
-        "Experimental: not yet tested with these apps. Turning one on also turns on debug logging. \
-         If something goes wrong, please open an issue at {}.",
-        issues_url().trim_start_matches("https://")
-    );
+    let warning = i18n::tf("settings.fm_warning", &[issues_url().trim_start_matches("https://")]);
     label(apps, &warning, (10, 8, 450, 48));
     let count = opt_in_apps().count() as i32;
     debug_assert!(ID_APP + count <= ID_SPACE, "room for every app's checkbox id");
     let group_h = 28 + count * 56;
-    group(apps, "Space in other file managers", (8, 64, 452, group_h));
+    group(apps, i18n::t("settings.fm_group"), (8, 64, 452, group_h));
     for (i, m) in opt_in_apps().enumerate() {
         let y = 90 + i as i32 * 56;
-        check(apps, ID_APP + i as i32, spec(m).label, (22, y, 420, 22));
-        note(apps, -1, spec(m).note, (40, y + 24, 410, 30));
+        check(apps, ID_APP + i as i32, i18n::t(spec(m).label), (22, y, 420, 22));
+        note(apps, -1, i18n::t(spec(m).note), (40, y + 24, 410, 30));
     }
     let keepers: Vec<&str> = opt_in_apps().filter(|m| spec(*m).keeps_space).map(|m| spec(m).name).collect();
     let space_y = 64 + group_h + 12;
-    check(apps, ID_SPACE, &format!("Let Space reach {} too", keepers.join(" or ")), (10, space_y, 440, 22));
-    note(apps, -1, "Off keeps their own side panel or preview from opening next to Quickloop's.", (28, space_y + 24, 420, 30));
+    check(apps, ID_SPACE, &i18n::tf("settings.fm_space", &[&keepers.join(&format!(" {} ", i18n::t("settings.or")))]), (10, space_y, 440, 22));
+    note(apps, -1, i18n::t("settings.fm_space_note"), (28, space_y + 24, 420, 30));
 
     // Advanced.
-    group(advanced, "Spreadsheets and CSV", (8, 6, 452, 64));
-    label(advanced, "Show at most", (22, 36, 84, 20));
+    group(advanced, i18n::t("settings.sheets_group"), (8, 6, 452, 64));
+    label(advanced, i18n::t("settings.show_at_most"), (22, 36, 84, 20));
     add(advanced, EDIT, "", (ES_NUMBER | ES_RIGHT) as u32 | WS_TABSTOP.0, WS_EX_CLIENTEDGE, ID_ROWS, (108, 32, 80, 24), Ink::Normal);
-    label(advanced, "rows and", (196, 36, 60, 20));
+    label(advanced, i18n::t("settings.rows"), (196, 36, 60, 20));
     add(advanced, EDIT, "", (ES_NUMBER | ES_RIGHT) as u32 | WS_TABSTOP.0, WS_EX_CLIENTEDGE, ID_COLS, (258, 32, 60, 24), Ink::Normal);
-    label(advanced, "columns", (326, 36, 80, 20));
+    label(advanced, i18n::t("settings.columns"), (326, 36, 80, 20));
     if admin {
-        note(advanced, -1, "Empty: users choose.", (22, 56, 300, 14));
+        note(advanced, -1, i18n::t("settings.empty_users"), (22, 56, 300, 14));
     }
-    group(advanced, "Safety", (8, 80, 452, 142));
-    check(advanced, ID_SANDBOX, "Lock each Preview down before it opens a file (recommended)", (22, 104, 430, 22));
+    group(advanced, i18n::t("settings.safety"), (8, 80, 452, 142));
+    check(advanced, ID_SANDBOX, i18n::t("settings.sandbox"), (22, 104, 430, 22));
     note(advanced, ID_SANDBOXNOTE, "", (40, 128, 410, 44));
-    check(advanced, ID_CONTAINERONLY, "Only open files in the AppContainer sandbox (refuse if it can't start)", (22, 172, 430, 22));
-    check(advanced, ID_SHIELD, "Show a shield in each Preview's title bar: protected or not", (22, 196, 430, 22));
-    group(advanced, "Troubleshooting", (8, 232, 452, 128));
-    check(advanced, ID_DEBUG, "Debug logging", (22, 258, 200, 22));
+    check(advanced, ID_CONTAINERONLY, i18n::t("settings.container_only"), (22, 172, 430, 22));
+    check(advanced, ID_SHIELD, i18n::t("settings.shield"), (22, 196, 430, 22));
+    group(advanced, i18n::t("settings.troubleshooting"), (8, 232, 452, 128));
+    check(advanced, ID_DEBUG, i18n::t("settings.debug"), (22, 258, 200, 22));
     note(advanced, ID_DEBUGNOTE, "", (40, 284, 270, 30));
     // Each user's own: their log and where their Preview opens.
     if !admin {
-        button(advanced, ID_OPENLOG, "Open debug log", (318, 256, 128, 28));
+        button(advanced, ID_OPENLOG, i18n::t("settings.open_log"), (318, 256, 128, 28));
         add(advanced, STATIC, "", 0, WINDOW_EX_STYLE(0), ID_WINDOWPOS, (22, 324, 290, 20), Ink::Normal); // filled by refresh()
-        button(advanced, ID_FORGET, "Forget", (318, 320, 128, 28));
+        button(advanced, ID_FORGET, i18n::t("settings.forget"), (318, 320, 128, 28));
     }
-    group(advanced, "Programs and installers", (8, 368, 452, 112));
-    check(advanced, ID_HASH, "Work out each program's SHA-256 (uses some CPU)", (22, 392, 430, 22));
-    check(advanced, ID_VIRUSTOTAL, "Add a link to look the hash up on VirusTotal", (40, 416, 410, 22));
-    note(advanced, -1, "The link opens VirusTotal's page in your browser. Quickloop sends nothing itself.", (58, 440, 392, 34));
+    group(advanced, i18n::t("settings.programs_group"), (8, 368, 452, 112));
+    check(advanced, ID_HASH, i18n::t("settings.hash"), (22, 392, 430, 22));
+    check(advanced, ID_VIRUSTOTAL, i18n::t("settings.virustotal"), (40, 416, 410, 22));
+    note(advanced, -1, i18n::t("settings.virustotal_note"), (58, 440, 392, 34));
     if !admin {
-        group(advanced, "Extension filter", (8, 486, 452, 98));
-        label(advanced, "Mode", (22, 512, 50, 20));
+        group(advanced, i18n::t("settings.filter_group"), (8, 486, 452, 98));
+        label(advanced, i18n::t("settings.filter_mode"), (22, 512, 50, 20));
         let filter = add(
             advanced,
             COMBO,
@@ -686,78 +677,63 @@ unsafe fn build(hinst: HINSTANCE) {
             (78, 508, 240, 200),
             Ink::Normal,
         );
-        for text in ["Off (use the file types above)", "Only the extensions listed (allow)", "All except the extensions listed (block)"] {
-            let t = wide(text);
+        for key in ["settings.filter_off", "settings.filter_allow", "settings.filter_block"] {
+            let t = wide(i18n::t(key));
             SendMessageW(filter, CB_ADDSTRING, WPARAM(0), LPARAM(t.as_ptr() as isize));
         }
-        label(advanced, "Allow:", (22, 538, 52, 20));
+        label(advanced, i18n::t("settings.filter_allow_label"), (22, 538, 52, 20));
         add(advanced, EDIT, "", ES_AUTOHSCROLL as u32 | WS_TABSTOP.0, WS_EX_CLIENTEDGE, ID_ALLOW, (78, 534, 368, 22), Ink::Normal);
-        label(advanced, "Block:", (22, 564, 52, 20));
+        label(advanced, i18n::t("settings.filter_block_label"), (22, 564, 52, 20));
         add(advanced, EDIT, "", ES_AUTOHSCROLL as u32 | WS_TABSTOP.0, WS_EX_CLIENTEDGE, ID_BLOCK, (78, 560, 368, 22), Ink::Normal);
     }
 
     if admin {
         // Updates: only the two settings. Updating is the administrator's window's job.
-        group(about, "Updates", (8, 6, 452, 100));
-        check(about, ID_UPDCHECK, "Check for updates when Settings opens", (22, 30, 420, 22));
-        label(about, "Get:", (22, 65, 40, 20));
+        group(about, i18n::t("settings.tab_updates"), (8, 6, 452, 100));
+        check(about, ID_UPDCHECK, i18n::t("settings.updates_check"), (22, 30, 420, 22));
+        label(about, i18n::t("settings.get"), (22, 65, 40, 20));
         let channel =
             add(about, COMBO, "", CBS_DROPDOWNLIST as u32 | WS_TABSTOP.0 | WS_VSCROLL.0, WINDOW_EX_STYLE(0), ID_CHANNEL, (66, 61, 280, 200), Ink::Normal);
-        for name in CHANNEL_LABELS.iter().map(|(_, n)| *n).chain(Some(USERS_CHOOSE)) {
-            let t = wide(name);
+        for name in CHANNEL_LABELS.iter().map(|(_, n)| *n).chain(Some("settings.users_choose")) {
+            let t = wide(i18n::t(name));
             SendMessageW(channel, CB_ADDSTRING, WPARAM(0), LPARAM(t.as_ptr() as isize));
         }
-        note(
-            about,
-            -1,
-            "With update checks off for everyone, Quickloop makes no network requests at all; you update it from the administrator's window.",
-            (22, 116, 430, 40),
-        );
-        note(
-            about,
-            -1,
-            "Lock this tab, at the bottom of each tab, takes the whole tab out of users' hands: what you set applies, what you leave to users takes Quickloop's default, and their own values are ignored.",
-            (22, 166, 430, 58),
-        );
+        note(about, -1, i18n::t("settings.admin_off_note"), (22, 116, 430, 40));
+        note(about, -1, i18n::t("settings.lock_tab_note"), (22, 166, 430, 58));
     } else {
         // About.
-        group(about, "Updates", (8, 6, 452, 240));
-        label(about, &format!("Installed version: {}", upd::CURRENT), (22, 34, 420, 20));
+        group(about, i18n::t("settings.tab_updates"), (8, 6, 452, 240));
+        label(about, &i18n::tf("settings.installed", &[upd::CURRENT]), (22, 34, 420, 20));
         note(about, ID_UPDSTATUS, "", (22, 58, 424, 54));
-        button(about, ID_CHECKNOW, "Check now", (22, 118, 110, 28));
-        button(about, ID_UPDATENOW, "Update now", (142, 118, 120, 28));
-        note(about, ID_UPDNOTE, "Open previews will close.", (22, 152, 424, 20));
-        check(about, ID_UPDCHECK, "Check for updates when Settings opens", (22, 180, 420, 22));
-        add(about, STATIC, "Get:", 0, WINDOW_EX_STYLE(0), ID_CHANNELLABEL, (22, 211, 40, 20), Ink::Normal);
+        button(about, ID_CHECKNOW, i18n::t("settings.check_now"), (22, 118, 110, 28));
+        button(about, ID_UPDATENOW, i18n::t("settings.update_now"), (142, 118, 120, 28));
+        note(about, ID_UPDNOTE, i18n::t("settings.update_note"), (22, 152, 424, 20));
+        check(about, ID_UPDCHECK, i18n::t("settings.updates_check"), (22, 180, 420, 22));
+        add(about, STATIC, i18n::t("settings.get"), 0, WINDOW_EX_STYLE(0), ID_CHANNELLABEL, (22, 211, 40, 20), Ink::Normal);
         let channel =
             add(about, COMBO, "", CBS_DROPDOWNLIST as u32 | WS_TABSTOP.0 | WS_VSCROLL.0, WINDOW_EX_STYLE(0), ID_CHANNEL, (66, 207, 280, 200), Ink::Normal);
         for (_, name) in CHANNEL_LABELS {
-            let t = wide(name);
+            let t = wide(i18n::t(name));
             SendMessageW(channel, CB_ADDSTRING, WPARAM(0), LPARAM(t.as_ptr() as isize));
         }
-        group(about, "More", (8, 254, 452, 128));
-        button(about, ID_NOTES, "Release notes", (22, 280, 130, 28));
-        button(about, ID_LICENCES, "Licences", (162, 280, 130, 28));
+        group(about, i18n::t("settings.more"), (8, 254, 452, 128));
+        button(about, ID_NOTES, i18n::t("settings.release_notes"), (22, 280, 130, 28));
+        button(about, ID_LICENCES, i18n::t("settings.licences"), (162, 280, 130, 28));
         // Beta and test builds ask for word on how they do.
         if Version::current().is_some_and(Version::is_pre) {
-            button(about, ID_FEEDBACK, "Send feedback", (302, 280, 144, 28));
+            button(about, ID_FEEDBACK, i18n::t("settings.feedback"), (302, 280, 144, 28));
         }
         // An administrator on a shared copy: in Update now's place (Check now's too, when checks
         // are off), since a user's own update can't change a shared folder.
         let (managed, everyone) = with(|s| (s.about.managed, s.about.for_everyone)).unwrap_or_default();
         if everyone {
             let x = if managed { 22 } else { 142 };
-            let b = button(about, ID_FOREVERYONE, "Administer for everyone...", (x, 118, 190, 28));
+            let b = button(about, ID_FOREVERYONE, i18n::t("settings.administer"), (x, 118, 190, 28));
             // The UAC shield on the button (BCM_SETSHIELD): it asks for administrator rights.
             SendMessageW(b, 0x160C, WPARAM(0), LPARAM(1));
-            note(about, ID_EVERYONENOTE, "Updates, settings and test builds for every user here. Settings closes.", (22, 152, 424, 20));
+            note(about, ID_EVERYONENOTE, i18n::t("settings.administer_note"), (22, 152, 424, 20));
         }
-        note(
-            about,
-            ID_NETNOTE,
-            "The only time Quickloop uses the network is the check above: a plain request to github.com when Settings opens, or when you press Check now. Untick it to switch that off.",
-            (22, 316, 424, 58),
-        );
+        note(about, ID_NETNOTE, i18n::t("settings.net_note"), (22, 316, 424, 58));
 
         for page in 0..4 {
             note([general, types, apps, advanced][page], ID_ADMINNOTE + page as i32, "", (10, 588, 440, 20));
@@ -768,22 +744,13 @@ unsafe fn build(hinst: HINSTANCE) {
     let y = CLIENT_H - 44;
     if admin {
         // One box for the tab showing: [`show_page`] sets it from that tab's state.
-        add(main, BTN, "Lock this tab for users", BS_AUTOCHECKBOX as u32 | WS_TABSTOP.0, WINDOW_EX_STYLE(0), ID_LOCK, (14, y + 4, 196, 22), Ink::Normal);
+        add(main, BTN, i18n::t("settings.lock_tab"), BS_AUTOCHECKBOX as u32 | WS_TABSTOP.0, WINDOW_EX_STYLE(0), ID_LOCK, (14, y + 4, 196, 22), Ink::Normal);
     } else {
-        button(main, ID_OPENFILE, quickloop::i18n::t("settings.open_file"), (10, y, 140, 30));
+        button(main, ID_OPENFILE, i18n::t("settings.open_file"), (10, y, 140, 30));
     }
-    add(
-        main,
-        BTN,
-        quickloop::i18n::t("settings.ok"),
-        BS_DEFPUSHBUTTON as u32 | WS_TABSTOP.0,
-        WINDOW_EX_STYLE(0),
-        ID_OK,
-        (CLIENT_W - 286, y, 88, 30),
-        Ink::Normal,
-    );
-    button(main, ID_CANCEL, quickloop::i18n::t("settings.cancel"), (CLIENT_W - 190, y, 88, 30));
-    button(main, ID_APPLY, quickloop::i18n::t("settings.apply"), (CLIENT_W - 94, y, 84, 30));
+    add(main, BTN, i18n::t("settings.ok"), BS_DEFPUSHBUTTON as u32 | WS_TABSTOP.0, WINDOW_EX_STYLE(0), ID_OK, (CLIENT_W - 286, y, 88, 30), Ink::Normal);
+    button(main, ID_CANCEL, i18n::t("settings.cancel"), (CLIENT_W - 190, y, 88, 30));
+    button(main, ID_APPLY, i18n::t("settings.apply"), (CLIENT_W - 94, y, 84, 30));
     let _ = keybox;
 }
 
@@ -928,7 +895,7 @@ fn apply_locks() {
         let on_page = |p: &usize| *p == page;
         let (mine, every) = (ids.iter().filter(|(_, p)| on_page(p)).count(), all.iter().filter(|(_, p, _, _)| on_page(p)).count());
         if mine > 0 {
-            set_text(item(ID_ADMINNOTE + page as i32), if mine == every { ALL_ADMIN_NOTE } else { ADMIN_NOTE });
+            set_text(item(ID_ADMINNOTE + page as i32), if mine == every { i18n::t("settings.admin_all_locked") } else { i18n::t("settings.admin_locked") });
         }
     }
 }
@@ -960,7 +927,7 @@ fn fill() {
     }
     set_check(ID_STARTUP, startup || everyone);
     if everyone && !super::package::packaged() {
-        set_text(item(ID_STARTUP), "Start Quickloop with Windows (on for everyone)");
+        set_text(item(ID_STARTUP), i18n::t("settings.start_windows_everyone"));
     }
     for (i, t) in SWITCHES.iter().enumerate() {
         set_check(ID_TYPE + i as i32, saved.types.is_on(t.name));
@@ -1020,10 +987,7 @@ fn refresh() {
     let debug = with(|s| s.debug).unwrap_or(false);
     set_check(ID_DEBUG, debug || any_app);
     enable(ID_DEBUG, !any_app);
-    set_text(
-        item(ID_DEBUGNOTE),
-        if any_app { "On while a file manager under File managers is on." } else { "Logs timings, memory and key presses to quickloop-debug.log." },
-    );
+    set_text(item(ID_DEBUGNOTE), if any_app { i18n::t("settings.debug_note_any") } else { i18n::t("settings.debug_note") });
     enable(ID_SPACE, copy_path);
     enable(ID_VIRUSTOTAL, checked(ID_HASH));
     let sandbox = checked(ID_SANDBOX);
@@ -1033,11 +997,11 @@ fn refresh() {
     let blocked = super::container::settings_check();
     let container = with(|s| s.saved.container).unwrap_or(true);
     let (text, good) = match (sandbox || only, container || only, blocked) {
-        (_, _, Some(why)) if only => (format!("Files won't open: {why}"), false),
-        (false, _, _) => ("Off: only for remote-desktop add-ins that must load into every program.".to_string(), false),
-        (true, false, _) => ("Previews are locked down but outside the AppContainer: it is turned off in the settings file.".to_string(), false),
-        (true, true, Some(why)) => (format!("Previews are locked down but outside the AppContainer: {why}"), false),
-        (true, true, None) => ("Previews run in the AppContainer sandbox (the green shield): they can read only the file they show.".to_string(), true),
+        (_, _, Some(why)) if only => (i18n::tf("settings.sandbox_files_wont_open", &[&why]), false),
+        (false, _, _) => (i18n::t("settings.sandbox_off").to_string(), false),
+        (true, false, _) => (i18n::t("settings.sandbox_disabled_in_file").to_string(), false),
+        (true, true, Some(why)) => (i18n::tf("settings.sandbox_blocked", &[&why]), false),
+        (true, true, None) => (i18n::t("settings.sandbox_on").to_string(), true),
     };
     set_text(item(ID_SANDBOXNOTE), &text);
     with(|s| {
@@ -1046,7 +1010,7 @@ fn refresh() {
         }
     });
     let kept = with(|s| s.window.is_some()).unwrap_or(false);
-    set_text(window_label(), if kept { "Preview window position: remembered" } else { "Preview window position: beside Explorer" });
+    set_text(window_label(), if kept { i18n::t("settings.position_remembered") } else { i18n::t("settings.position_beside") });
     enable(ID_FORGET, kept);
     unsafe {
         let _ = InvalidateRect(item(ID_SANDBOXNOTE), None, true);
@@ -1079,7 +1043,7 @@ fn gather() -> Result<(Settings, bool), (usize, &'static str)> {
     let rows = text_of(item(ID_ROWS)).trim().parse::<usize>().ok().filter(|&n| n > 0);
     let cols = text_of(item(ID_COLS)).trim().parse::<usize>().ok().filter(|&n| n > 0);
     let (Some(max_rows), Some(max_cols)) = (rows, cols) else {
-        return Err((3, "Rows and columns need to be whole numbers above 0."));
+        return Err((3, i18n::t("settings.rows_error")));
     };
     let mut s = with(|st| {
         let mut s = st.saved.clone();
@@ -1152,7 +1116,7 @@ fn apply() -> bool {
         // Never the administrator's values: those aren't the user's to write.
         let edits = quickloop::settings::unlocked(quickloop::settings::edits(&before, &new), &locked);
         if let Err(e) = super::settings_save::locked(|| quickloop::settings::save_edits(path, &edits)) {
-            message(main, &format!("Quickloop couldn't save {}:\n{e}", path.display()));
+            message(main, &i18n::tf("settings.save_failed", &[&path.display().to_string(), &e.to_string()]));
             return false;
         }
     }
@@ -1197,8 +1161,9 @@ fn parse_ext_text(text: &str) -> Vec<String> {
 
 fn message(owner: HWND, text: &str) {
     let t = wide(text);
+    let title = wide(i18n::t("settings.title"));
     unsafe {
-        MessageBoxW(owner, PCWSTR(t.as_ptr()), w!("Quickloop settings"), MB_OK | MB_ICONWARNING);
+        MessageBoxW(owner, PCWSTR(t.as_ptr()), PCWSTR(title.as_ptr()), MB_OK | MB_ICONWARNING);
     }
 }
 
@@ -1302,7 +1267,7 @@ extern "system" fn main_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARA
                 LRESULT(GetSysColorBrush(COLOR_WINDOW).0 as isize)
             }
             WM_CHECKED => {
-                about_checked(*Box::from_raw(lparam.0 as *mut Result<Version, String>));
+                about_checked(*Box::from_raw(lparam.0 as *mut Result<Version, i18n::Message>));
                 LRESULT(0)
             }
             WM_UPDATE_STATUS => {
@@ -1392,7 +1357,7 @@ fn command(hwnd: HWND, id: i32, code: u32) {
             if log.is_file() {
                 tray::open_in_notepad(&log);
             } else {
-                message(hwnd, "There's no debug log yet. Tick Debug logging, press Apply, then preview a few files.");
+                message(hwnd, i18n::t("settings.no_debug_log"));
             }
         }
         ID_KEYFREE => {
@@ -1401,7 +1366,7 @@ fn command(hwnd: HWND, id: i32, code: u32) {
                     a.key_free = true;
                 }
             });
-            set_text(item(ID_KEYBOX), USERS_CHOOSE);
+            set_text(item(ID_KEYBOX), i18n::t("settings.users_choose"));
             changed();
         }
         ID_LOCK if code == BN_CLICKED => {
@@ -1427,7 +1392,7 @@ fn command(hwnd: HWND, id: i32, code: u32) {
                 }
             });
             set_text(item(ID_KEYBOX), &Hotkey::default().label());
-            key_note(KEY_HINT, false);
+            key_note(i18n::t("settings.key_hint"), false);
             changed();
         }
         ID_ALL | ID_NONE => {
@@ -1502,7 +1467,7 @@ fn about_refresh() {
     show(ID_UPDATENOW, !packaged && available);
     show(ID_UPDNOTE, !packaged && available);
     let pending = unapplied();
-    set_text(item(ID_UPDNOTE), if pending { "Apply or cancel your changes first." } else { "Open previews will close." });
+    set_text(item(ID_UPDNOTE), if pending { i18n::t("settings.apply_first") } else { i18n::t("settings.update_note") });
     enable(ID_CHECKNOW, idle);
     enable(ID_UPDATENOW, idle && !pending);
     enable(ID_UPDCHECK, busy != Busy::Updating);
@@ -1518,11 +1483,11 @@ fn shown_channel() -> Channel {
 /// Sets the About tab up when the window opens, checking at once if the setting says to.
 fn about_start(check_on_open: bool, updated_from: Option<Version>) {
     if managed() {
-        about_status(MANAGED, false);
-        set_text(item(ID_NETNOTE), "Your administrator has turned update checks off, so Quickloop doesn't use the network.");
+        about_status(i18n::t("settings.managed"), false);
+        set_text(item(ID_NETNOTE), i18n::t("settings.net_note_managed"));
         about_refresh();
     } else if with(|s| s.about.packaged).unwrap_or(false) {
-        about_status("Updates come from the Microsoft Store.", false);
+        about_status(i18n::t("settings.updates_store"), false);
         about_refresh();
     } else if check_on_open {
         with(|s| s.about.updated_from = updated_from);
@@ -1531,7 +1496,7 @@ fn about_start(check_on_open: bool, updated_from: Option<Version>) {
         about_status(&upd::updated_text(from), false);
         about_refresh();
     } else {
-        about_status("Not checked. Press Check now to look for a newer version.", false);
+        about_status(i18n::t("settings.not_checked"), false);
         about_refresh();
     }
 }
@@ -1562,12 +1527,12 @@ fn about_check() {
     }) else {
         return;
     };
-    about_status("Checking for updates...", false);
+    about_status(i18n::t("settings.checking"), false);
     about_refresh();
     update::spawn_check(main, WM_CHECKED, shown_channel());
 }
 
-fn about_checked(result: Result<Version, String>) {
+fn about_checked(result: Result<Version, i18n::Message>) {
     let (cant, updated) = with(|s| {
         s.about.busy = Busy::Idle;
         if let Ok(v) = &result {
@@ -1588,7 +1553,7 @@ fn about_update() {
     let Some((main, latest)) = with(|s| (s.main, s.about.latest)) else { return };
     let Some(version) = latest.filter(|v| upd::is_newer(*v)) else { return };
     with(|s| s.about.busy = Busy::Updating);
-    about_status("Starting the update...", false);
+    about_status(i18n::t("settings.starting_update"), false);
     about_refresh();
     // The new Helper starts with the flag this window got from the old one.
     let debug = quickloop::cli::debug_flag(&std::env::args().skip(1).collect::<Vec<_>>());
@@ -1606,18 +1571,16 @@ fn about_updated(outcome: update::Outcome, main: HWND) {
             }
             return;
         }
-        NoHelper => (Busy::Done, "Updated. The new version starts the next time you run quickloop.exe.".to_string(), false),
-        HelperStuck => {
-            (Busy::Done, "Updated, but the old Quickloop didn't close. Choose Exit in its tray menu, then run quickloop.exe again.".to_string(), true)
-        }
-        OtherCopy => (Busy::Done, "Updated this copy. The Quickloop that's running is from another folder, so it keeps its own version.".to_string(), false),
+        NoHelper => (Busy::Done, i18n::t("settings.updated_no_helper").to_string(), false),
+        HelperStuck => (Busy::Done, i18n::t("settings.updated_helper_stuck").to_string(), true),
+        OtherCopy => (Busy::Done, i18n::t("settings.updated_other_copy").to_string(), false),
         Nothing(text) => (Busy::Idle, text, false),
         CantUpdateHere => {
             with(|s| s.about.cant_update = true);
             let from = latest.map_or_else(|| upd::latest_url().trim_start_matches("https://").to_string(), upd::release_text);
-            (Busy::Idle, format!("Can't update here. Download it from {from}"), true)
+            (Busy::Idle, i18n::tf("settings.cant_update_here", &[&from]), true)
         }
-        Failed(why) => (Busy::Idle, format!("The update didn't finish: {why}"), true),
+        Failed(why) => (Busy::Idle, i18n::tf("settings.update_failed", &[&why]), true),
     };
     with(|s| s.about.busy = busy);
     about_status(&text, error);
@@ -1634,7 +1597,7 @@ fn held_mods() -> Modifiers {
 /// What the key box shows when no key is being pressed.
 fn key_label() -> String {
     match with(|s| (s.key, s.admin.as_ref().is_some_and(|a| a.key_free))) {
-        Some((_, true)) => USERS_CHOOSE.to_string(),
+        Some((_, true)) => i18n::t("settings.users_choose").to_string(),
         Some((key, false)) => key.label(),
         None => Hotkey::default().label(),
     }
@@ -1663,7 +1626,7 @@ extern "system" fn keybox_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPA
                         parts.push(n);
                     }
                 }
-                set_text(hwnd, &format!("{} + …", parts.join(" + ")));
+                set_text(hwnd, &i18n::tf("settings.key_combo", &[&parts.join(" + ")]));
                 return LRESULT(0);
             }
             match Hotkey::from_press(vk, mods) {
@@ -1675,7 +1638,7 @@ extern "system" fn keybox_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPA
                         }
                     });
                     set_text(hwnd, &key.label());
-                    key_note(KEY_LISTENING, false);
+                    key_note(i18n::t("settings.key_listening"), false);
                     changed();
                 }
                 Err(why) => {
@@ -1684,7 +1647,7 @@ extern "system" fn keybox_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPA
                     if let Some(first) = why.get(..1) {
                         why = first.to_uppercase() + &why[1..];
                     }
-                    key_note(&format!("{why}. Pick another."), true);
+                    key_note(&i18n::tf("settings.key_pick_another", &[&why]), true);
                 }
             }
             LRESULT(0)
@@ -1703,12 +1666,12 @@ extern "system" fn keybox_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPA
             unsafe {
                 let _ = HideCaret(hwnd);
             }
-            key_note(KEY_LISTENING, false);
+            key_note(i18n::t("settings.key_listening"), false);
             r
         }
         WM_KILLFOCUS => {
             set_text(hwnd, &key_label());
-            key_note(KEY_HINT, false);
+            key_note(i18n::t("settings.key_hint"), false);
             pass()
         }
         WM_LBUTTONDOWN => {
@@ -1734,7 +1697,7 @@ pub fn run_admin() {
         }
         let Some(path) = quickloop::settings::admin_path() else { return };
         if !super::trust::elevated() {
-            message(HWND::default(), "Settings for everyone can only be changed as administrator. Open quickloop.exe with Run as administrator.");
+            message(HWND::default(), i18n::t("settings.admin_required"));
             return;
         }
         // The file as every user's quickloop reads it; one an administrator doesn't own can't be
@@ -1753,7 +1716,8 @@ pub fn run_admin() {
         common_controls(hinst);
         register(hinst, ADMIN_CLASS);
         let saved = before.settings.clone();
-        let Some((main, dpi)) = open_main(hinst, ADMIN_CLASS, w!("Quickloop settings for everyone"), saved.theme) else { return };
+        let title = wide(i18n::t("settings.title_admin"));
+        let Some((main, dpi)) = open_main(hinst, ADMIN_CLASS, PCWSTR(title.as_ptr()), saved.theme) else { return };
         let state = State {
             path: Some(path),
             key: saved.preview_key,
@@ -1797,7 +1761,7 @@ pub fn run_admin() {
 }
 
 fn not_honoured(path: &std::path::Path, why: &quickloop::settings::Ignored) -> String {
-    format!("Quickloop ignores {} because {}, so settings saved there would reach no one.\n\n{}", path.display(), why.reason(), why.fix())
+    i18n::tf("settings.not_honoured", &[&path.display().to_string(), why.reason(), why.fix()])
 }
 
 /// The tab each setting's section is on, by the controls that show it.
@@ -1907,12 +1871,12 @@ fn admin_fill() {
 
 fn admin_refresh() {
     let (text, ink) = match tri(ID_SANDBOX) {
-        Some(true) => ("On for everyone: previews can read files but not change them.", Ink::Note),
-        Some(false) => ("Off for everyone: only for remote-desktop add-ins that must load into every program.", Ink::Error),
-        None => ("Each user chooses (on unless they turn it off).", Ink::Note),
+        Some(true) => (i18n::t("settings.sandbox_admin_on"), Ink::Note),
+        Some(false) => (i18n::t("settings.sandbox_admin_off"), Ink::Error),
+        None => (i18n::t("settings.sandbox_admin_choice"), Ink::Note),
     };
     set_text(item(ID_SANDBOXNOTE), text);
-    set_text(item(ID_DEBUGNOTE), "Each user's log goes to their own %LOCALAPPDATA%\\quickloop.");
+    set_text(item(ID_DEBUGNOTE), i18n::t("settings.debug_note_admin_each"));
     with(|s| {
         if let Some(i) = s.inks.iter_mut().find(|(h, _)| ctrl_id(*h) == ID_SANDBOXNOTE) {
             i.1 = ink;
@@ -2020,12 +1984,7 @@ fn admin_gather() -> Result<AdminFile, (usize, &'static str)> {
         if text.trim().is_empty() {
             continue;
         }
-        let n = text
-            .trim()
-            .parse::<usize>()
-            .ok()
-            .filter(|&n| n > 0)
-            .ok_or((3, "Rows and columns need to be whole numbers above 0, or empty for users to choose."))?;
+        let n = text.trim().parse::<usize>().ok().filter(|&n| n > 0).ok_or((3, i18n::t("settings.rows_error_admin")))?;
         if key == "max_rows" {
             s.max_rows = n;
         } else {

@@ -12,6 +12,7 @@ use super::grid::{self, GridCell, GridSource};
 use super::locale::thousands;
 use super::show_all::{self, AllCost};
 use super::{theme, Align, Document, FileBytes, Format, Frame, Measure, OpenContext, Selectable, Viewport};
+use crate::i18n;
 
 pub const EXTENSIONS: &[&str] = &["sqlite", "sqlite3", "db3", "db", "s3db", "sl3"];
 
@@ -29,8 +30,9 @@ const MAX_CELL: usize = 256;
 const MAX_VALUE: usize = 64 * 1024;
 
 fn open(path: &Path, ctx: &OpenContext) -> Result<Box<dyn Document>, String> {
-    let file = crate::documents::file_access::open(path).map_err(|e| format!("This database can't be read: {e}"))?;
-    let map = super::map_file(file.file(), ctx).map_err(|e| format!("This database can't be read: {e}"))?;
+    let unreadable = |e: &dyn std::fmt::Display| i18n::tf("sqlite.cant_read", &[&e.to_string()]);
+    let file = crate::documents::file_access::open(path).map_err(|e| unreadable(&e))?;
+    let map = super::map_file(file.file(), ctx).map_err(|e| unreadable(&e))?;
     // .db is shared with many other formats (Thumbs.db first): those show as if no format
     // claimed them.
     if super::has_extension(path, "db") && !is_database(&map) {
@@ -99,7 +101,7 @@ impl Value {
                     one_line
                 }
             }
-            Value::Blob(n) => format!("BLOB, {}", super::file_card::size_text(*n as u64)),
+            Value::Blob(n) => i18n::tf("sqlite.blob", &[&super::file_card::size_text(*n as u64)]),
         }
     }
 }
@@ -127,16 +129,16 @@ fn be(b: &[u8], at: usize, n: usize) -> Option<u64> {
 impl Db {
     pub fn new(map: FileBytes) -> Result<Db, String> {
         if !map.starts_with(MAGIC) || map.len() < 100 {
-            return Err("This isn't a SQLite database, or it is encrypted".to_string());
+            return Err(i18n::t("sqlite.not_database").to_string());
         }
         let raw = be(&map, 16, 2).unwrap_or(0) as usize;
         let page_size = if raw == 1 { 65536 } else { raw };
         if !(512..=65536).contains(&page_size) || !page_size.is_power_of_two() {
-            return Err("This SQLite database is damaged".to_string());
+            return Err(i18n::t("sqlite.damaged").to_string());
         }
         let usable = page_size - map[20] as usize;
         if usable < 480 {
-            return Err("This SQLite database is damaged".to_string());
+            return Err(i18n::t("sqlite.damaged").to_string());
         }
         let encoding = be(&map, 56, 4).unwrap_or(1) as u32;
         let pages = map.len() / page_size;
@@ -303,7 +305,7 @@ impl Db {
             out.len() < 10_000
         });
         if out.is_empty() && be(&self.map, 100, 1).is_none() {
-            return Err("This SQLite database is damaged".to_string());
+            return Err(i18n::t("sqlite.damaged").to_string());
         }
         Ok(out)
     }
@@ -436,11 +438,15 @@ pub struct SqliteDocument {
 impl SqliteDocument {
     fn summary(&mut self) -> Grid {
         self.counts.clear();
-        let mut rows = vec![vec![("Table".to_string(), Align::Left), ("Rows".to_string(), Align::Right), ("Columns".to_string(), Align::Left)]];
+        let mut rows = vec![vec![
+            (i18n::t("sqlite.table").to_string(), Align::Left),
+            (i18n::t("sqlite.rows").to_string(), Align::Right),
+            (i18n::t("sqlite.columns").to_string(), Align::Left),
+        ]];
         let mut left = COUNT_PAGES;
         for t in &self.tables {
             let count = if t.view {
-                "view".to_string()
+                i18n::t("sqlite.view").to_string()
             } else {
                 let (n, exact) = self.db.count(t, &mut left);
                 self.counts.push((n, exact));
@@ -458,7 +464,7 @@ impl SqliteDocument {
         let cols = t.columns.len().clamp(1, self.max_cols);
         let mut rows = vec![t.columns.iter().take(cols).map(|c| (c.clone(), Align::Left)).collect::<Vec<_>>()];
         if t.view {
-            rows.push(vec![("A view: its rows are worked out by a query, which quickloop doesn't run".to_string(), Align::Left)]);
+            rows.push(vec![(i18n::t("sqlite.view_note").to_string(), Align::Left)]);
             return Grid { rows, cols, capped: false, row_bytes: 0 };
         }
         let data = self.db.rows(t, self.max_rows, cols);
@@ -502,7 +508,7 @@ impl Document for SqliteDocument {
     }
 
     fn tabs(&self) -> Vec<String> {
-        std::iter::once("Tables".to_string()).chain(self.tables.iter().map(|t| t.name.clone())).collect()
+        std::iter::once(i18n::t("sqlite.tables").to_string()).chain(self.tables.iter().map(|t| t.name.clone())).collect()
     }
 
     fn active_tab(&self) -> usize {

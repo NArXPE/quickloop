@@ -9,6 +9,8 @@
 
 use std::path::Path;
 
+use crate::i18n;
+
 use super::{
     cards::{Cards, Source},
     cert::hash,
@@ -33,14 +35,16 @@ pub const MAX_FILES: usize = 1000;
 /// Trackers and web seeds listed, each.
 pub const MAX_URLS: usize = 100;
 
-const DAMAGED: &str = "This isn't a torrent file, or it is damaged";
+fn damaged() -> &'static str {
+    i18n::t("torrent.damaged")
+}
 
 fn open(path: &Path, ctx: &OpenContext) -> Result<Box<dyn Document>, String> {
-    let len = crate::documents::file_access::metadata(path).map_err(|e| format!("This torrent file can't be read: {e}"))?.len();
+    let len = crate::documents::file_access::metadata(path).map_err(|e| i18n::tf("torrent.cant_read", &[&e.to_string()]))?.len();
     if len > MAX_FILE {
-        return Err(format!("This torrent file is too large to preview ({})", size_text(len)));
+        return Err(i18n::tf("torrent.too_large", &[&size_text(len)]));
     }
-    let src = Source::open(path, "torrent file", ctx)?;
+    let src = Source::open(path, "cards.what_torrent", ctx)?;
     let cards = parse(src.bytes(), &theme::palette())?;
     Ok(cards.plain_document("torrent", src, |s, pal, _| parse(s, pal), ctx.host))
 }
@@ -272,14 +276,14 @@ fn info_raw(file: &[u8]) -> Option<&[u8]> {
 
 /// Builds the cards for a torrent file.
 pub fn parse(src: &[u8], pal: &Palette) -> Result<Cards, String> {
-    let root = decode(src).ok_or(DAMAGED)?;
-    let info = root.get("info").filter(|i| matches!(i, Value::Dict(_))).ok_or(DAMAGED)?;
-    let raw = info_raw(src).ok_or(DAMAGED)?;
-    let name = text_of(info, "name").unwrap_or_else(|| "(no name)".to_string());
+    let root = decode(src).ok_or_else(damaged)?;
+    let info = root.get("info").filter(|i| matches!(i, Value::Dict(_))).ok_or_else(damaged)?;
+    let raw = info_raw(src).ok_or_else(damaged)?;
+    let name = text_of(info, "name").unwrap_or_else(|| i18n::t("torrent.no_name").to_string());
     let pieces = info.get("pieces").and_then(Value::bytes);
     let v2 = info.get("meta version").and_then(Value::int) == Some(2);
     if pieces.is_none() && !v2 {
-        return Err(DAMAGED.to_string());
+        return Err(damaged().to_string());
     }
 
     let mut s = Summary::default();
@@ -291,40 +295,40 @@ pub fn parse(src: &[u8], pal: &Palette) -> Result<Cards, String> {
 
     let mut c = Cards::new(pal);
     let private = info.get("private").and_then(Value::int) == Some(1);
-    c.start(Some(if private { "Private torrent" } else { "Torrent" }), &name);
-    c.row("Size", &format!("{} ({} bytes)", size_text(s.total), thousands(s.total)));
+    c.start(Some(if private { i18n::t("torrent.private") } else { i18n::t("torrent.torrent") }), &name);
+    c.row(i18n::t("torrent.size"), &i18n::tf("torrent.size_value", &[&size_text(s.total), &thousands(s.total)]));
     if s.count != 1 {
-        c.row("Files", &thousands(s.count));
+        c.row(i18n::t("torrent.files"), &thousands(s.count));
     }
     if let Some(len) = info.get("piece length").and_then(Value::int).filter(|&n| n > 0) {
         // A v2 torrent hashes each file's pieces apart, so only v1 has one count to give.
         let text = match pieces {
-            Some(p) => format!("{} of {}", thousands(p.len() as u64 / 20), size_text(len as u64)),
-            None => format!("{} each", size_text(len as u64)),
+            Some(p) => i18n::tf("torrent.pieces_of", &[&thousands(p.len() as u64 / 20), &size_text(len as u64)]),
+            None => i18n::tf("torrent.pieces_each", &[&size_text(len as u64)]),
         };
-        c.row("Pieces", &text);
+        c.row(i18n::t("torrent.pieces"), &text);
     }
     let v1_hash = pieces.map(|_| hex(&hash::sha1(raw)));
     let v2_hash = v2.then(|| hex(&hash::sha256(raw)));
     match (&v1_hash, &v2_hash) {
         (Some(h1), Some(h2)) => {
-            c.row("Info hash v1", h1);
-            c.row("Info hash v2", h2);
+            c.row(i18n::t("torrent.info_hash_v1"), h1);
+            c.row(i18n::t("torrent.info_hash_v2"), h2);
         }
-        (Some(h), None) | (None, Some(h)) => c.row("Info hash", h),
+        (Some(h), None) | (None, Some(h)) => c.row(i18n::t("torrent.info_hash"), h),
         (None, None) => {}
     }
     if private {
-        c.row("Private", "Yes: peers come only from its trackers");
+        c.row(i18n::t("torrent.private_row"), i18n::t("torrent.private_yes"));
     }
     // Seconds since 1970; some tools write milliseconds. Past year 9999 it's left out.
     let when = root.get("creation date").and_then(Value::int).map(|n| if n >= 100_000_000_000 { n / 1000 } else { n });
     if let Some(when) = when.filter(|&n| n > 0 && n < 253_402_300_800) {
-        c.row("Created", &date_text_civil(civil(when)));
+        c.row(i18n::t("torrent.created"), &date_text_civil(civil(when)));
     }
-    c.row("Created by", &text_of(root, "created by").unwrap_or_default());
-    c.row("Comment", &text_of(root, "comment").unwrap_or_default());
-    c.row("Source", &text_of(info, "source").unwrap_or_default());
+    c.row(i18n::t("torrent.created_by"), &text_of(root, "created by").unwrap_or_default());
+    c.row(i18n::t("torrent.comment"), &text_of(root, "comment").unwrap_or_default());
+    c.row(i18n::t("torrent.source"), &text_of(info, "source").unwrap_or_default());
     let mut magnet = String::from("magnet:?");
     if let Some(h) = &v1_hash {
         magnet.push_str(&format!("xt=urn:btih:{h}&"));
@@ -333,7 +337,7 @@ pub fn parse(src: &[u8], pal: &Palette) -> Result<Cards, String> {
         magnet.push_str(&format!("xt=urn:btmh:1220{h}&"));
     }
     magnet.push_str(&format!("dn={}", percent(&name)));
-    c.row("Magnet link", &magnet);
+    c.row(i18n::t("torrent.magnet"), &magnet);
 
     trackers(&mut c, root);
     let seeds: Vec<String> = match root.get("url-list") {
@@ -343,17 +347,17 @@ pub fn parse(src: &[u8], pal: &Palette) -> Result<Cards, String> {
     };
     let seeds: Vec<String> = seeds.into_iter().filter(|u| !u.trim().is_empty()).collect();
     if !seeds.is_empty() {
-        c.start(None, "Web seeds");
+        c.start(None, i18n::t("torrent.web_seeds"));
         for u in seeds.iter().take(MAX_URLS) {
             c.row("", u);
         }
         if seeds.len() > MAX_URLS {
-            c.row("", &format!("Only the first {MAX_URLS} are shown"));
+            c.row("", &i18n::tf("torrent.only_first", &[&MAX_URLS.to_string()]));
         }
     }
 
     if s.count > 1 {
-        c.start(None, "Files");
+        c.start(None, i18n::t("torrent.files"));
         for (path, len) in &s.files {
             if c.spent() {
                 break;
@@ -362,7 +366,7 @@ pub fn parse(src: &[u8], pal: &Palette) -> Result<Cards, String> {
         }
         let shown = s.files.len() as u64;
         if s.count > shown {
-            c.footer(&format!("and {} more files", thousands(s.count - shown)));
+            c.footer(&i18n::tf("torrent.and_more_files", &[&thousands(s.count - shown)]));
         }
     }
     Ok(c)
@@ -390,15 +394,15 @@ fn trackers(c: &mut Cards, root: Value<'_>) {
     if tiers.is_empty() {
         return;
     }
-    c.start(None, if tiers.iter().map(Vec::len).sum::<usize>() == 1 { "Tracker" } else { "Trackers" });
+    c.start(None, if tiers.iter().map(Vec::len).sum::<usize>() == 1 { i18n::t("torrent.tracker") } else { i18n::t("torrent.trackers") });
     let several = tiers.len() > 1;
     for (t, urls) in tiers.iter().enumerate() {
         for (i, u) in urls.iter().enumerate() {
-            let label = if several && i == 0 { format!("Tier {}", t + 1) } else { String::new() };
+            let label = if several && i == 0 { i18n::tf("torrent.tier", &[&(t + 1).to_string()]) } else { String::new() };
             c.row(&label, u);
         }
     }
     if listed >= MAX_URLS {
-        c.row("", &format!("Only the first {MAX_URLS} are shown"));
+        c.row("", &i18n::tf("torrent.only_first", &[&MAX_URLS.to_string()]));
     }
 }

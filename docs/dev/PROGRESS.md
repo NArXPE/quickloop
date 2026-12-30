@@ -132,3 +132,59 @@ release build 6,708,224 bytes. Sampled bench after F1 on 4 files: within noise/n
   CI sets `QUICKLOOP_REPO` from `github.repository`. Full report of remaining limitations is in
   docs/settings.md, docs/dev/PROGRESS.md and docs/dev/egm-audit-2026-12-24.md.
 
+## Post-F6 improvements (2026-12-29)
+
+Implemented from the pending list of the 2026-12-24 audit:
+
+- **i18n (F2) completed for the user-facing UI**: Settings and administrator windows, update and
+  settings messages, file manager labels, document cards/errors/notices (cards, file card, mesh,
+  forensic, packages, web/markdown/flow), archive/listing/show-all, calendar, contact, torrent,
+  certificate, program, notebook, doc/docx/odt/rtf, epub, ppt/pptx/odp, image/webp/svg/eps/psd/raw,
+  sheet, sqlite, mail, copy-out, hotkey labels/errors, link strip, tray, helper, title bar and
+  viewer menus. `en.conf`/`es.conf` now hold 1152 keys each (same order and placeholders); `tf`
+  replaces placeholders in one pass (no substitution inside arguments) and expands `\n`; settings
+  problems are formatted after the language is resolved; `update.log` keeps its canonical English
+  text (`i18n::Message`). New i18n tests: keys used in all `src/` exist, no catalogue key is
+  unused, indirect keys exist, no UI file carries a literal duplicating a catalogue value (with a
+  documented allowlist for CLI/logs/internal tokens), `tf`/placeholders/newline, and ES checks
+  without mutating the global language. CLI output and logs stay in English.
+  - Still English (documented in `docs/settings.md`): media playback helpers/errors
+    (`media/mod.rs`, `media_pipe.rs`, `win/media.rs`), HEIC/AVIF hints (`win/wic.rs`,
+    `win/heif_mf.rs`), trust/signature/container reasons (`win/fonts.rs`, `win/signature.rs`,
+    `win/container.rs`, `win/trust.rs`), some OOXML/PDF/shield/icon strings, child-process
+    protocol messages (`media_pipe.rs`, `photo_pipe.rs`), and standard X.509 abbreviations.
+- **F3 web/Markdown**: web files over 16 MB no longer error; they read at most `MAX_BYTES` and
+  show the first part with a note (CHM card shows the real file size). Markdown headings are
+  listed in an interactive outline panel (Ctrl+Shift+L; click jumps to the heading) built on the
+  lazy flow layout; selection/copy shares the same content geometry when the panel is open;
+  `LinkStrip` and archive `Listing` forward `toggle_outline`/`drag` to embedded documents. Tests
+  added in `tests/web_document.rs` and `tests/markdown_document.rs` (including selection/copy with
+  the outline open and exact `MAX_BYTES`). Remaining limits: Mermaid blocks stay code, CHM LZX
+  pages stay unextracted, Markdown > 512 KB stays plain text, and the outline panel shows the
+  headings that fit in the window height (no panel scroll yet; commented `shortcut:`).
+- **F4 data/forensic/packages**: roff/man/troff and `.http`/`.rest` syntax highlighting (new
+  `Flavor::Roff`/`Flavor::Http` in `syntax/code.rs`, extensions in `text.rs`); `.apk` is now an
+  Android package card (`packages.rs`) using the mapped file (`map_file`, no full copy in RAM),
+  one ZIP scan and directory entries excluded from counts; package tests moved from
+  `tests/forensic_document.rs` to `tests/package_document.rs` (plus APK tests); `.clsid` shows up
+  to 20 non-empty lines instead of only the first. Remaining limits: encrypted SQLite, LiteDB v5,
+  CSV/TSV search are still not supported.
+- **F6 3D**: `MeshDocument` supports real orbit drag (`Document::drag`, sensitivity 0.01 rad/px,
+  pitch clamped ±1.4) without the click rotation jump (first drag movement cancels the pending
+  click step; a plain click still rotates), and draws a subtle ground grid with the existing
+  z-buffer. Header says "drag or click to rotate". Tests added in `tests/mesh_document.rs`.
+  Remaining limits: no textures/materials, no external `.bin` glTF buffers, and dragging redraws
+  the whole CPU scene on every move (can be slow on very large models).
+- **Docs**: README (formats, shortcuts, archives/packages), `docs/settings.md` limitations and
+  shortcuts, `src/settings.rs` default-file comments.
+- **Post-audit fixes (same day)**: applied the four independent EGM-role reviews; see
+  `docs/dev/egm-audit-2026-12-29.md` for findings and status.
+
+## Verification (2026-12-29)
+
+- `cargo fmt --all -- --check`: 0.
+- `cargo clippy --locked --all-targets -- -D warnings`: 0.
+- `cargo test --workspace --locked`: **1264 passed, 0 failed, 93 test binaries**.
+- `cargo build --release --locked`: OK.
+- Post-fix EGM audits: see `docs/dev/egm-audit-2026-12-29.md`.
+

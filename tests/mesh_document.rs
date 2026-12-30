@@ -16,7 +16,88 @@ fn has_bitmap(doc: &mut Box<dyn documents::Document>) -> bool {
     f.items.iter().any(|i| matches!(i, Item::Bitmap { bitmap, .. } if bitmap.bgrx.iter().any(|&b| b != 0)))
 }
 
+fn pixels(doc: &mut Box<dyn documents::Document>, vp: &Viewport) -> Vec<u8> {
+    let f = doc.view(vp, &FixedMeasure);
+    f.items
+        .iter()
+        .find_map(|i| match i {
+            Item::Bitmap { bitmap, .. } => Some(bitmap.bgrx.clone()),
+            _ => None,
+        })
+        .expect("the mesh view has a bitmap")
+}
+
 const OBJ: &str = "v 0 0 0\nv 1 0 0\nv 0 1 0\nv 0 0 1\nf 1 2 3\nf 1 2 4\nf 2 3 4\nf 1 3 4\n";
+
+#[test]
+fn drag_orbits_the_model_after_a_click() {
+    let dir = TempDir::new("mesh-drag");
+    let mut doc = open(&dir, "tetra.obj", OBJ.as_bytes());
+    let vp = Viewport::new(400, 300);
+    assert!(doc.click(&vp, &FixedMeasure, 100, 100).is_some());
+    let before = pixels(&mut doc, &vp);
+    assert!(!doc.drag(&vp, 100, 100), "a drag that doesn't move changes nothing");
+    assert!(doc.drag(&vp, 140, 100), "dragging orbits the model");
+    let after = pixels(&mut doc, &vp);
+    assert_ne!(before, after, "the drag repaints a new view");
+    let f = doc.view(&vp, &FixedMeasure);
+    assert!(f.texts().iter().any(|t| t.contains("drag or click to rotate")), "{:?}", f.texts());
+}
+
+fn differing_pixels(a: &[u8], b: &[u8]) -> usize {
+    a.chunks_exact(4).zip(b.chunks_exact(4)).filter(|(x, y)| x != y).count()
+}
+
+#[test]
+fn drag_cancels_the_click_step_so_the_model_does_not_jump() {
+    let dir = TempDir::new("mesh-no-jump");
+    let vp = Viewport::new(400, 300);
+    let initial = pixels(&mut open(&dir, "base.obj", OBJ.as_bytes()), &vp);
+    let mut clicked = open(&dir, "clicked.obj", OBJ.as_bytes());
+    assert!(clicked.click(&vp, &FixedMeasure, 100, 100).is_some());
+    let click_only = pixels(&mut clicked, &vp);
+    let mut dragged = open(&dir, "dragged.obj", OBJ.as_bytes());
+    assert!(dragged.click(&vp, &FixedMeasure, 100, 100).is_some());
+    assert!(dragged.drag(&vp, 101, 100), "the first pixel of movement orbits");
+    let after_drag = pixels(&mut dragged, &vp);
+    let jump = differing_pixels(&initial, &click_only);
+    assert!(jump > 100, "a click alone rotates the model ({jump} pixels change)");
+    assert!(differing_pixels(&click_only, &after_drag) > 100, "press+drag differs clearly from click alone");
+    // Dragging back to the press point leaves only the 1px orbit delta: no click step remains.
+    assert!(dragged.drag(&vp, 100, 100));
+    let back = pixels(&mut dragged, &vp);
+    let residual = differing_pixels(&initial, &back);
+    assert!(residual * 10 < jump, "press+drag must not apply the click jump ({residual} pixels differ from initial, click alone {jump})");
+}
+
+#[test]
+fn drag_returns_true_when_pitch_is_saturated_but_the_pointer_moves() {
+    let dir = TempDir::new("mesh-saturated");
+    let mut doc = open(&dir, "tetra.obj", OBJ.as_bytes());
+    let vp = Viewport::new(400, 300);
+    assert!(!doc.drag(&vp, 10, 10), "no anchor yet");
+    assert!(doc.click(&vp, &FixedMeasure, 100, 100).is_some());
+    assert!(doc.drag(&vp, 100, 300), "pitch clamps at the top");
+    assert!(doc.drag(&vp, 100, 350), "still consumes movement with pitch saturated and no yaw change");
+    assert!(!doc.drag(&vp, 100, 350), "no pointer movement consumes nothing");
+}
+
+#[test]
+fn render_draws_a_stable_ground_grid_under_the_model() {
+    let dir = TempDir::new("mesh-grid");
+    let mut doc = open(&dir, "tetra.obj", OBJ.as_bytes());
+    let vp = Viewport::new(400, 300);
+    let pal = documents::theme::palette();
+    let grid = [pal.grid.b, pal.grid.g, pal.grid.r];
+    let bg = [pal.paper.b, pal.paper.g, pal.paper.r];
+    let first = pixels(&mut doc, &vp);
+    let second = pixels(&mut doc, &vp);
+    assert_eq!(first, second, "the cached render is stable");
+    let grid_pixels = first.chunks_exact(4).filter(|p| p[..3] == grid).count();
+    let model_pixels = first.chunks_exact(4).filter(|p| p[..3] != grid && p[..3] != bg).count();
+    assert!(grid_pixels > 10, "the ground grid is drawn ({grid_pixels} pixels)");
+    assert!(model_pixels > 100, "the model is still drawn ({model_pixels} pixels)");
+}
 
 #[test]
 fn obj_renders_a_tetrahedron_and_click_rotates() {

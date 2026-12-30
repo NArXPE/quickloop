@@ -33,8 +33,8 @@ fn older() -> Version {
 /// A release source with a fixed answer.
 struct Fake {
     chosen: bool,
-    version: Result<Version, String>,
-    files: Result<Files, String>,
+    version: Result<Version, quickloop::i18n::Message>,
+    files: Result<Files, quickloop::i18n::Message>,
     asked_for_files: bool,
 }
 
@@ -51,11 +51,11 @@ impl ReleaseSource for Fake {
     fn chosen(&self) -> bool {
         self.chosen
     }
-    fn version(&mut self, progress: &mut dyn FnMut(Progress)) -> Result<Version, String> {
+    fn version(&mut self, progress: &mut dyn FnMut(Progress)) -> Result<Version, quickloop::i18n::Message> {
         progress(Progress::AskingLatest);
         self.version.clone()
     }
-    fn files(&mut self, version: Version, progress: &mut dyn FnMut(Progress)) -> Result<Files, String> {
+    fn files(&mut self, version: Version, progress: &mut dyn FnMut(Progress)) -> Result<Files, quickloop::i18n::Message> {
         self.asked_for_files = true;
         progress(Progress::Downloading(version));
         self.files.clone()
@@ -175,7 +175,7 @@ fn previews_close_only_once_the_files_are_written_and_the_lock_is_held() {
     let mut log = front(&dir);
     assert!(matches!(run::install(&exe, &mut Fake::latest(newer()), &mut log), Outcome::Failed { .. }));
     assert!(log.swap.is_none());
-    let mut failing = Fake { files: Err("GitHub answered 503".to_string()), ..Fake::latest(newer()) };
+    let mut failing = Fake { files: Err("GitHub answered 503".into()), ..Fake::latest(newer()) };
     let mut log = front(&dir);
     assert!(matches!(run::install(&exe, &mut failing, &mut log), Outcome::NoRelease { chosen: false, .. }));
     assert!(log.swap.is_none());
@@ -201,6 +201,20 @@ fn each_ending_has_its_exit_code_and_log_line() {
     assert_eq!(Outcome::RolledBack.log(true), ("previous".to_string(), "ok".to_string()));
     assert_eq!(Outcome::NotWritable { to: None }.log(true).0, "previous");
     assert_eq!(Outcome::NoPrevious("none".into()).exit_code(), exit::NO_PREVIOUS);
+}
+
+#[test]
+fn the_log_stays_in_english_whatever_language_the_ui_shows() {
+    let v = Version(0, 2, 0, None);
+    let why = quickloop::i18n::Message::from_parts("la descarga no es un zip".to_string(), "the download isn't a zip".to_string());
+    let outcome = Outcome::Failed { to: Some(v), why };
+    match &outcome {
+        Outcome::Failed { why, .. } => assert_eq!(why.to_string(), "la descarga no es un zip"),
+        _ => unreachable!(),
+    }
+    assert_eq!(outcome.log(false).1, "failed: the download isn't a zip");
+    let no_release = Outcome::NoRelease { chosen: false, why: "el servidor no responde".to_string().into() };
+    assert_eq!(no_release.log(false).1, "failed: el servidor no responde");
 }
 
 #[test]

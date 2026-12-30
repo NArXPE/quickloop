@@ -18,6 +18,7 @@ use std::{
 };
 
 use quickloop::cli::AdminUpdate;
+use quickloop::i18n;
 use quickloop::update::run::{self, FrontEnd, LocalZip, Outcome, Progress, ReleaseSource};
 use quickloop::update::{self, exit, LogEntry};
 use windows::Win32::{
@@ -88,14 +89,14 @@ pub fn run(args: &AdminUpdate) -> i32 {
 pub fn act(out: &dyn Say, args: &AdminUpdate) -> i32 {
     if super::package::packaged() {
         // The Store owns the package's files and updates them; this copy never goes online.
-        out.line("This copy of Quickloop comes from the Microsoft Store, which updates it. Nothing was changed.");
+        out.line(i18n::t("admin_update.store"));
         return exit::NOT_WRITABLE;
     }
     // The folder now: once quickloop.exe is renamed aside this process's own path moves with it.
     let folder = this_copy();
     let Some(target) = target(out, args) else { return exit::INSTALL };
     if args.rollback && args.zip.is_some() {
-        out.line("Use either --admin-update <zip> or --admin-update --rollback, not both.");
+        out.line(i18n::t("admin_update.both_flags"));
         return exit::USAGE;
     }
     let installed = file_version(&target);
@@ -135,16 +136,16 @@ fn write_log(out: &dyn Say, exe_dir: Option<&std::path::Path>, line: &str) {
         match open_checked(&path, How::Append, whose) {
             Ok(mut file) => {
                 if let Err(e) = update::append_log(&mut file, line) {
-                    out.line(&format!("Warning: couldn't write {}: {e}", path.display()));
+                    out.line(&i18n::tf("admin_update.warn_write", &[&path.display().to_string(), &e.to_string()]));
                 }
                 return;
             }
-            Err(Refused::Io(e)) => out.line(&format!("Warning: couldn't write {}: {e}", path.display())),
-            Err(refused) => out.line(&format!("Warning: not writing {}: {}.", path.display(), refused.reason())),
+            Err(Refused::Io(e)) => out.line(&i18n::tf("admin_update.warn_write", &[&path.display().to_string(), &e.to_string()])),
+            Err(refused) => out.line(&i18n::tf("admin_update.warn_not_writing", &[&path.display().to_string(), refused.reason()])),
         }
         tried.push(path);
     }
-    out.line("Warning: there is nowhere safe to write the update log.");
+    out.line(i18n::t("admin_update.warn_no_log"));
 }
 
 /// Where the log goes first: `%ProgramData%\quickloop\update.log` if that folder is an
@@ -187,17 +188,18 @@ impl FrontEnd for Console<'_> {
 
     fn progress(&mut self, step: Progress) {
         let out = self.0;
-        match step {
-            Progress::Folder(dir) => out.line(&format!("Quickloop {} in {}", update::CURRENT, dir.display())),
-            Progress::AskingLatest => out.line("Asking GitHub for the latest release..."),
-            Progress::Latest(v) => out.line(&format!("The latest release is Quickloop {v}.")),
-            Progress::CheckingZip(zip) => out.line(&format!("Checking {} against its SHA256SUMS.txt...", zip.display())),
-            Progress::Downloading(v) => out.line(&format!("Downloading Quickloop {v}...")),
-            Progress::CheckingDownload => out.line("Checking the download..."),
-            Progress::Reinstalling => out.line("That is the version already installed; installing it again."),
-            Progress::Installing(v) => out.line(&format!("Installing Quickloop {v}...")),
-            Progress::RollingBack => out.line("Swapping in the previous version..."),
-        }
+        let line = match step {
+            Progress::Folder(dir) => i18n::tf("admin_update.folder", &[update::CURRENT, &dir.display().to_string()]),
+            Progress::AskingLatest => i18n::t("admin_update.asking").to_string(),
+            Progress::Latest(v) => i18n::tf("admin_update.latest", &[&v.to_string()]),
+            Progress::CheckingZip(zip) => i18n::tf("admin_update.checking_zip", &[&zip.display().to_string()]),
+            Progress::Downloading(v) => i18n::tf("admin_update.downloading", &[&v.to_string()]),
+            Progress::CheckingDownload => i18n::t("admin_update.checking_download").to_string(),
+            Progress::Reinstalling => i18n::t("admin_update.reinstalling").to_string(),
+            Progress::Installing(v) => i18n::tf("admin_update.installing", &[&v.to_string()]),
+            Progress::RollingBack => i18n::t("admin_update.rolling_back").to_string(),
+        };
+        out.line(&line);
     }
 }
 
@@ -206,7 +208,7 @@ impl FrontEnd for Console<'_> {
 /// isn't there yet. None (said why) if there is nothing to update.
 fn target(out: &dyn Say, args: &AdminUpdate) -> Option<std::path::PathBuf> {
     let Some(here) = this_copy() else {
-        out.line("Can't find quickloop.exe's folder, or this copy isn't named quickloop.exe, so it can't be updated.");
+        out.line(i18n::t("admin_update.not_quickloop_update"));
         return None;
     };
     let main = quickloop::test_copy::main_of(&here, quickloop::test_copy::has_exe);
@@ -219,19 +221,15 @@ fn target(out: &dyn Say, args: &AdminUpdate) -> Option<std::path::PathBuf> {
     // a main copy in such a folder.
     if test.exists() {
         if !(super::trust::admin_only_folder(&test) && super::trust::admin_only_folder(&main)) {
-            out.line(&format!(
-                "Not touching the test copy: {} and {} must both be folders only administrators can change, such as folders in Program Files.",
-                test.display(),
-                main.display()
-            ));
+            out.line(&i18n::tf("admin_update.test_folders", &[&test.display().to_string(), &main.display().to_string()]));
             return None;
         }
         // A test copy made by an earlier quickloop has a folder AppContainers can't read from, so
         // every first preview there failed: give it the rights a new one gets.
         if exe.is_file() && !super::trust::packages_may_run_any(&exe) {
             match super::trust::let_packages_run(&test) {
-                Ok(()) => out.line("Let previews in the AppContainer read the test copy's files."),
-                Err(e) => out.line(&format!("Couldn't let previews in the AppContainer read the test copy's files: {e}")),
+                Ok(()) => out.line(i18n::t("admin_update.test_readable")),
+                Err(e) => out.line(&i18n::tf("admin_update.test_readable_failed", &[&e.to_string()])),
             }
         }
         if exe.is_file() || args.rollback {
@@ -240,9 +238,9 @@ fn target(out: &dyn Say, args: &AdminUpdate) -> Option<std::path::PathBuf> {
     } else if args.rollback {
         return Some(exe);
     }
-    out.line(&format!("Making the test copy in {} from {}...", test.display(), main.display()));
+    out.line(&i18n::tf("admin_update.making_test", &[&test.display().to_string(), &main.display().to_string()]));
     if let Err(e) = make_test_copy(&main, &test) {
-        out.line(&format!("Couldn't make the test copy: {e}. {}", run_as_admin(out)));
+        out.line(&i18n::tf("admin_update.make_test_failed", &[&e.to_string(), run_as_admin(out)]));
         return None;
     }
     Some(exe)
@@ -255,7 +253,7 @@ fn target(out: &dyn Say, args: &AdminUpdate) -> Option<std::path::PathBuf> {
 /// too. A folder that is already there is only used if it passes the same check.
 fn make_test_copy(main: &std::path::Path, test: &std::path::Path) -> std::io::Result<()> {
     use super::trust::{admin_only_folder, make_copy_folder};
-    let refused = || std::io::Error::other("the folders must be ones only administrators can change, such as folders in Program Files");
+    let refused = || std::io::Error::other(i18n::t("admin_update.test_folders_error").to_string());
     if !admin_only_folder(main) {
         return Err(refused());
     }
@@ -330,7 +328,8 @@ fn steps(out: &dyn Say, args: &AdminUpdate, exe: &std::path::Path, installed: Op
         quickloop::test_copy::channel(super::trust::admin_file().text().unwrap_or_default())
     } else {
         // The channel the administrator's settings file names (or the user's, where it doesn't).
-        super::load_settings().settings.update_channel
+        // Read raw: the command-line run stays in English whatever the settings language.
+        super::read_settings().settings.update_channel
     };
     let mut source: Box<dyn ReleaseSource> = match &args.zip {
         Some(zip) => Box::new(LocalZip::new(zip.clone())),
@@ -344,29 +343,21 @@ fn steps(out: &dyn Say, args: &AdminUpdate, exe: &std::path::Path, installed: Op
 fn say_install(out: &dyn Say, outcome: &Outcome, dir: Option<&std::path::Path>) {
     let dir = dir.map_or_else(String::new, |d| d.display().to_string());
     match outcome {
-        Outcome::NotQuickloopCopy => out.line("Can't find quickloop.exe's folder, or this copy isn't named quickloop.exe, so it can't be updated."),
-        Outcome::NoRelease { why, .. } | Outcome::Failed { why, .. } => out.line(&format!("Not installed: {why}")),
-        Outcome::UpToDate(v) => out.line(&format!("Quickloop {v} is already installed: nothing to do.")),
+        Outcome::NotQuickloopCopy => out.line(i18n::t("admin_update.not_quickloop_update")),
+        Outcome::NoRelease { why, .. } | Outcome::Failed { why, .. } => out.line(&i18n::tf("admin_update.not_installed", &[why])),
+        Outcome::UpToDate(v) => out.line(&i18n::tf("admin_update.already_installed", &[&v.to_string()])),
         Outcome::Older(v) => {
-            out.line(&format!("Not installed: the latest release on GitHub, Quickloop {v}, is older than the {} installed here.", update::CURRENT));
-            out.line(if out.window() {
-                "To go back on purpose, use Roll back or Install from zip with that release."
-            } else {
-                "To go back on purpose, use --admin-update --rollback or --admin-update <zip of that release>."
-            });
+            out.line(&i18n::tf("admin_update.older", &[&v.to_string(), update::CURRENT]));
+            out.line(i18n::t(if out.window() { "admin_update.back_window" } else { "admin_update.back_cli" }));
         }
-        Outcome::NotWritable { .. } => out.line(&format!("Can't write to {dir}. {}", run_as_admin(out))),
+        Outcome::NotWritable { .. } => out.line(&i18n::tf("admin_update.cant_write", &[&dir, run_as_admin(out)])),
         Outcome::Installed { to, left_alone } => {
-            out.line(&format!("Done. Quickloop {to} is in {dir}."));
+            out.line(&i18n::tf("admin_update.done", &[&to.to_string(), &dir]));
             for note in left_alone {
-                out.line(&format!("Note: {note}."));
+                out.line(&i18n::tf("admin_update.note", &[note]));
             }
-            out.line(if out.window() {
-                "The previous version is kept as quickloop.exe.old and pdfium.dll.old; Roll back goes back to it."
-            } else {
-                "The previous version is kept as quickloop.exe.old and pdfium.dll.old; --admin-update --rollback goes back to it."
-            });
-            out.line("Running copies move over by themselves once their previews are closed.");
+            out.line(i18n::t(if out.window() { "admin_update.previous_window" } else { "admin_update.previous_cli" }));
+            out.line(i18n::t("admin_update.move_over"));
         }
         Outcome::NoPrevious(_) | Outcome::RolledBack => {}
     }
@@ -374,31 +365,27 @@ fn say_install(out: &dyn Say, outcome: &Outcome, dir: Option<&std::path::Path>) 
 
 fn say_rollback(out: &dyn Say, outcome: &Outcome) {
     match outcome {
-        Outcome::NotQuickloopCopy => out.line("Can't find quickloop.exe's folder, or this copy isn't named quickloop.exe, so it can't be rolled back."),
+        Outcome::NotQuickloopCopy => out.line(i18n::t("admin_update.not_quickloop_rollback")),
         Outcome::RolledBack => {
-            out.line("Done. quickloop.exe and pdfium.dll are the previous version again.");
-            out.line(if out.window() {
-                "What you rolled back from is kept as .old; Roll back again returns to it."
-            } else {
-                "What you rolled back from is kept as .old; --admin-update --rollback again returns to it."
-            });
-            out.line("Running copies move over by themselves once their previews are closed.");
+            out.line(i18n::t("admin_update.rolled_back"));
+            out.line(i18n::t(if out.window() { "admin_update.rolled_back_window" } else { "admin_update.rolled_back_cli" }));
+            out.line(i18n::t("admin_update.move_over"));
         }
-        Outcome::NoPrevious(why) => out.line(&format!("Nothing to roll back to: {why}.")),
+        Outcome::NoPrevious(why) => out.line(&i18n::tf("admin_update.nothing_rollback", &[why])),
         Outcome::NotWritable { .. } => {
             let dir = this_copy().map_or_else(String::new, |d| d.display().to_string());
-            out.line(&format!("Can't write to {dir}. {}", run_as_admin(out)));
+            out.line(&i18n::tf("admin_update.cant_write", &[&dir, run_as_admin(out)]));
         }
-        Outcome::Failed { why, .. } => out.line(&format!("Not rolled back: {why}")),
+        Outcome::Failed { why, .. } => out.line(&i18n::tf("admin_update.not_rolled_back", &[why])),
         _ => {}
     }
 }
 
 fn run_as_admin(out: &dyn Say) -> &'static str {
     if out.window() {
-        "Close this window and open it again with Run as administrator."
+        i18n::t("admin_update.run_as_admin_window")
     } else {
-        "Run this from an administrator command prompt."
+        i18n::t("admin_update.run_as_admin_cli")
     }
 }
 

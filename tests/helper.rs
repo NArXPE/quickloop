@@ -393,7 +393,7 @@ fn escape_from_explorer_closes_only_the_live_preview() {
 #[test]
 fn a_refused_pin_gives_a_notice() {
     let mut h = Helper::new();
-    assert_eq!(h.handle(Event::PinRefused), vec![Action::Notice(quickloop::helper::PIN_LIMIT_NOTICE.to_string())]);
+    assert_eq!(h.handle(Event::PinRefused), vec![Action::Notice(quickloop::i18n::t("helper.pin_limit").to_string())]);
 }
 
 #[test]

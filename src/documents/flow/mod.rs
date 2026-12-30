@@ -16,7 +16,7 @@ mod document;
 pub mod labels;
 pub mod style;
 
-pub use budget::{Budget, Flowed};
+pub use budget::{Budget, Flowed, Heading};
 pub use document::{FlowDocument, NoPictures, PictureSource};
 
 pub use style::{family_for, hex_color, placeholder, RunStyle, DEFAULT_COLOR, DEFAULT_PT};
@@ -24,7 +24,7 @@ pub use style::{family_for, hex_color, placeholder, RunStyle, DEFAULT_COLOR, DEF
 use super::pictures::{Picture, Pictures};
 use super::rich::{self, Atom};
 use super::Host;
-use super::{theme::Palette, Align, Color, Frame, Item, Measure, Rect, Size, Steps, Viewport};
+use super::{theme::Palette, Align, Color, Frame, Item, Measure, Rect, Size, Steps, TextStyle, Viewport};
 
 /// Table cell padding at 96 dpi.
 const CELL_PAD: i32 = 5;
@@ -90,10 +90,18 @@ pub struct Cell {
 // a block at a time: the first view lays out what it shows, and later views carry on, so a
 // long document opens as fast as a short one.
 
+/// Width of the outline panel at 96 dpi, zoom 1, and its padding.
+/// Its text size does not zoom with the content.
+const OUTLINE_W: i32 = 220;
+const OUTLINE_PAD: i32 = 8;
+const OUTLINE_PT: i32 = 12;
+
 struct Layout {
     width: i32,
     factor: f32,
     items: Vec<Placed>,
+    /// The y each laid-out block started at, indexed like the blocks.
+    starts: Vec<i32>,
     /// The first block not laid out yet, the y it starts from and the space after the block
     /// above it.
     next: usize,
@@ -211,7 +219,7 @@ impl Flow<'_> {
         for (rect, id) in boxes {
             self.out.push(match &p.inlines[id] {
                 Inline::Picture { key: Some(key), .. } => Placed::Picture { rect, key: key.clone() },
-                Inline::Picture { key: None, .. } => Placed::Placeholder { rect, label: "Picture" },
+                Inline::Picture { key: None, .. } => Placed::Placeholder { rect, label: crate::i18n::t("flow.picture") },
                 Inline::Placeholder { label, .. } => Placed::Placeholder { rect, label },
                 _ => continue,
             });
@@ -294,12 +302,62 @@ pub struct FlowView {
     layout: Option<Layout>,
     /// Viewed before: later views spend a time slice on the layout still to do.
     viewed: bool,
+    /// Headings listed by the outline panel (Markdown).
+    headings: Vec<Heading>,
+    /// The outline panel is shown.
+    outline: bool,
+}
+
+/// Geometry of the outline panel's rows, shared by drawing and hit tests.
+struct OutlineRows<'a> {
+    headings: &'a [Heading],
+    panel_w: i32,
+    style: TextStyle,
+    lh: i32,
+    pad: i32,
+    height: i32,
+}
+
+impl<'a> OutlineRows<'a> {
+    fn new(headings: &'a [Heading], vp: &Viewport, m: &dyn Measure, panel_w: i32, style: TextStyle) -> Self {
+        let lh = m.line_height(&style).max(1);
+        OutlineRows { headings, panel_w, style, lh, pad: vp.zoomed(1.0).px(OUTLINE_PAD), height: vp.height }
+    }
+
+    /// How many rows fit above the window's bottom edge.
+    fn count(&self) -> usize {
+        let fit = (self.height - self.pad).max(0) / self.lh;
+        self.headings.len().min(fit as usize)
+    }
+
+    fn rect(&self, vp: &Viewport, i: usize, level: u8) -> Rect {
+        let x = self.pad + vp.zoomed(1.0).px((level.saturating_sub(1) as i32) * 12);
+        let y = self.pad + i as i32 * self.lh;
+        Rect::new(x, y, (self.panel_w - x - self.pad).max(0), self.lh)
+    }
 }
 
 impl FlowView {
     /// `bg` wakes the window as pictures finish decoding.
     pub fn new(blocks: Vec<Block>, pal: Palette, margin_x: i32, margin_y: i32, bg: Host) -> Self {
-        FlowView { blocks, pal, margin_x, margin_y, pictures: Pictures::new(bg), layout: None, viewed: false }
+        FlowView { blocks, pal, margin_x, margin_y, pictures: Pictures::new(bg), layout: None, viewed: false, headings: Vec::new(), outline: false }
+    }
+
+    /// The headings the outline lists; empty for documents without an outline.
+    pub fn set_headings(&mut self, headings: Vec<Heading>) {
+        if headings.is_empty() {
+            self.outline = false;
+        }
+        self.headings = headings;
+    }
+
+    /// Shows or hides the outline panel. False when there are no headings to list.
+    pub fn toggle_outline(&mut self) -> bool {
+        if self.headings.is_empty() {
+            return false;
+        }
+        self.outline = !self.outline;
+        true
     }
 
     /// The palette it is drawn in.
@@ -319,14 +377,14 @@ impl FlowView {
         self.pictures.clear();
     }
 
-    /// The layout at `vp`'s width and zoom, carried on until it reaches `until_y` (or the end),
-    /// then for up to `slice` more.
-    fn layout(&mut self, vp: &Viewport, m: &dyn Measure, until_y: i32, slice: Option<std::time::Duration>) -> &Layout {
+    /// The layout at `vp`'s width and zoom, carried on until it reaches `until_y` and block
+    /// `until_block` (or the end), then for up to `slice` more.
+    fn layout(&mut self, vp: &Viewport, m: &dyn Measure, until_y: i32, until_block: usize, slice: Option<std::time::Duration>) -> &Layout {
         let factor = vp.factor();
         let fresh = matches!(&self.layout, Some(l) if l.width == vp.width && l.factor == factor);
         if !fresh {
             self.pictures.clear();
-            self.layout = Some(Layout { width: vp.width, factor, items: Vec::new(), next: 0, y: vp.px(self.margin_y), prev_after: 0 });
+            self.layout = Some(Layout { width: vp.width, factor, items: Vec::new(), starts: Vec::new(), next: 0, y: vp.px(self.margin_y), prev_after: 0 });
         }
         let l = self.layout.as_mut().expect("set above");
         if l.next < self.blocks.len() {
@@ -336,15 +394,23 @@ impl FlowView {
             let started = std::time::Instant::now();
             while let Some(b) = self.blocks.get(l.next) {
                 let more_time = slice.is_some_and(|s| started.elapsed() < s);
-                if l.y >= until_y && !more_time {
+                let forced = until_block != usize::MAX && l.next <= until_block;
+                if !forced && l.y >= until_y && !more_time {
                     break;
                 }
+                l.starts.push(l.y);
                 (l.y, l.prev_after) = flow.block(b, mx, l.y, width, l.prev_after);
                 l.next += 1;
             }
             l.items = flow.out;
         }
         self.layout.as_ref().expect("set above")
+    }
+
+    /// The y where block `block` starts, laying out up to it if needed.
+    fn block_y(&mut self, vp: &Viewport, m: &dyn Measure, block: usize) -> i32 {
+        let l = self.layout(vp, m, 0, block, None);
+        l.starts.get(block).copied().unwrap_or(0)
     }
 
     /// Height of the laid-out flow, or a guess from the blocks done so far.
@@ -365,7 +431,7 @@ impl FlowView {
 
     /// Height of the whole flow at `vp`'s width and zoom (lays all of it out).
     pub fn height(&mut self, vp: &Viewport, m: &dyn Measure) -> i32 {
-        self.layout(vp, m, i32::MAX, None);
+        self.layout(vp, m, i32::MAX, usize::MAX, None);
         self.extent(vp)
     }
 
@@ -373,57 +439,128 @@ impl FlowView {
     /// [`busy`](Self::busy) is false. For a flow inside another document (an email body) whose
     /// sections below depend on it; its views lay out the rest a time slice at a time.
     pub fn height_so_far(&mut self, vp: &Viewport, m: &dyn Measure, until_y: i32) -> i32 {
-        self.layout(vp, m, until_y, None);
+        self.layout(vp, m, until_y, usize::MAX, None);
         self.extent(vp)
+    }
+
+    /// Width of the outline panel in `vp`, 0 when hidden. The content is laid out at the
+    /// same width and position in text-only views too, so selection and copy line up.
+    fn panel_width(&self, vp: &Viewport) -> i32 {
+        if self.outline && !self.headings.is_empty() {
+            vp.zoomed(1.0).px(OUTLINE_W).min((vp.width / 2).max(1))
+        } else {
+            0
+        }
+    }
+
+    fn content_vp(&self, vp: &Viewport) -> Viewport {
+        Viewport { width: (vp.width - self.panel_width(vp)).max(1), ..*vp }
+    }
+
+    fn outline_rows<'a>(&'a self, vp: &Viewport, m: &dyn Measure, panel_w: i32) -> OutlineRows<'a> {
+        let style = TextStyle::sized(vp.zoomed(1.0).px(OUTLINE_PT)).colored(self.pal.text);
+        OutlineRows::new(&self.headings, vp, m, panel_w, style)
+    }
+
+    // shortcut: the outline lists only the headings that fit the window height; add panel
+    // scrolling (Preview wheel/keys and an offset here) when many headings need the rest.
+    fn draw_outline(&self, f: &mut Frame, vp: &Viewport, panel_w: i32, m: &dyn Measure) {
+        let ui = vp.zoomed(1.0);
+        f.fill(Rect::new(0, 0, panel_w, vp.height), self.pal.panel);
+        let edge = ui.px(1).max(1);
+        f.fill(Rect::new(panel_w - edge, 0, edge, vp.height), self.pal.edge);
+        let rows = self.outline_rows(vp, m, panel_w);
+        for (i, h) in self.headings.iter().take(rows.count()).enumerate() {
+            let rect = rows.rect(vp, i, h.level);
+            if rect.w > 0 {
+                f.text(rect, h.title.clone(), rows.style);
+            }
+        }
+    }
+
+    fn outline_hit(&self, vp: &Viewport, m: &dyn Measure, x: i32, y: i32) -> Option<usize> {
+        let panel_w = self.panel_width(vp);
+        if vp.text_only || panel_w == 0 {
+            return None;
+        }
+        let rows = self.outline_rows(vp, m, panel_w);
+        let i = (0..rows.count()).find(|&i| {
+            let r = rows.rect(vp, i, self.headings[i].level);
+            r.w > 0 && r.x <= x && x < r.x + r.w && r.y <= y && y < r.y + r.h
+        })?;
+        self.headings.get(i).map(|h| h.block)
+    }
+
+    /// A click on an outline entry: the viewport scrolled to that heading's block.
+    pub fn outline_click(&mut self, vp: &Viewport, m: &dyn Measure, x: i32, y: i32) -> Option<Viewport> {
+        let block = self.outline_hit(vp, m, x, y)?;
+        let content = self.content_vp(vp);
+        let top = self.block_y(&content, m, block);
+        Some(Viewport { scroll_y: top, ..*vp })
+    }
+
+    /// Whether a click at (`x`, `y`) is on an outline entry.
+    pub fn outline_clickable(&self, vp: &Viewport, m: &dyn Measure, x: i32, y: i32) -> bool {
+        self.outline_hit(vp, m, x, y).is_some()
     }
 
     /// What is visible in `vp`. `load` returns the encoded bytes of a picture by key.
     pub fn view(&mut self, vp: &Viewport, m: &dyn Measure, load: &mut dyn FnMut(&str) -> Option<Vec<u8>>) -> Frame {
+        let panel_w = self.panel_width(vp);
+        let content = self.content_vp(vp);
         // Lay out what is shown and a screen more; a view near the guessed end (the End key)
         // lays out everything so it lands on the real end.
-        let ahead = vp.scroll_y.saturating_add(vp.height.saturating_mul(2));
+        let ahead = content.scroll_y.saturating_add(content.height.saturating_mul(2));
         let started = std::mem::replace(&mut self.viewed, true);
-        self.layout(vp, m, ahead, started.then_some(LAYOUT_SLICE));
-        if self.busy() && vp.scroll_y.saturating_add(vp.height) >= self.extent(vp) - vp.height {
-            self.layout(vp, m, i32::MAX, None);
+        self.layout(&content, m, ahead, usize::MAX, started.then_some(LAYOUT_SLICE));
+        if self.busy() && content.scroll_y.saturating_add(content.height) >= self.extent(&content) - content.height {
+            self.layout(&content, m, i32::MAX, usize::MAX, None);
         }
-        let height = self.extent(vp);
+        let height = self.extent(&content);
         let mut f = Frame::new(self.pal.paper, Size { width: vp.width, height }, Steps::for_viewport(vp));
         let label_style = RunStyle { size_pt: Some(9.0), ..RunStyle::default() }.text_style_in(vp.factor(), self.pal.text);
-        let (top, bottom) = (vp.scroll_y, vp.scroll_y.saturating_add(vp.height));
-        let shift = |r: Rect| Rect::new(r.x - vp.scroll_x, r.y - vp.scroll_y, r.w, r.h);
-        let FlowView { pictures, layout, pal, .. } = self;
-        for p in &layout.as_ref().expect("laid out above").items {
-            let r = p.rect();
-            if r.bottom() <= top || r.y >= bottom {
-                continue;
-            }
-            if vp.text_only {
-                if let Placed::Item(Item::Text { rect, text, style }) = p {
-                    f.items.push(Item::Text { rect: shift(*rect), text: text.clone(), style: *style });
+        let (top, bottom) = (content.scroll_y, content.scroll_y.saturating_add(content.height));
+        let shift = |r: Rect| Rect::new(r.x - content.scroll_x, r.y - content.scroll_y, r.w, r.h);
+        {
+            let FlowView { pictures, layout, pal, .. } = self;
+            for p in &layout.as_ref().expect("laid out above").items {
+                let r = p.rect();
+                if r.bottom() <= top || r.y >= bottom {
+                    continue;
                 }
-                continue;
-            }
-            match p {
-                Placed::Item(item) => f.items.push(match item.clone() {
-                    Item::Fill { rect, color } => Item::Fill { rect: shift(rect), color },
-                    Item::Text { rect, text, style } => Item::Text { rect: shift(rect), text, style },
-                    Item::Bitmap { rect, bitmap } => Item::Bitmap { rect: shift(rect), bitmap },
-                    Item::Shape { rect, shape } => Item::Shape { rect: shift(rect), shape },
-                }),
-                Placed::Picture { rect, key } => {
-                    let size = Size { width: rect.w, height: rect.h };
-                    match pictures.get(key, size, pal.paper, || load(key)) {
-                        Picture::Ready(bitmap) => f.items.push(Item::Bitmap { rect: shift(*rect), bitmap }),
-                        Picture::Loading => f.fill(shift(*rect), pal.loading),
-                        Picture::Failed => placeholder(&mut f, shift(*rect), "Picture", label_style, pal),
+                if content.text_only {
+                    if let Placed::Item(Item::Text { rect, text, style }) = p {
+                        f.items.push(Item::Text { rect: shift(*rect), text: text.clone(), style: *style });
                     }
+                    continue;
                 }
-                Placed::Placeholder { rect, label } => placeholder(&mut f, shift(*rect), label, label_style, pal),
+                match p {
+                    Placed::Item(item) => f.items.push(match item.clone() {
+                        Item::Fill { rect, color } => Item::Fill { rect: shift(rect), color },
+                        Item::Text { rect, text, style } => Item::Text { rect: shift(rect), text, style },
+                        Item::Bitmap { rect, bitmap } => Item::Bitmap { rect: shift(rect), bitmap },
+                        Item::Shape { rect, shape } => Item::Shape { rect: shift(rect), shape },
+                    }),
+                    Placed::Picture { rect, key } => {
+                        let size = Size { width: rect.w, height: rect.h };
+                        match pictures.get(key, size, pal.paper, || load(key)) {
+                            Picture::Ready(bitmap) => f.items.push(Item::Bitmap { rect: shift(*rect), bitmap }),
+                            Picture::Loading => f.fill(shift(*rect), pal.loading),
+                            Picture::Failed => placeholder(&mut f, shift(*rect), crate::i18n::t("flow.picture"), label_style, pal),
+                        }
+                    }
+                    Placed::Placeholder { rect, label } => placeholder(&mut f, shift(*rect), label, label_style, pal),
+                }
+            }
+            if !content.text_only {
+                pictures.end_view();
             }
         }
-        if !vp.text_only {
-            pictures.end_view();
+        if panel_w > 0 {
+            f.shift(panel_w, 0);
+            if !vp.text_only {
+                self.draw_outline(&mut f, vp, panel_w, m);
+            }
         }
         f
     }

@@ -7,6 +7,8 @@
 
 use std::path::Path;
 
+use crate::i18n;
+
 use super::{
     cards::{Cards, Parse, Source},
     locale::{self, CivilTime},
@@ -26,7 +28,7 @@ pub const CAP: usize = 200;
 pub const ALL_CAP: usize = 100_000;
 
 fn open(path: &Path, ctx: &OpenContext) -> Result<Box<dyn Document>, String> {
-    let src = Source::open(path, "calendar file", ctx)?;
+    let src = Source::open(path, "cards.what_calendar", ctx)?;
     let cards = parse_with(src.bytes(), &theme::palette(), ctx.show_all)?;
     let reparse: Parse = if ctx.show_all { |s, pal, _| parse_with(s, pal, true) } else { |s, pal, _| parse(s, pal) };
     Ok(cards.plain_document("ics", src, reparse, ctx.host))
@@ -107,14 +109,14 @@ pub fn parse_with(src: &[u8], pal: &Palette, show_all: bool) -> Result<Cards, St
         }
     }
     if !seen_calendar {
-        return Err("This isn't a calendar file, or it is damaged".to_string());
+        return Err(i18n::t("calendar.damaged").to_string());
     }
     if shown == 0 {
-        cards.start(None, "No events");
-        cards.subtitle("This calendar file has no events or tasks in it.");
+        cards.start(None, i18n::t("calendar.no_events"));
+        cards.subtitle(i18n::t("calendar.empty"));
     }
     if more {
-        cards.footer(&format!("Only the first {} events are shown", locale::thousands(cap as u64)));
+        cards.footer(&i18n::tf("calendar.only_first", &[&locale::thousands(cap as u64)]));
     }
     if let Some(at) = stopped.filter(|_| !show_all) {
         cards.stopped_at(at, src.len());
@@ -133,13 +135,13 @@ fn field(e: &mut Event, p: &Prop, src: &[u8]) {
         "ATTENDEE" => {
             let mut who = person(p, src);
             let status = match p.param("PARTSTAT").map(str::to_ascii_uppercase).as_deref() {
-                Some("ACCEPTED") => "accepted",
-                Some("DECLINED") => "declined",
-                Some("TENTATIVE") => "tentative",
+                Some("ACCEPTED") => i18n::t("calendar.accepted"),
+                Some("DECLINED") => i18n::t("calendar.declined"),
+                Some("TENTATIVE") => i18n::t("calendar.tentative"),
                 _ => "",
             };
             if p.param("ROLE").is_some_and(|r| r.eq_ignore_ascii_case("OPT-PARTICIPANT")) {
-                who.push_str(" (optional)");
+                who.push_str(&format!(" ({})", i18n::t("calendar.optional")));
             }
             if !status.is_empty() {
                 who.push_str(&format!(" \u{2013} {status}"));
@@ -169,25 +171,25 @@ fn person(p: &Prop, src: &[u8]) -> String {
 fn card(cards: &mut Cards, e: &Event, method: &str) {
     let cancelled = e.status == "CANCELLED" || method == "CANCEL";
     let kicker = match (cancelled, method, e.task) {
-        (true, _, _) => Some("CANCELLED"),
-        (_, "REQUEST", false) => Some("MEETING INVITATION"),
-        (_, "REPLY", _) => Some("REPLY"),
-        (_, _, true) => Some("TASK"),
+        (true, _, _) => Some(i18n::t("calendar.cancelled")),
+        (_, "REQUEST", false) => Some(i18n::t("calendar.invitation")),
+        (_, "REPLY", _) => Some(i18n::t("calendar.reply")),
+        (_, _, true) => Some(i18n::t("calendar.task")),
         _ => None,
     };
-    let title = if e.summary.trim().is_empty() { "(No title)" } else { e.summary.trim() };
+    let title = if e.summary.trim().is_empty() { i18n::t("calendar.no_title") } else { e.summary.trim() };
     cards.start(kicker, title);
     if let Some(start) = &e.start {
-        cards.row("When", &when_text(start, e.end.as_ref()));
+        cards.row(i18n::t("calendar.when"), &when_text(start, e.end.as_ref()));
     }
     if let Some(due) = &e.due {
-        cards.row("Due", &due.text(true));
+        cards.row(i18n::t("calendar.due"), &due.text(true));
     }
-    cards.row("Repeats", &repeats(&e.rrule));
-    cards.row("Where", &e.location);
-    cards.row("Organiser", &e.organizer);
-    cards.row(if e.attendees.len() == 1 { "Attendee" } else { "Attendees" }, &e.attendees.join("\n"));
-    cards.row("Link", &e.url);
+    cards.row(i18n::t("calendar.repeats"), &repeats(&e.rrule));
+    cards.row(i18n::t("calendar.where"), &e.location);
+    cards.row(i18n::t("calendar.organiser"), &e.organizer);
+    cards.row(if e.attendees.len() == 1 { i18n::t("calendar.attendee") } else { i18n::t("calendar.attendees") }, &e.attendees.join("\n"));
+    cards.row(i18n::t("calendar.link"), &e.url);
     cards.note(&e.description);
 }
 
@@ -243,8 +245,13 @@ impl When {
     }
 }
 
-const DAYS: [&str; 7] = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
-const MONTHS: [&str; 12] = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+fn day_names() -> Vec<&'static str> {
+    i18n::t("calendar.days").split(',').collect()
+}
+
+fn month_names() -> Vec<&'static str> {
+    i18n::t("calendar.months").split(',').collect()
+}
 
 /// Days since 1970-01-01 (Howard Hinnant's algorithm).
 fn days(c: CivilTime) -> i64 {
@@ -258,8 +265,11 @@ fn days(c: CivilTime) -> i64 {
 }
 
 fn date_text(c: CivilTime) -> String {
-    let weekday = DAYS[(days(c) + 3).rem_euclid(7) as usize];
-    format!("{weekday} {} {} {}", c.day, MONTHS[(c.month as usize - 1).min(11)], c.year)
+    let names = day_names();
+    let months = month_names();
+    let weekday = names.get((days(c) + 3).rem_euclid(7) as usize).copied().unwrap_or("");
+    let month = months.get((c.month as usize).saturating_sub(1).min(11)).copied().unwrap_or("");
+    format!("{weekday} {} {} {}", c.day, month, c.year)
 }
 
 fn time_text(c: CivilTime) -> String {
@@ -285,8 +295,8 @@ fn when_text(start: &When, end: Option<&When>) -> String {
     if start.all_day {
         let last = end.filter(|e| e.all_day).map(|e| day_before(e.at)).filter(|l| days(*l) > days(start.at));
         return match last {
-            Some(l) => format!("{} \u{2013} {} (all day)", date_text(start.at), date_text(l)),
-            None => format!("{} (all day)", date_text(start.at)),
+            Some(l) => i18n::tf("calendar.all_day_range", &[&date_text(start.at), &date_text(l)]),
+            None => i18n::tf("calendar.all_day", &[&date_text(start.at)]),
         };
     }
     let zone = start.zone.as_ref().map(|z| format!(" ({z})")).unwrap_or_default();
@@ -325,45 +335,52 @@ fn repeats(rrule: &str) -> String {
         "WEEKLY" => "week",
         "MONTHLY" => "month",
         "YEARLY" => "year",
-        _ => return "Yes".to_string(),
+        _ => return i18n::t("calendar.repeats_yes").to_string(),
     };
     let mut s = if interval == 1 {
-        match unit {
-            "day" => "Daily".to_string(),
-            u => format!("{}ly", capitalise(u)),
-        }
+        i18n::t(match unit {
+            "day" => "calendar.daily",
+            "week" => "calendar.weekly",
+            "month" => "calendar.monthly",
+            _ => "calendar.yearly",
+        })
+        .to_string()
     } else {
-        format!("Every {interval} {unit}s")
+        i18n::tf(
+            match unit {
+                "day" => "calendar.every_day",
+                "week" => "calendar.every_week",
+                "month" => "calendar.every_month",
+                _ => "calendar.every_year",
+            },
+            &[&interval.to_string()],
+        )
     };
     if !byday.is_empty() && unit == "week" {
+        let days = day_names();
         let names: Vec<&str> = byday
             .split(',')
             .filter_map(|d| {
                 let d = d.trim().trim_start_matches(|c: char| c == '-' || c == '+' || c.is_ascii_digit());
-                ["MO", "TU", "WE", "TH", "FR", "SA", "SU"].iter().position(|x| d.eq_ignore_ascii_case(x)).map(|i| DAYS[i])
+                ["MO", "TU", "WE", "TH", "FR", "SA", "SU"].iter().position(|x| d.eq_ignore_ascii_case(x)).and_then(|i| days.get(i).copied())
             })
             .collect();
         if !names.is_empty() {
-            s.push_str(&format!(" on {}", names.join(", ")));
+            s = i18n::tf("calendar.with_days", &[&s, &names.join(", ")]);
         }
     }
     if let Some(n) = count {
-        s.push_str(&format!(", {n} times"));
+        s = i18n::tf("calendar.times", &[&s, &n.to_string()]);
     } else if let Some(u) = until {
         let d = |a: usize, b: usize| u.get(a..b).and_then(|x| x.parse::<u32>().ok());
         if let (Some(y), Some(m), Some(day)) = (d(0, 4), d(4, 6), d(6, 8)) {
             if (1..=12).contains(&m) {
                 let c = CivilTime { year: y as i64, month: m, day, hour: 0, minute: 0 };
-                s.push_str(&format!(", until {}", date_text(c)));
+                s = i18n::tf("calendar.until", &[&s, &date_text(c)]);
             }
         }
     }
     s
-}
-
-fn capitalise(s: &str) -> String {
-    let mut c = s.chars();
-    c.next().map(|f| f.to_uppercase().chain(c).collect()).unwrap_or_default()
 }
 
 #[cfg(test)]

@@ -12,6 +12,7 @@ use super::{
     locale::{self, CivilTime},
     theme, Document, Frame, Measure, Rect, Selectable, Size, Steps, TextStyle, Viewport,
 };
+use crate::i18n;
 
 pub struct FileCard {
     name: String,
@@ -29,10 +30,10 @@ pub fn open(path: &Path, reason: Option<&str>) -> Box<dyn Document> {
     let reason = match (&meta, reason) {
         (Err(e), _) => io_reason(e),
         (Ok(_), Some(r)) => r.to_string(),
-        (Ok(m), None) if m.is_dir() => "No preview for folders".to_string(),
+        (Ok(m), None) if m.is_dir() => i18n::t("file_card.no_preview_folders").to_string(),
         (Ok(_), None) => match path.extension() {
-            Some(e) => format!("No preview for .{} files", e.to_string_lossy()),
-            None => "No preview for this file type".to_string(),
+            Some(e) => i18n::tf("file_card.no_preview_ext", &[&e.to_string_lossy()]),
+            None => i18n::t("file_card.no_preview_type").to_string(),
         },
     };
     card(path, meta.ok(), reason)
@@ -41,7 +42,7 @@ pub fn open(path: &Path, reason: Option<&str>) -> Box<dyn Document> {
 /// The card a fresh Viewer shows for the file the previous Viewer died on, without
 /// opening that file again.
 pub fn couldnt_preview(path: &Path) -> Box<dyn Document> {
-    card(path, crate::documents::file_access::metadata(path).ok(), "This file couldn't be previewed: the Viewer stopped while opening it".to_string())
+    card(path, crate::documents::file_access::metadata(path).ok(), i18n::t("file_card.crashed").to_string())
 }
 
 /// The card a Viewer shows instead of `path` when only the AppContainer may open files and it
@@ -54,9 +55,9 @@ pub fn refused(path: &Path, why: &str) -> Box<dyn Document> {
 pub fn refused_text(why: &str) -> String {
     let why = why.trim().trim_end_matches('.');
     if why.is_empty() {
-        "Not opened: only the AppContainer sandbox may open files here, and it couldn't start.".to_string()
+        i18n::t("file_card.not_opened").to_string()
     } else {
-        format!("Not opened: only the AppContainer sandbox may open files here, and it couldn't start: {why}.")
+        i18n::tf("file_card.not_opened_why", &[why])
     }
 }
 
@@ -68,18 +69,18 @@ pub fn not_on_disk(path: &Path, reason: &str) -> Box<dyn Document> {
 
 /// The card a pinned window shows when its file is renamed, moved or deleted while pinned.
 pub fn moved_or_deleted(path: &Path) -> Box<dyn Document> {
-    card(path, None, "This file was moved or deleted".to_string())
+    card(path, None, i18n::t("file_card.moved_or_deleted").to_string())
 }
 
 fn card(path: &Path, meta: Option<std::fs::Metadata>, reason: String) -> Box<dyn Document> {
     let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| path.display().to_string());
     let is_dir = meta.as_ref().is_some_and(|m| m.is_dir());
     let kind = if is_dir {
-        "Folder".to_string()
+        i18n::t("file_card.folder").to_string()
     } else {
         match path.extension() {
-            Some(e) => format!("{} file", e.to_string_lossy().to_uppercase()),
-            None => "File".to_string(),
+            Some(e) => i18n::tf("file_card.kind_file", &[&e.to_string_lossy().to_uppercase()]),
+            None => i18n::t("file_card.file").to_string(),
         }
     };
     let details = meta.map(|m| {
@@ -97,17 +98,17 @@ fn card(path: &Path, meta: Option<std::fs::Metadata>, reason: String) -> Box<dyn
 
 fn io_reason(e: &io::Error) -> String {
     match e.kind() {
-        io::ErrorKind::NotFound => "This file can't be found: it may have been moved or deleted".to_string(),
-        io::ErrorKind::PermissionDenied => "This file can't be read: you don't have permission".to_string(),
-        _ => format!("This file can't be read: {e}"),
+        io::ErrorKind::NotFound => i18n::t("file_card.not_found").to_string(),
+        io::ErrorKind::PermissionDenied => i18n::t("file_card.no_permission").to_string(),
+        _ => i18n::tf("file.read_failed", &[&e.to_string()]),
     }
 }
 
 pub fn size_text(n: u64) -> String {
     const KB: f64 = 1024.0;
     match n {
-        1 => "1 byte".to_string(),
-        n if n < 1024 => format!("{n} bytes"),
+        1 => i18n::t("file_card.one_byte").to_string(),
+        n if n < 1024 => i18n::tf("file_card.bytes", &[&n.to_string()]),
         n if (n as f64) < KB * KB => format!("{:.1} KB", n as f64 / KB),
         n if (n as f64) < KB * KB * KB => format!("{:.1} MB", n as f64 / (KB * KB)),
         n => format!("{:.1} GB", n as f64 / (KB * KB * KB)),

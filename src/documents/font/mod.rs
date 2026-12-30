@@ -19,6 +19,8 @@ use std::{
     },
 };
 
+use crate::i18n;
+
 use self::sfnt::{Container, Face};
 use super::{
     cards::Cards,
@@ -130,12 +132,12 @@ impl PictureSource for Font {
 }
 
 fn open(path: &Path, ctx: &OpenContext) -> Result<Box<dyn Document>, String> {
-    let file = crate::documents::file_access::open(path).map_err(|e| format!("This font can't be read: {e}"))?;
+    let file = crate::documents::file_access::open(path).map_err(|e| i18n::tf("font.cant_read", &[&e.to_string()]))?;
     let len = file.metadata().map(|m| m.len()).unwrap_or(0);
     if len > MAX_FILE {
-        return Err(format!("This font is too big to preview ({} MB)", len / (1024 * 1024)));
+        return Err(i18n::tf("font.too_big", &[&(len / (1024 * 1024)).to_string()]));
     }
-    let map = super::map_file(file.file(), ctx).map_err(|e| format!("This font can't be read: {e}"))?;
+    let map = super::map_file(file.file(), ctx).map_err(|e| i18n::tf("font.cant_read", &[&e.to_string()]))?;
     let mut font = Font::load(&map, ctx.host.platform.load_font, ctx.host.platform.unpack_woff2)?;
     font.file_name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
     let pal = theme::palette();
@@ -148,7 +150,7 @@ impl Font {
     /// `woff2` first).
     #[allow(clippy::type_complexity)]
     pub fn load(bytes: &[u8], load: fn(&[u8]) -> Result<Box<dyn Any>, String>, woff2: fn(&[u8]) -> Result<Vec<u8>, String>) -> Result<Font, String> {
-        let container = sfnt::container(bytes).ok_or("This isn't a font file, or it is damaged")?;
+        let container = sfnt::container(bytes).ok_or_else(|| i18n::t("font.damaged"))?;
         let unpacked;
         let sfnt_bytes: &[u8] = match container {
             Container::Woff => {
@@ -156,19 +158,19 @@ impl Font {
                 &unpacked
             }
             Container::Woff2 => {
-                unpacked = woff2(bytes).map_err(|e| format!("This WOFF2 web font can't be unpacked: {e}"))?;
+                unpacked = woff2(bytes).map_err(|e| i18n::tf("font.woff2_unpack", &[&e]))?;
                 &unpacked
             }
             _ => bytes,
         };
         let faces = sfnt::faces(sfnt_bytes);
-        let first = faces.first().ok_or("This isn't a font file, or it is damaged")?;
-        let outlines = if first.cff { "OpenType font, PostScript outlines" } else { "TrueType font" };
-        let variable = if first.axes.is_empty() { "" } else { "Variable " };
+        let first = faces.first().ok_or_else(|| i18n::t("font.damaged"))?;
+        let outlines = if first.cff { i18n::t("font.opentype") } else { i18n::t("font.truetype") };
+        let variable = if first.axes.is_empty() { String::new() } else { format!("{} ", i18n::t("font.variable")) };
         let kind = match container {
-            Container::Woff => format!("WOFF web font ({variable}{outlines})"),
-            Container::Woff2 => format!("WOFF2 web font ({variable}{outlines})"),
-            Container::Collection => format!("Font collection, {} faces", sfnt::faces_in_file(sfnt_bytes)),
+            Container::Woff => i18n::tf("font.woff", &[&format!("{variable}{outlines}")]),
+            Container::Woff2 => i18n::tf("font.woff2", &[&format!("{variable}{outlines}")]),
+            Container::Collection => i18n::tf("font.collection", &[&sfnt::faces_in_file(sfnt_bytes).to_string()]),
             Container::Sfnt => format!("{variable}{outlines}"),
         };
         let total = sfnt::faces_in_file(sfnt_bytes);
@@ -202,7 +204,7 @@ impl Font {
         let mut c = Cards::new(pal);
         let n = self.faces.len();
         for (i, (f, family)) in self.faces.iter().zip(&self.families).enumerate() {
-            let kicker = if n > 1 { format!("{} \u{2022} face {} of {}", self.kind, i + 1, self.total) } else { self.kind.clone() };
+            let kicker = if n > 1 { i18n::tf("font.face_of", &[&self.kind, &(i + 1).to_string(), &self.total.to_string()]) } else { self.kind.clone() };
             let title = if f.full_name.is_empty() { &self.file_name } else { &f.full_name };
             c.start(Some(&kicker), title);
             face_rows(&mut c, f);
@@ -211,10 +213,10 @@ impl Font {
             }
         }
         if self.total > n {
-            c.footer(&format!("Only the first {n} of {} faces are shown", self.total));
+            c.footer(&i18n::tf("font.only_first", &[&n.to_string(), &self.total.to_string()]));
         }
         if let Some(e) = &self.not_loaded {
-            c.footer(&format!("Windows couldn't load this font, so it can't be shown in its own letters: {e}"));
+            c.footer(&i18n::tf("font.load_failed", &[e]));
         }
         c.into_flowed()
     }
@@ -229,11 +231,11 @@ fn clip(s: &str, max: usize) -> String {
 
 fn axis_name(tag: &str) -> String {
     match tag {
-        "wght" => "Weight".into(),
-        "wdth" => "Width".into(),
-        "ital" => "Italic".into(),
-        "slnt" => "Slant".into(),
-        "opsz" => "Optical size".into(),
+        "wght" => i18n::t("font.axis_weight").into(),
+        "wdth" => i18n::t("font.axis_width").into(),
+        "ital" => i18n::t("font.axis_italic").into(),
+        "slnt" => i18n::t("font.axis_slant").into(),
+        "opsz" => i18n::t("font.axis_opsz").into(),
         t => t.to_string(),
     }
 }
@@ -248,27 +250,27 @@ fn num(v: f32) -> String {
 
 fn face_rows(c: &mut Cards, f: &Face) {
     c.subtitle(&f.description.lines().next().map(|l| clip(l, 200)).unwrap_or_default());
-    c.row("Family", &f.typo_family);
+    c.row(i18n::t("font.family"), &f.typo_family);
     let style = match (f.weight, f.typo_subfamily.as_str()) {
         (0, s) => s.to_string(),
-        (w, "") => format!("Weight {w}"),
-        (w, s) => format!("{s}, weight {w}"),
+        (w, "") => i18n::tf("font.weight", &[&w.to_string()]),
+        (w, s) => i18n::tf("font.style_and_weight", &[s, &w.to_string()]),
     };
-    c.row("Style", &style);
-    c.row("Version", f.version.trim_start_matches("Version ").trim());
-    c.row("Designer", &f.designer);
-    c.row("Made by", &f.manufacturer);
-    c.row("Copyright", &clip(&f.copyright, 300));
-    c.row("Trademark", &clip(&f.trademark, 200));
-    c.row("Licence", &clip(&f.license, 400));
-    c.row("Licence link", &f.license_url);
-    c.row("Website", &f.vendor_url);
+    c.row(i18n::t("font.style"), &style);
+    c.row(i18n::t("font.version"), f.version.trim_start_matches("Version ").trim());
+    c.row(i18n::t("font.designer"), &f.designer);
+    c.row(i18n::t("font.made_by"), &f.manufacturer);
+    c.row(i18n::t("font.copyright"), &clip(&f.copyright, 300));
+    c.row(i18n::t("font.trademark"), &clip(&f.trademark, 200));
+    c.row(i18n::t("font.licence"), &clip(&f.license, 400));
+    c.row(i18n::t("font.licence_link"), &f.license_url);
+    c.row(i18n::t("font.website"), &f.vendor_url);
     if !f.axes.is_empty() {
         let axes: Vec<String> = f.axes.iter().map(|a| format!("{} {}\u{2013}{}", axis_name(&a.tag), num(a.min), num(a.max))).collect();
-        c.row("Axes", &axes.join(", "));
+        c.row(i18n::t("font.axes"), &axes.join(", "));
     }
     if f.glyphs > 0 {
-        c.row("Glyphs", &f.glyphs.to_string());
+        c.row(i18n::t("font.glyphs"), &f.glyphs.to_string());
     }
 }
 

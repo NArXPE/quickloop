@@ -10,6 +10,7 @@ use std::cell::Cell;
 use super::{Block, Inline, Para, RunStyle};
 use crate::documents::show_all::{self, AllCost};
 use crate::documents::theme::Palette;
+use crate::i18n;
 
 /// Most characters a flow shows (about 400 pages), so the laid-out flow stays within the RAM
 /// budget. Each email body has its own.
@@ -137,7 +138,7 @@ impl Budget {
         if capped {
             blocks.push(Block::Para(capped_note(pal)));
         }
-        Flowed { blocks, capped, offer: None }
+        Flowed { blocks, capped, offer: None, headings: Vec::new() }
     }
 }
 
@@ -148,12 +149,24 @@ pub struct Flowed {
     /// For a document cut off: what "Show all" would cost (see [`cost`]). `None` when it
     /// isn't offered (inside an email, or already chosen).
     pub offer: Option<AllCost>,
+    /// The headings, in order, for the outline (Markdown only).
+    pub headings: Vec<Heading>,
+}
+
+/// A heading in a flow document: what the outline lists and where it scrolls.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Heading {
+    /// 1 for H1 through 6 for H6.
+    pub level: u8,
+    pub title: String,
+    /// Index of the heading's block in the flow's blocks.
+    pub block: usize,
 }
 
 /// The note under a document the budget cut off.
 pub fn capped_note(pal: &Palette) -> Para {
     let style = RunStyle { italic: Some(true), color: Some(pal.soft), ..RunStyle::default() };
-    Para { inlines: vec![Inline::Text("Only the first part of this document is shown".to_string(), style)], before: 240, ..Para::default() }
+    Para { inlines: vec![Inline::Text(i18n::t("flow.capped").to_string(), style)], before: 240, ..Para::default() }
 }
 
 #[cfg(test)]

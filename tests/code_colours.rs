@@ -72,6 +72,28 @@ fn config_files_colour_sections_keys_and_comments() {
 }
 
 #[test]
+fn roff_and_http_files_are_coloured() {
+    for ext in ["roff", "man", "troff"] {
+        assert_eq!(one(ext, ".\\\" a comment", "a comment"), Some(syntax::COMMENT), "{ext}");
+        assert_eq!(one(ext, "'\\\" a comment", "a comment"), Some(syntax::COMMENT), "{ext}");
+        let line = ".TH QUICKLOOP 1 \"2026\" \"Quickloop\"";
+        assert_eq!(one(ext, line, ".TH"), Some(syntax::LITERAL), "{ext}");
+        assert_eq!(one(ext, line, "QUICKLOOP"), None, "{ext}: arguments stay plain");
+        assert_eq!(one(ext, ".SH \"NAME\" \\\" note", "\\\" note"), Some(syntax::COMMENT), "{ext}");
+        assert_eq!(one(ext, "plain text", "plain"), None, "{ext}");
+    }
+    for ext in ["http", "rest"] {
+        assert_eq!(one(ext, "# a comment", "# a comment"), Some(syntax::COMMENT), "{ext}");
+        let line = "POST https://example.com/api?x=1 HTTP/1.1";
+        assert_eq!(one(ext, line, "POST"), Some(syntax::LITERAL), "{ext}");
+        assert_eq!(one(ext, line, "https://example.com/api?x=1"), Some(syntax::STRING), "{ext}");
+        let h = "Content-Type: application/json";
+        assert_eq!(one(ext, h, "Content-Type"), Some(syntax::KEY), "{ext}");
+        assert_eq!(one(ext, h, "application/json"), None, "{ext}");
+    }
+}
+
+#[test]
 fn every_language_extension_is_offered_as_text() {
     for lang in code::LANGS {
         for ext in lang.exts {

@@ -45,18 +45,19 @@ impl Copied {
     /// "Copied 3 files (1.2 MB) to D:\Docs", with a plain note after it when some copies
     /// couldn't be marked as downloaded or some files were left out.
     pub fn message(&self, to: &Path) -> String {
-        let files = if self.files == 1 { "1 file".to_string() } else { format!("{} files", self.files) };
-        let mut text = format!("Copied {files} ({}) to {}", crate::documents::file_card::size_text(self.bytes), to.display());
+        let files =
+            if self.files == 1 { crate::i18n::t("copy_out.file_one").to_string() } else { crate::i18n::tf("copy_out.files", &[&self.files.to_string()]) };
+        let mut text = crate::i18n::tf("copy_out.copied", &[&files, &crate::documents::file_card::size_text(self.bytes), &to.display().to_string()]);
         let mut notes = Vec::new();
         if self.unmarked == 1 {
-            notes.push("1 couldn't be marked as downloaded".to_string());
+            notes.push(crate::i18n::t("copy_out.unmarked_one").to_string());
         } else if self.unmarked > 1 {
-            notes.push(format!("{} couldn't be marked as downloaded", self.unmarked));
+            notes.push(crate::i18n::tf("copy_out.unmarked_many", &[&self.unmarked.to_string()]));
         }
         if self.sparse == 1 {
-            notes.push("1 sparse file was skipped".to_string());
+            notes.push(crate::i18n::t("copy_out.sparse_one").to_string());
         } else if self.sparse > 1 {
-            notes.push(format!("{} sparse files were skipped", self.sparse));
+            notes.push(crate::i18n::tf("copy_out.sparse_many", &[&self.sparse.to_string()]));
         }
         if !notes.is_empty() {
             text.push_str(&format!(" ({})", notes.join(", ")));
@@ -236,13 +237,13 @@ fn dest_name(name: &std::ffi::OsStr) -> String {
 /// limits as the copy. Sparse files, links and the like aren't counted: they aren't copied.
 fn total_size(dir: &Path, depth: usize, items: &mut usize, open: Open) -> Result<u64, String> {
     if depth > MAX_DEPTH {
-        return Err("The folders go too deep to copy".to_string());
+        return Err(crate::i18n::t("copy_out.too_deep").to_string());
     }
     let mut total = 0u64;
     for child in fs::read_dir(dir).map_err(|e| e.to_string())?.flatten() {
         *items += 1;
         if *items > MAX_ITEMS {
-            return Err(format!("More than {MAX_ITEMS} files and folders: stopped"));
+            return Err(crate::i18n::tf("copy_out.too_many", &[&MAX_ITEMS.to_string()]));
         }
         match open(&child.path()).map_err(|e| e.to_string())? {
             Opened::Dir(_held) => total = total.saturating_add(total_size(&child.path(), depth + 1, items, open)?),
@@ -263,13 +264,13 @@ pub fn copy_into(staging: &Path, dest: &Path, mark: Option<&str>, open: Open, vo
         let needed = total_size(staging, 1, &mut 0, open)?;
         if !fits(needed, free) {
             let size = crate::documents::file_card::size_text;
-            return Err(format!("Not enough free space at the destination: needs {}, has {}", size(needed), size(free)));
+            return Err(crate::i18n::tf("copy_out.no_space", &[&size(needed), &size(free)]));
         }
     }
     let mut done = Copied::default();
     let mut items = 0;
     let mut cx = Cx { mark, marks_hold: volume.streams, open };
-    let mut children: Vec<_> = fs::read_dir(staging).map_err(|e| format!("Couldn't read the unpacked files: {e}"))?.flatten().collect();
+    let mut children: Vec<_> = fs::read_dir(staging).map_err(|e| crate::i18n::tf("copy_out.cant_read_unpacked", &[&e.to_string()]))?.flatten().collect();
     children.sort_by_key(|c| c.file_name());
     for child in children {
         let name = dest_name(&child.file_name());
@@ -301,12 +302,12 @@ struct Cx<'a> {
 /// Copies the contents of `from` into the new, empty folder `to`.
 fn copy_dir(from: &Path, to: &Path, depth: usize, done: &mut Copied, items: &mut usize, cx: &mut Cx) -> Result<(), String> {
     if depth > MAX_DEPTH {
-        return Err("The folders go too deep to copy".to_string());
+        return Err(crate::i18n::t("copy_out.too_deep").to_string());
     }
     for child in fs::read_dir(from).map_err(|e| e.to_string())?.flatten() {
         *items += 1;
         if *items > MAX_ITEMS {
-            return Err(format!("More than {MAX_ITEMS} files and folders: stopped"));
+            return Err(crate::i18n::tf("copy_out.too_many", &[&MAX_ITEMS.to_string()]));
         }
         // A link (or junction) is neither a file nor a folder here, and is never followed.
         // Every name is made safe, and numbered if two come out the same.
@@ -339,8 +340,8 @@ fn copy_file(src: File, mut to: File, name: &Path, done: &mut Copied, cx: &Cx) -
             done.unmarked += 1;
         }
     }
-    let len = src.metadata().map_err(|e| format!("Couldn't read {}: {e}", name.display()))?.len();
-    let n = io::copy(&mut src.take(len), &mut to).map_err(|e| format!("Couldn't write {}: {e}", name.display()))?;
+    let len = src.metadata().map_err(|e| crate::i18n::tf("copy_out.read_failed", &[&name.display().to_string(), &e.to_string()]))?.len();
+    let n = io::copy(&mut src.take(len), &mut to).map_err(|e| crate::i18n::tf("copy_out.write_failed", &[&name.display().to_string(), &e.to_string()]))?;
     done.files += 1;
     done.bytes += n;
     Ok(())
@@ -354,10 +355,10 @@ fn make_unique(dir: &Path, name: &str, make: impl Fn(&Path) -> io::Result<()>) -
         match make(&p) {
             Ok(()) => return Ok(p),
             Err(e) if e.kind() == io::ErrorKind::AlreadyExists => continue,
-            Err(e) => return Err(format!("Couldn't write {}: {e}", p.display())),
+            Err(e) => return Err(crate::i18n::tf("copy_out.write_failed", &[&p.display().to_string(), &e.to_string()])),
         }
     }
-    Err(format!("Too many copies of {name} there already"))
+    Err(crate::i18n::tf("copy_out.too_many_copies", &[name]))
 }
 
 fn make_unique_file(dir: &Path, name: &str) -> Result<(PathBuf, File), String> {

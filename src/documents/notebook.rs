@@ -11,6 +11,8 @@ use super::codec::{picture, transfer::Base64};
 use super::flow::{Block, Budget, Cell, FlowDocument, Flowed, Inline, Para, PictureSource, RunStyle, Table};
 use super::json::{self, Value};
 use super::syntax::{self, State, Syntax};
+use crate::i18n;
+
 use super::{
     linked::Check,
     markdown,
@@ -38,13 +40,14 @@ fn open(path: &Path, ctx: &OpenContext) -> Result<Box<dyn Document>, String> {
 
 /// The notebook, the picture links in its markdown cells judged by `links`.
 fn open_checked(path: &Path, ctx: &OpenContext, links: Arc<Check>) -> Result<Box<dyn Document>, String> {
-    let file = crate::documents::file_access::open(path).map_err(|e| format!("This notebook can't be read: {e}"))?;
+    let unreadable = |e: &dyn std::fmt::Display| i18n::tf("notebook.cant_read", &[&e.to_string()]);
+    let file = crate::documents::file_access::open(path).map_err(|e| unreadable(&e))?;
     if file.metadata().map_err(|e| e.to_string())?.len() > MAX_BYTES {
-        return Err("This notebook is too large to preview".to_string());
+        return Err(i18n::t("notebook.too_large").to_string());
     }
-    let map = super::map_file(file.file(), ctx).map_err(|e| format!("This notebook can't be read: {e}"))?;
+    let map = super::map_file(file.file(), ctx).map_err(|e| unreadable(&e))?;
     let pal = theme::palette();
-    let (flowed, pictures) = parse(&map, &links, &pal).ok_or("This isn't a Jupyter notebook, or it is damaged")?;
+    let (flowed, pictures) = parse(&map, &links, &pal).ok_or_else(|| i18n::t("notebook.damaged").to_string())?;
     Ok(FlowDocument::plain_boxed("ipynb", flowed, pal, Outputs { map, pictures, links }, reparse, ctx.host))
 }
 
@@ -137,7 +140,12 @@ fn parse(bytes: &[u8], links: &Arc<Check>, pal: &Palette) -> Option<(Flowed, Vec
             "markdown" => blocks.extend(markdown::parse(source, links, pal).blocks),
             "code" => {
                 let count = cell.get(bytes, "execution_count").and_then(Value::number).map_or(" ".to_string(), |n| format!("{n}"));
-                blocks.push(Block::Para(Para { inlines: vec![Inline::Text(format!("In [{count}]:"), label)], before: 120, mark: label, ..Para::default() }));
+                blocks.push(Block::Para(Para {
+                    inlines: vec![Inline::Text(i18n::tf("notebook.in_cell", &[&count]), label)],
+                    before: 120,
+                    mark: label,
+                    ..Para::default()
+                }));
                 blocks.push(code_box(source, syntax, mono, pal));
                 for out in cell.get(bytes, "outputs").map(Value::items).unwrap_or(&[]) {
                     output(out, bytes, &budget, mono, label, pal, &mut pictures, &mut blocks);
@@ -267,10 +275,10 @@ fn output(
                 blocks.push(text_para(budget.text(&text), mono));
             } else if let Some((kind, _)) = data.members(src).next() {
                 let name = match kind.as_str() {
-                    "text/html" => "HTML output",
-                    k if k.contains("javascript") => "Script output",
-                    k if k.starts_with("image/") => "Picture output",
-                    _ => "Output",
+                    "text/html" => i18n::t("notebook.html_output"),
+                    k if k.contains("javascript") => i18n::t("notebook.script_output"),
+                    k if k.starts_with("image/") => i18n::t("notebook.picture_output"),
+                    _ => i18n::t("notebook.output"),
                 };
                 blocks.push(Block::Para(Para {
                     inlines: vec![Inline::Text(format!("[{name}]"), RunStyle { italic: Some(true), ..label })],

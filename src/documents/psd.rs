@@ -60,7 +60,7 @@ pub struct Psd {
 }
 
 fn bad() -> String {
-    "This Photoshop file is damaged or not one Quickloop can read".to_string()
+    crate::i18n::t("psd.damaged").to_string()
 }
 
 fn be16(b: &[u8]) -> u16 {
@@ -129,7 +129,7 @@ impl Psd {
             return Err(bad());
         }
         if !matches!(depth, 1 | 8 | 16 | 32) || !matches!(mode, BITMAP | GRAY | INDEXED | RGB | CMYK | MULTICHANNEL | DUOTONE | LAB) {
-            return Err("This Photoshop file's colour mode can't be previewed".to_string());
+            return Err(crate::i18n::t("psd.colour_mode").to_string());
         }
         let needed = match mode {
             RGB | LAB => 3,
@@ -200,7 +200,7 @@ impl Psd {
                 }
                 (starts, Some(lens))
             }
-            _ => return Err("This Photoshop file's picture is stored in a way Quickloop can't read (zip)".to_string()),
+            _ => return Err(crate::i18n::t("psd.zip").to_string()),
         };
 
         // Which output column each source column lands in, and how many land in each.

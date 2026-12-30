@@ -23,10 +23,6 @@ const ON: [Color; 3] = [Color::hex(0x3A3A3A), Color::hex(0x0067C0), Color::WHITE
 const ON_HOVER: [Color; 3] = [Color::hex(0x6A6A6A), Color::hex(0x1A7FD4), Color::WHITE];
 const HINT: [Color; 2] = [Color::hex(0x202020), Color::hex(0xE8E8E8)];
 
-/// What the hint says, unpinned and pinned.
-pub const PIN_HINT: &str = "Keep this preview open (P)";
-pub const UNPIN_HINT: &str = "Unpin (P)";
-
 /// Where the button was drawn, for hit-testing. Empty when there is none.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct PinButton {

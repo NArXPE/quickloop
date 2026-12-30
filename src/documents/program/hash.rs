@@ -62,11 +62,12 @@ pub enum Check {
 
 /// The SHA-256 of the file at `path`. `Ok(None)` if `cancel` was set before it finished.
 pub fn hash_file(path: &Path, cancel: &AtomicBool) -> Result<Option<[u8; 32]>, String> {
-    let meta = crate::documents::file_access::metadata(path).map_err(|e| format!("the file can't be read ({e})"))?;
+    let unreadable = |e: &dyn std::fmt::Display| crate::i18n::tf("program.hash_unreadable", &[&e.to_string()]);
+    let meta = crate::documents::file_access::metadata(path).map_err(|e| unreadable(&e))?;
     if super::super::cloud_only(&meta) {
-        return Err("the file is only in the cloud, and reading it would download it".to_string());
+        return Err(crate::i18n::t("program.hash_cloud").to_string());
     }
-    let mut file = crate::documents::file_access::open(path).map_err(|e| format!("the file can't be read ({e})"))?;
+    let mut file = crate::documents::file_access::open(path).map_err(|e| unreadable(&e))?;
     let mut buf = vec![0u8; BUFFER];
     let mut sha = Sha256::new();
     loop {
@@ -77,7 +78,7 @@ pub fn hash_file(path: &Path, cancel: &AtomicBool) -> Result<Option<[u8; 32]>, S
             Ok(0) => return Ok(Some(sha.finish())),
             Ok(n) => sha.update(&buf[..n]),
             Err(e) if e.kind() == std::io::ErrorKind::Interrupted => {}
-            Err(e) => return Err(format!("the file can't be read ({e})")),
+            Err(e) => return Err(unreadable(&e)),
         }
     }
 }

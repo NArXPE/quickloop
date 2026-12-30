@@ -78,11 +78,11 @@ enum FocusRule {
 pub struct Spec {
     /// The key under `[apps]` that switches support on; `None` for kinds that are always on.
     pub setting: Option<&'static str>,
-    /// The name people know it by (the experimental notice).
+    /// The app's canonical name (proper noun, used in notices).
     pub name: &'static str,
-    /// Its checkbox in the settings window.
+    /// Catalogue key for its checkbox in the settings window (not the text itself).
     pub label: &'static str,
-    /// One line for the settings window on how it works there.
+    /// Catalogue key for one line in the settings window on how it works there (not the text).
     pub note: &'static str,
     /// Window classes, matched exactly or, ending in `*`, as a prefix.
     classes: &'static [&'static str],
@@ -132,17 +132,17 @@ const COPY_PATH_APP: Spec = Spec {
 pub const fn spec(m: FileManager) -> Spec {
     match m {
         FileManager::Explorer => {
-            Spec { name: "File Explorer", label: "File Explorer", classes: &["CabinetWClass", "ExploreWClass"], beside: true, ..SHELL_VIEW }
+            Spec { name: "File Explorer", label: "fm.label_explorer", classes: &["CabinetWClass", "ExploreWClass"], beside: true, ..SHELL_VIEW }
         }
-        FileManager::Desktop => Spec { name: "Desktop", label: "Desktop", classes: &["Progman", "WorkerW"], ..SHELL_VIEW },
+        FileManager::Desktop => Spec { name: "Desktop", label: "fm.label_desktop", classes: &["Progman", "WorkerW"], ..SHELL_VIEW },
         FileManager::FileDialog => {
-            Spec { name: "Open and Save dialogs", label: "Open and Save dialogs", classes: &["#32770"], read: Read::FileDialog, beside: true, ..SHELL_VIEW }
+            Spec { name: "Open and Save dialogs", label: "fm.label_file_dialog", classes: &["#32770"], read: Read::FileDialog, beside: true, ..SHELL_VIEW }
         }
         FileManager::Everything => Spec {
             setting: Some("everything"),
             name: "Everything",
-            label: "Everything (voidtools)",
-            note: "Space, the arrows and clicks in its results (1.5). In 1.4, Space only, read through the clipboard.",
+            label: "fm.label_everything",
+            note: "fm.note_everything",
             // The class carries Everything's instance name: `EVERYTHING_(1.5a)`.
             classes: &["EVERYTHING*"],
             focus: FocusRule::ResultsWindow,
@@ -152,24 +152,24 @@ pub const fn spec(m: FileManager) -> Spec {
         FileManager::FilePilot => Spec {
             setting: Some("filepilot"),
             name: "File Pilot",
-            label: "File Pilot",
-            note: "Quickloop presses Ctrl+Shift+C to read the path, then puts your clipboard back.",
+            label: "fm.label_filepilot",
+            note: "fm.note_filepilot",
             exes: &["FPilot.exe", "FilePilot.exe"],
             ..COPY_PATH_APP
         },
         FileManager::OneCommander => Spec {
             setting: Some("onecommander"),
             name: "One Commander",
-            label: "One Commander",
-            note: "The same way as File Pilot. Space only; the arrows don't follow.",
+            label: "fm.label_onecommander",
+            note: "fm.note_onecommander",
             exes: &["OneCommander.exe"],
             ..COPY_PATH_APP
         },
         FileManager::QuickLookApps => Spec {
             setting: Some("quicklook_apps"),
             name: "RustyFiles and Arke",
-            label: "RustyFiles, Arke (apps that send files to QuickLook)",
-            note: "Quickloop answers in QuickLook's place: turn on the app's QuickLook option, and quit QuickLook.",
+            label: "fm.label_quicklook_apps",
+            note: "fm.note_quicklook_apps",
             read: Read::QuickLookPipe,
             ..SHELL_VIEW
         },

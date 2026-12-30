@@ -57,12 +57,12 @@ repeated at every phase gate.
 | Email | Outlook msg, eml |
 | Pictures | jpg, png, gif, bmp, HEIC, AVIF, WebP, multi-page TIFF, icons, WMF/EMF, JPEG XR, SVG (and gzipped .svgz), Illustrator (ai), EPS (the preview saved in it), Photoshop (psd, psb), camera RAW (cr2, cr3, nef, arw, dng, raf, rw2 and more) |
 | Audio and video | mp3, m4a, wav, flac, wma, ogg, opus, aiff, mp4, mov, mkv, wmv, avi, webm, mpg, ts, flv and more, using the decoders Windows already has, on the CPU |
-| Text and code | plain text, Markdown (also MDX, AsciiDoc, reStructuredText), JSON, XML, source code coloured in about 20 languages, and any file that starts like text (README, Makefile, .bashrc) |
+| Text and code | plain text, Markdown (also MDX, AsciiDoc, reStructuredText, with a heading outline on Ctrl+Shift+L), JSON, XML, source code coloured in about 25 languages including roff/man and `.http` requests, and any file that starts like text (README, Makefile, .bashrc) |
 | Web pages and help | HTML, MHTML, CHM (title and any uncompressed text), `.url`, `.svgz` (gzip SVG) rendered natively without scripts or network |
-| Archives | the files inside zip, 7z, rar, tar, gz, xz, bz2, disc images (iso), and zip-based packages (jar, apk, nupkg, vsix, whl, msix), as a folder tree; click a file (in anything but rar) to preview it there, or Ctrl/Shift+click files and folders and copy them out with Copy to… |
+| Archives | the files inside zip, 7z, rar, tar, gz, xz, bz2, disc images (iso), and zip-based packages (jar, aab, nupkg, vsix, whl, msix), as a folder tree; click a file (in anything but rar) to preview it there, or Ctrl/Shift+click files and folders and copy them out with Copy to… |
 | Other | fonts (ttf, otf, ttc, woff, woff2), programs and installers (exe, dll, msi: version, maker and signer, never run), certificates (cer, crt, pem, p7b, pfx), torrents (name, size, info hash, trackers and files), calendar and contact files, folders |
-| Forensics and packages | ELF and Mach-O headers, Windows Prefetch, crash dumps, shell links (.lnk), WinMD, managed resources, hex view of raw binaries; asar, OLE compound files, dmg, deb, rpm, ipa, hap, wgt, AppImage and Visio cards |
-| 3D models | OBJ, STL, PLY and glTF/GLB, flat-shaded on the CPU (click to rotate; zoom and pan as a picture) |
+| Forensics and packages | ELF and Mach-O headers, Windows Prefetch, crash dumps, shell links (.lnk), WinMD, managed resources, hex view of raw binaries; asar, apk, OLE compound files, dmg, deb, rpm, ipa, hap, wgt, AppImage and Visio cards |
+| 3D models | OBJ, STL, PLY and glTF/GLB, flat-shaded on the CPU with a ground grid (drag or click to rotate; zoom and pan as a picture) |
 
 Anything else gets a card with the file's name, type, size and date. Office documents won't look
 exactly as they do in Office: text, formatting, tables and pictures come through, while charts and
@@ -99,6 +99,7 @@ Installing for many users on Citrix or RDS? Follow [Installing on a shared host]
 | <kbd>Ctrl</kbd>+<kbd>Wheel</kbd> | Zoom; drag to pan when zoomed |
 | <kbd>Ctrl</kbd>+<kbd>0</kbd> | Reset zoom to 100% |
 | <kbd>Alt</kbd>+<kbd>Z</kbd> / <kbd>Alt</kbd>+<kbd>L</kbd> | Word wrap / line numbers in text previews |
+| <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>L</kbd> | Show or hide the Markdown heading outline (click a heading to jump; lists the headings that fit in the window) |
 | <kbd>T</kbd> | Page thumbnails in PDFs, slides and multi-page TIFFs |
 | <kbd>Ctrl</kbd>+<kbd>A</kbd>, <kbd>Ctrl</kbd>+<kbd>C</kbd> | Select and copy text |
 | <kbd>Enter</kbd> | Play or pause audio and video |

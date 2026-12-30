@@ -141,7 +141,7 @@ pub fn read_request(r: &mut impl Read) -> io::Result<Option<Request>> {
         Err(e) if e.kind() == io::ErrorKind::UnexpectedEof => return Ok(None),
         Err(e) => return Err(e),
     }
-    let n = |i: usize| i32::from_le_bytes(b[i..i + 4].try_into().expect("4 bytes"));
+    let n = |i: usize| i32::from_le_bytes(b[i..i + 4].try_into().expect("four-byte value"));
     let max = Size { width: side(n(0))?, height: side(n(4))? };
     Ok(Some(Request { max, bg: Color { r: b[8], g: b[9], b: b[10] } }))
 }

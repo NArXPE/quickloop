@@ -27,7 +27,7 @@ fn slice(buf: &Buf) -> &[u8] {
 pub fn read(path: &Path, depth: usize, ctx: &crate::documents::OpenContext) -> Result<Message, String> {
     let file = crate::documents::file_access::open(path).map_err(|e| e.to_string())?;
     if file.metadata().map_err(|e| e.to_string())?.len() == 0 {
-        return Err("The email file is empty".to_string());
+        return Err(crate::i18n::t("mail.empty").to_string());
     }
     let map = crate::documents::map_file(file.file(), ctx).map_err(|e| e.to_string())?;
     Ok(parse(Rc::new(map), depth))
@@ -271,7 +271,7 @@ pub(crate) fn attached_name(subject: &str) -> String {
     let clean: String = subject.chars().map(|c| if "\\/:*?\"<>|".contains(c) { '_' } else { c }).collect();
     let clean = clean.trim();
     if clean.is_empty() {
-        "Attached email.eml".to_string()
+        crate::i18n::t("mail.attached_email_eml").to_string()
     } else {
         format!("{clean}.eml")
     }
@@ -293,7 +293,7 @@ fn default_name(ctype: &str, n: usize) -> String {
         "text/csv" => "csv",
         _ => "bin",
     };
-    format!("attachment {n}.{ext}")
+    crate::i18n::tf("mail.attachment_name", &[&n.to_string(), ext])
 }
 
 pub(crate) fn clean_cid(v: &str) -> String {

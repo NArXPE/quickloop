@@ -58,8 +58,10 @@ impl<P: PictureSource> FlowDocument<P> {
     /// An authored page (Word, RTF, ODT): drawn in the light palette in both modes. `bg`
     /// wakes the window as pictures finish decoding.
     pub fn new(kind: &'static str, flowed: Flowed, pictures: P, bg: Host) -> Self {
-        let flow = FlowView::new(flowed.blocks, Palette::LIGHT, MARGIN_X, MARGIN_Y, bg);
-        FlowDocument { kind, flow, capped: flowed.capped, offer: flowed.offer, pictures, reparse: None }
+        let Flowed { blocks, capped, offer, headings } = flowed;
+        let mut flow = FlowView::new(blocks, Palette::LIGHT, MARGIN_X, MARGIN_Y, bg);
+        flow.set_headings(headings);
+        FlowDocument { kind, flow, capped, offer, pictures, reparse: None }
     }
 
     /// Plain content (Markdown, cards): `flowed` was parsed in `pal`, this thread's palette.
@@ -67,8 +69,10 @@ impl<P: PictureSource> FlowDocument<P> {
     /// parses the file again with `reparse` (or, if that fails, keeps the old blocks and
     /// changes only the paper, text and rules).
     pub fn plain(kind: &'static str, flowed: Flowed, pal: Palette, pictures: P, reparse: Reparse<P>, bg: Host) -> Self {
-        let flow = FlowView::new(flowed.blocks, pal, MARGIN_X, MARGIN_Y, bg);
-        FlowDocument { kind, flow, capped: flowed.capped, offer: flowed.offer, pictures, reparse: Some(reparse) }
+        let Flowed { blocks, capped, offer, headings } = flowed;
+        let mut flow = FlowView::new(blocks, pal, MARGIN_X, MARGIN_Y, bg);
+        flow.set_headings(headings);
+        FlowDocument { kind, flow, capped, offer, pictures, reparse: Some(reparse) }
     }
 
     /// Parses again if this thread's palette is not the one the blocks were made in.
@@ -78,11 +82,15 @@ impl<P: PictureSource> FlowDocument<P> {
         if self.flow.palette() == pal {
             return;
         }
-        let flowed = reparse(&self.pictures, &pal);
-        if let Some(f) = &flowed {
-            self.capped = f.capped;
+        match reparse(&self.pictures, &pal) {
+            Some(Flowed { blocks, capped, offer, headings }) => {
+                self.capped = capped;
+                self.offer = offer;
+                self.flow.set_headings(headings);
+                self.flow.restyle(pal, Some(blocks));
+            }
+            None => self.flow.restyle(pal, None),
         }
-        self.flow.restyle(pal, flowed.map(|f| f.blocks));
     }
 }
 
@@ -111,6 +119,18 @@ impl<P: PictureSource> Document for FlowDocument<P> {
 
     fn busy(&self) -> bool {
         self.flow.busy()
+    }
+
+    fn click(&mut self, vp: &Viewport, m: &dyn Measure, x: i32, y: i32) -> Option<Viewport> {
+        self.flow.outline_click(vp, m, x, y)
+    }
+
+    fn clickable_at(&mut self, vp: &Viewport, m: &dyn Measure, x: i32, y: i32) -> bool {
+        self.flow.outline_clickable(vp, m, x, y)
+    }
+
+    fn toggle_outline(&mut self, _vp: &Viewport, _m: &dyn Measure) -> bool {
+        self.flow.toggle_outline()
     }
 
     fn capped(&self) -> bool {

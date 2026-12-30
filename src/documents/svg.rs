@@ -34,7 +34,7 @@ impl Svg {
     /// The drawing in `path`, its picture links judged by `links` (by the plain rule, with no
     /// server trusted, when `None`).
     pub fn open(path: &Path, links: Option<&Check>) -> Result<Self, String> {
-        super::picture_decoding::checked_len(path, super::picture_decoding::SVG_BYTES, "This drawing is too large to preview")?;
+        super::picture_decoding::checked_len(path, super::picture_decoding::SVG_BYTES, crate::i18n::t("svg.too_large"))?;
         let own;
         let links = match links {
             Some(l) => l,
@@ -46,7 +46,7 @@ impl Svg {
         let svgz = path.extension().is_some_and(|e| e.eq_ignore_ascii_case("svgz"));
         super::with_file_bytes(path, |bytes| {
             if svgz {
-                let unpacked = super::web::gunzip(bytes, super::picture_decoding::SVG_BYTES as usize).ok_or("This .svgz drawing is damaged or too large")?;
+                let unpacked = super::web::gunzip(bytes, super::picture_decoding::SVG_BYTES as usize).ok_or_else(|| crate::i18n::t("svg.svgz_damaged"))?;
                 Self::from_bytes(&unpacked, Some(links))
             } else {
                 Self::from_bytes(bytes, Some(links))
@@ -67,7 +67,7 @@ impl Svg {
             opt.font_family = "Segoe UI".to_string();
             opt.fontdb = Arc::new(db);
         }
-        let tree = usvg::Tree::from_data(bytes, &opt).map_err(|e| format!("This SVG drawing can't be read: {e}"))?;
+        let tree = usvg::Tree::from_data(bytes, &opt).map_err(|e| crate::i18n::tf("svg.cant_read", &[&e.to_string()]))?;
         let s = tree.size();
         let natural = Size { width: (s.width().round() as i32).max(1), height: (s.height().round() as i32).max(1) };
         Ok(Svg { tree, size: vector_size(natural) })
@@ -105,7 +105,7 @@ impl Source for Svg {
 
     fn render_page(&mut self, _index: usize, full: Size, src: Rect, bg: Color) -> Result<Bitmap, String> {
         let (w, h) = (src.w.max(1), src.h.max(1));
-        let mut pixmap = tiny_skia::Pixmap::new(w as u32, h as u32).ok_or("This drawing is too large to show")?;
+        let mut pixmap = tiny_skia::Pixmap::new(w as u32, h as u32).ok_or_else(|| crate::i18n::t("svg.too_large_show"))?;
         let s = self.tree.size();
         let (sx, sy) = (full.width as f32 / s.width(), full.height as f32 / s.height());
         let t = tiny_skia::Transform::from_row(sx, 0.0, 0.0, sy, -src.x as f32, -src.y as f32);

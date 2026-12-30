@@ -48,7 +48,7 @@ preview = "ctrl+space"
 ```
 
 Keys the preview already uses (Esc, the arrows, paging, Home/End, P, F, T, F5, F11, Enter,
-Ctrl+A, Ctrl+0, Ctrl+C, Alt+Z, Alt+L) can't be chosen.
+Ctrl+A, Ctrl+0, Ctrl+C, Alt+Z, Alt+L, Ctrl+Shift+L) can't be chosen.
 
 If QuickLook is running too, both open a preview on Space, and Quickloop tells you once. Giving Quickloop
 another key lets you keep both.
@@ -80,7 +80,8 @@ zoomed in) scrolls a window at a time to its end before the next page, so nothin
 
 Besides the preview key (Space), a preview answers F11 (fullscreen on the current monitor),
 Ctrl+0 (zoom back to 100%), Ctrl+wheel (zoom), F (fill/fit), T (page thumbnails), Alt+Z (wrap
-long lines in text), Alt+L (line numbers in text), PgUp/PgDn/Home/End, the arrows, P, F5, and
+long lines in text), Alt+L (line numbers in text), Ctrl+Shift+L (the Markdown heading outline;
+click a heading to jump to it), PgUp/PgDn/Home/End, the arrows, P, F5, and
 Ctrl+A / Ctrl+C. The Alt+Z and Alt+L choices are saved under `[view]` for later previews.
 Right-click in a preview for **Copy path**, **Open with...**, and **Run** (offered for programs
 and scripts, with a confirmation).
@@ -133,17 +134,21 @@ on Apply). Logs stay in English.
 
 `[types]` also switches `web` (HTML, MHTML, CHM title/uncompressed text, `.url`, rendered
 natively without scripts or network), `forensic` (ELF, Mach-O, Prefetch, dumps, `.lnk`, `.winmd`,
-`.resources`, `.hex`), `package` (asar, lz, pak, cfb, dmg, deb, rpm, ipa, hap, appimage, wgt,
-vsd/vsdx) and `mesh` (OBJ, STL, PLY, glTF/GLB drawn on the CPU; click rotates). AsciiDoc, MDX and
-reStructuredText preview through the Markdown renderer; `.wdseml` through the email renderer;
-camera RAW covers about 45 extensions. Known limits of these previews: Markdown over 512 KB opens
-as plain text, there is no interactive table of contents and Mermaid blocks show as code; glTF/GLB
-previews draw geometry only (no textures) and the 3D view rotates on click with zoom and pan (no
-orbit drag or grid); roff and `.http` files have no syntax colours; `.apk` opens as a ZIP archive
-rather than a package card; encrypted SQLite databases and LiteDB v5 are not decrypted or decoded
-yet; CSV/TSV has no search box yet; LZX-compressed CHM pages stay unextracted. The interface
-translation covers the tray, helper notices, title bar, menus and the main Settings tabs/buttons;
-detailed Settings labels and document cards/errors remain in English for now.
+`.resources`, `.hex`), `package` (asar, apk, lz, pak, cfb, dmg, deb, rpm, ipa, hap, appimage, wgt,
+vsd/vsdx) and `mesh` (OBJ, STL, PLY, glTF/GLB drawn on the CPU with a ground grid; drag or click
+rotates, and zoom/pan work as on a picture). AsciiDoc, MDX and reStructuredText preview through
+the Markdown renderer; `.wdseml` through the email renderer; camera RAW covers about 45 extensions.
+Known limits of these previews: Markdown over 512 KB opens as plain text, Mermaid blocks show as
+code, and the heading outline with Ctrl+Shift+L shows the headings that fit in the window height
+and jumps on click (it has no scroll of its own yet); CHM compressed pages stay unextracted; web
+files over 16 MB show only their first part with a note; glTF/GLB previews draw geometry only (no
+textures or external `.bin` buffers) and the 3D view redraws on the CPU while dragging; encrypted
+SQLite databases and LiteDB v5 are not decrypted or decoded yet; CSV/TSV has no search box yet.
+The interface translation (English and Spanish) covers the tray, helper notices, title bar,
+preview notices, document cards and errors, Settings, the administrator window and the link strip;
+command-line output and logs stay in English. A few technical strings remain in English in both
+languages: media playback helper/error text and child-process protocol messages, HEIC/AVIF hints,
+certificate/trust and container refusal reasons, and some OOXML/PDF/shield/icon labels.
 
 ## Portable
 

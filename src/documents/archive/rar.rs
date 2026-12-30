@@ -5,10 +5,10 @@
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use super::{dos_time, listing, name as oem_name, u16_at, u32_at, u64_at, End, Entry, FileBytes};
+use crate::i18n;
 
 const SIG4: &[u8] = b"Rar!\x1a\x07\x00";
 const SIG5: &[u8] = b"Rar!\x1a\x07\x01\x00";
-const ENCRYPTED: &str = "This archive's file names are encrypted, so they can't be listed";
 
 #[derive(Clone, Copy)]
 enum Version {
@@ -32,11 +32,11 @@ impl Entries {
         } else if map.starts_with(SIG4) {
             (Version::Four, SIG4.len())
         } else {
-            return Err("This isn't a RAR file, or it is damaged".to_string());
+            return Err(i18n::t("archive.rar_not").to_string());
         };
         let e = Entries { map, pos, version, done: false, ended: false };
         if e.encrypted() {
-            return Err(ENCRYPTED.to_string());
+            return Err(i18n::t("archive.names_encrypted").to_string());
         }
         Ok(e)
     }

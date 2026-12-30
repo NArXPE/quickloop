@@ -8,78 +8,94 @@ use std::path::Path;
 
 use super::cards::{Cards, Source};
 use super::{theme, Document, Format, OpenContext};
+use crate::i18n;
 
-pub const EXTENSIONS: &[&str] = &["asar", "lz", "pak", "cfb", "dmg", "deb", "rpm", "ipa", "hap", "appimage", "wgt", "vsd", "vsdx"];
+pub const EXTENSIONS: &[&str] = &["asar", "lz", "pak", "cfb", "dmg", "deb", "rpm", "apk", "ipa", "hap", "appimage", "wgt", "vsd", "vsdx"];
 
 pub const FORMAT: Format = Format { name: "package", extensions: EXTENSIONS, folders: false, open };
 
 fn open(path: &Path, ctx: &OpenContext) -> Result<Box<dyn Document>, String> {
     let ext = super::extension(path);
-    let bytes = crate::documents::file_access::read(path).map_err(|e| format!("This file can't be read: {e}"))?;
+    let read_err = |e: std::io::Error| i18n::tf("file.read_failed", &[&e.to_string()]);
+    let file = crate::documents::file_access::open(path).map_err(read_err)?;
+    let len = file.metadata().map_err(read_err)?.len();
+    let bytes = if len == 0 { super::FileBytes::Owned(Box::new([])) } else { crate::documents::map_file(file.file(), ctx).map_err(read_err)? };
     let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-    let mut rows: Vec<(&str, String)> = vec![("Size", format!("{} bytes", bytes.len()))];
+    let mut rows: Vec<(&str, String)> = vec![(i18n::t("package.size"), i18n::tf("package.bytes", &[&bytes.len().to_string()]))];
     let title;
     let kind;
     match ext.as_str() {
         "asar" => {
-            title = format!("ASAR archive: {name}");
-            kind = "ASAR archive";
+            let what = i18n::t("package.what_asar");
+            title = i18n::tf("package.title_what", &[what, &name]);
+            kind = what;
             rows.extend(asar_rows(&bytes));
         }
         "lz" => {
-            title = format!("LZ package: {name}");
-            kind = "Compressed package";
+            title = i18n::tf("package.title_what", &[i18n::t("package.what_lz"), &name]);
+            kind = i18n::t("package.kind_compressed");
             rows.extend(lz_rows(&bytes));
         }
         "pak" => {
-            title = format!("PAK package: {name}");
-            kind = "Package";
-            rows.push(("Magic", format!("{:02X?}", &bytes[..bytes.len().min(8)])));
+            title = i18n::tf("package.title_what", &[i18n::t("package.what_pak"), &name]);
+            kind = i18n::t("package.what_package");
+            rows.push((i18n::t("package.magic"), format!("{:02X?}", &bytes[..bytes.len().min(8)])));
             if bytes.starts_with(b"PK\x03\x04") {
                 rows.extend(zip_rows(&bytes));
             }
         }
         "cfb" | "vsd" => {
-            title = format!("{}: {name}", if ext == "vsd" { "Visio drawing" } else { "OLE compound file" });
-            kind = "Compound file";
+            let what = if ext == "vsd" { i18n::t("package.what_vsd") } else { i18n::t("package.what_ole") };
+            title = i18n::tf("package.title_what", &[what, &name]);
+            kind = i18n::t("package.kind_compound");
             rows.extend(cfb_rows(&bytes));
         }
         "dmg" => {
-            title = format!("Disk image: {name}");
-            kind = "Apple UDIF disk image";
+            title = i18n::tf("package.title_what", &[i18n::t("package.what_dmg"), &name]);
+            kind = i18n::t("package.kind_udif");
             rows.extend(dmg_rows(&bytes));
         }
         "deb" => {
-            title = format!("Debian package: {name}");
-            kind = "Debian package";
+            let what = i18n::t("package.what_deb");
+            title = i18n::tf("package.title_what", &[what, &name]);
+            kind = what;
             rows.extend(deb_rows(&bytes));
         }
         "rpm" => {
-            title = format!("RPM package: {name}");
-            kind = "RPM package";
+            let what = i18n::t("package.what_rpm");
+            title = i18n::tf("package.title_what", &[what, &name]);
+            kind = what;
             rows.extend(rpm_rows(&bytes));
+        }
+        "apk" => {
+            let what = i18n::t("package.what_apk");
+            title = i18n::tf("package.title_what", &[what, &name]);
+            kind = what;
+            rows.extend(apk_rows(&bytes));
         }
         "ipa" | "hap" | "wgt" | "vsdx" => {
             let what = match ext.as_str() {
-                "ipa" => "iOS app package",
-                "hap" => "HarmonyOS package",
-                "wgt" => "Web widget package",
-                _ => "Visio drawing (OpenXML)",
+                "ipa" => i18n::t("package.what_ipa"),
+                "hap" => i18n::t("package.what_hap"),
+                "wgt" => i18n::t("package.what_wgt"),
+                _ => i18n::t("package.what_vsdx"),
             };
-            title = format!("{what}: {name}");
+            title = i18n::tf("package.title_what", &[what, &name]);
             kind = what;
             rows.extend(zip_rows(&bytes));
         }
         "appimage" => {
-            title = format!("AppImage: {name}");
-            kind = "AppImage";
+            let what = i18n::t("package.what_appimage");
+            title = i18n::tf("package.title_what", &[what, &name]);
+            kind = what;
             rows.extend(appimage_rows(&bytes));
         }
         _ => {
             title = name.clone();
-            kind = "Package";
+            kind = i18n::t("package.what_package");
         }
     }
+    drop((bytes, file));
     let src = Source::open(path, "package", ctx)?;
     let mut c = Cards::for_all(&theme::palette(), ctx.show_all);
     c.start(Some(kind), &title);
@@ -91,7 +107,7 @@ fn open(path: &Path, ctx: &OpenContext) -> Result<Box<dyn Document>, String> {
 
 fn asar_rows(b: &[u8]) -> Vec<(&'static str, String)> {
     if b.len() < 16 {
-        return vec![("Status", "Truncated ASAR header".to_string())];
+        return vec![(i18n::t("package.status"), i18n::t("package.truncated_asar").to_string())];
     }
     let header_size = u32::from_le_bytes([b[4], b[5], b[6], b[7]]) as usize;
     let json_end = (16 + header_size).min(b.len());
@@ -121,38 +137,89 @@ fn asar_rows(b: &[u8]) -> Vec<(&'static str, String)> {
     }
     let entries = json.matches("\"size\":").count();
     vec![
-        ("Format", "ASAR (Chromium pickle + JSON header)".to_string()),
-        ("JSON header", format!("{header_size} bytes")),
-        ("Files recorded", entries.to_string()),
-        ("Top-level entries", names.join(", ")),
+        (i18n::t("package.format"), i18n::t("package.asar_format").to_string()),
+        (i18n::t("package.json_header"), i18n::tf("package.bytes", &[&header_size.to_string()])),
+        (i18n::t("package.files_recorded"), entries.to_string()),
+        (i18n::t("package.top_level_entries"), names.join(", ")),
     ]
 }
 
 fn lz_rows(b: &[u8]) -> Vec<(&'static str, String)> {
     if b.starts_with(b"LZIP") && b.len() >= 6 {
         let dict = b[5];
-        vec![("Format", "lzip".to_string()), ("Version", b[4].to_string()), ("Dictionary", format!("{} KiB", (1u32 << (dict & 0x1F)) / 1024))]
+        vec![
+            (i18n::t("package.format"), "lzip".to_string()),
+            (i18n::t("package.version"), b[4].to_string()),
+            (i18n::t("package.dictionary"), i18n::tf("package.kib", &[&((1u32 << (dict & 0x1F)) / 1024).to_string()])),
+        ]
     } else if b.starts_with(&[0x5D, 0x00, 0x00]) {
-        vec![("Format", "LZMA alone".to_string())]
+        vec![(i18n::t("package.format"), i18n::t("package.lzma_alone").to_string())]
     } else {
-        vec![("Format", "Unknown .lz package".to_string()), ("First bytes", format!("{:02X?}", &b[..b.len().min(12)]))]
+        vec![
+            (i18n::t("package.format"), i18n::t("package.unknown_lz").to_string()),
+            (i18n::t("package.first_bytes"), format!("{:02X?}", &b[..b.len().min(12)])),
+        ]
     }
 }
 
 fn zip_rows(b: &[u8]) -> Vec<(&'static str, String)> {
     match zip::ZipArchive::new(Cursor::new(b)) {
-        Ok(mut z) => {
-            let n = z.len();
-            let mut names = Vec::new();
-            for i in 0..n.min(12) {
-                if let Ok(f) = z.by_index_raw(i) {
-                    names.push(f.name().map(|n| n.into_owned()).unwrap_or_default());
+        Ok(mut z) => zip_summary(&mut z),
+        Err(e) => vec![(i18n::t("package.container"), i18n::tf("package.zip_unreadable", &[&e.to_string()]))],
+    }
+}
+
+fn zip_summary<R: std::io::Read + std::io::Seek>(z: &mut zip::ZipArchive<R>) -> Vec<(&'static str, String)> {
+    let n = z.len();
+    let mut names = Vec::new();
+    for i in 0..n.min(12) {
+        if let Ok(f) = z.by_index_raw(i) {
+            names.push(f.name().map(|n| n.into_owned()).unwrap_or_default());
+        }
+    }
+    vec![(i18n::t("package.container"), "ZIP".to_string()), (i18n::t("package.entries"), n.to_string()), (i18n::t("package.first_entries"), names.join(", "))]
+}
+
+fn apk_rows(b: &[u8]) -> Vec<(&'static str, String)> {
+    let mut z = match zip::ZipArchive::new(Cursor::new(b)) {
+        Ok(z) => z,
+        Err(e) => return vec![(i18n::t("package.container"), i18n::tf("package.zip_unreadable", &[&e.to_string()]))],
+    };
+    let mut rows = zip_summary(&mut z);
+    let (mut manifest, mut dex, mut res, mut assets) = (false, 0usize, 0usize, 0usize);
+    let mut abis: std::collections::BTreeMap<String, usize> = std::collections::BTreeMap::new();
+    for i in 0..z.len() {
+        let Ok(f) = z.by_index_raw(i) else { continue };
+        let Ok(name) = f.name() else { continue };
+        if name.ends_with('/') {
+            continue;
+        }
+        if name == "AndroidManifest.xml" {
+            manifest = true;
+        } else if let Some(rest) = name.strip_prefix("classes").and_then(|s| s.strip_suffix(".dex")) {
+            if rest.bytes().all(|c| c.is_ascii_digit()) {
+                dex += 1;
+            }
+        } else if let Some(rest) = name.strip_prefix("lib/") {
+            if let Some((abi, file)) = rest.split_once('/') {
+                if file.ends_with(".so") {
+                    *abis.entry(abi.to_string()).or_default() += 1;
                 }
             }
-            vec![("Container", "ZIP".to_string()), ("Entries", n.to_string()), ("First entries", names.join(", "))]
+        } else if name.starts_with("res/") {
+            res += 1;
+        } else if name.starts_with("assets/") {
+            assets += 1;
         }
-        Err(e) => vec![("Container", format!("ZIP (can't read: {e})"))],
     }
+    rows.push((i18n::t("package.manifest"), if manifest { i18n::t("package.manifest_present") } else { i18n::t("package.manifest_missing") }.to_string()));
+    rows.push((i18n::t("package.dex_files"), dex.to_string()));
+    let libs =
+        if abis.is_empty() { i18n::t("package.none").to_string() } else { abis.iter().map(|(abi, n)| format!("{abi}: {n}")).collect::<Vec<_>>().join(", ") };
+    rows.push((i18n::t("package.native_libs"), libs));
+    rows.push((i18n::t("package.resources"), res.to_string()));
+    rows.push((i18n::t("package.assets"), assets.to_string()));
+    rows
 }
 
 fn cfb_rows(b: &[u8]) -> Vec<(&'static str, String)> {
@@ -165,26 +232,26 @@ fn cfb_rows(b: &[u8]) -> Vec<(&'static str, String)> {
                     names.push(p);
                 }
             }
-            vec![("Container", "OLE compound file".to_string()), ("Streams and storages", names.join(", "))]
+            vec![(i18n::t("package.container"), i18n::t("package.what_ole").to_string()), (i18n::t("package.streams_storages"), names.join(", "))]
         }
-        Err(e) => vec![("Container", format!("OLE compound file (can't read: {e})"))],
+        Err(e) => vec![(i18n::t("package.container"), i18n::tf("package.ole_unreadable", &[&e.to_string()]))],
     }
 }
 
 fn dmg_rows(b: &[u8]) -> Vec<(&'static str, String)> {
     if b.len() >= 512 && &b[b.len() - 512..b.len() - 508] == b"koly" {
         let ver = u32::from_be_bytes([b[b.len() - 508], b[b.len() - 507], b[b.len() - 506], b[b.len() - 505]]);
-        vec![("Format", "Apple UDIF disk image (koly trailer)".to_string()), ("Trailer version", ver.to_string())]
+        vec![(i18n::t("package.format"), i18n::t("package.udif_format").to_string()), (i18n::t("package.trailer_version"), ver.to_string())]
     } else if b.starts_with(b"PK\x03\x04") {
         zip_rows(b)
     } else {
-        vec![("Format", "Unrecognised disk image".to_string())]
+        vec![(i18n::t("package.format"), i18n::t("package.unrecognised_disk").to_string())]
     }
 }
 
 fn deb_rows(b: &[u8]) -> Vec<(&'static str, String)> {
     if !b.starts_with(b"!<arch>\n") {
-        return vec![("Format", "Not an ar archive".to_string())];
+        return vec![(i18n::t("package.format"), i18n::t("package.not_ar").to_string())];
     }
     let mut members = Vec::new();
     let mut i = 8usize;
@@ -192,11 +259,11 @@ fn deb_rows(b: &[u8]) -> Vec<(&'static str, String)> {
         let name = String::from_utf8_lossy(&b[i..i + 16]).trim().trim_end_matches('/').to_string();
         let size = String::from_utf8_lossy(&b[i + 48..i + 58]).trim().parse::<usize>().unwrap_or(0);
         if !name.is_empty() {
-            members.push(format!("{name} ({size} B)"));
+            members.push(i18n::tf("package.member", &[&name, &size.to_string()]));
         }
         i += 60 + size + (size & 1);
     }
-    vec![("Format", "Debian package (ar archive)".to_string()), ("Members", members.join(", "))]
+    vec![(i18n::t("package.format"), i18n::t("package.deb_format").to_string()), (i18n::t("package.members"), members.join(", "))]
 }
 
 fn rpm_rows(b: &[u8]) -> Vec<(&'static str, String)> {
@@ -205,25 +272,28 @@ fn rpm_rows(b: &[u8]) -> Vec<(&'static str, String)> {
         let minor = b.get(5).copied().unwrap_or(0);
         let arch = u16::from_be_bytes([*b.get(10).unwrap_or(&0), *b.get(11).unwrap_or(&0)]);
         vec![
-            ("Format", "RPM package".to_string()),
-            ("RPM version", format!("{major}.{minor}")),
-            ("Package type", if b.get(6) == Some(&1) { "Binary".to_string() } else { "Source".to_string() }),
-            ("Architecture number", arch.to_string()),
+            (i18n::t("package.format"), i18n::t("package.what_rpm").to_string()),
+            (i18n::t("package.rpm_version"), format!("{major}.{minor}")),
+            (i18n::t("package.package_type"), if b.get(6) == Some(&1) { i18n::t("package.binary") } else { i18n::t("package.source") }.to_string()),
+            (i18n::t("package.arch_number"), arch.to_string()),
         ]
     } else {
-        vec![("Format", "Not an RPM package".to_string())]
+        vec![(i18n::t("package.format"), i18n::t("package.not_rpm").to_string())]
     }
 }
 
 fn appimage_rows(b: &[u8]) -> Vec<(&'static str, String)> {
     let magic = b.get(8..11);
     vec![
-        ("Format", if b.starts_with(b"\x7fELF") { "AppImage (ELF bundled with a squashfs image)" } else { "Unrecognised AppImage file" }.to_string()),
         (
-            "AppImage marker",
+            i18n::t("package.format"),
+            if b.starts_with(b"\x7fELF") { i18n::t("package.appimage_format") } else { i18n::t("package.unrecognised_appimage") }.to_string(),
+        ),
+        (
+            i18n::t("package.appimage_marker"),
             match magic {
                 Some(m) => format!("{:02X?}", m),
-                None => "missing".to_string(),
+                None => i18n::t("package.missing").to_string(),
             },
         ),
     ]
